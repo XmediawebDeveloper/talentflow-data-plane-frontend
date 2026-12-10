@@ -109,7 +109,7 @@ export interface ConsumptionLogEntry {
 export interface AdjustmentLogEntry {
   id: string;
   unit_type: UnitType;
-  action_type: 'INIT' | 'CONSUME' | 'ADJUST_ADD' | 'ADJUST_DEDUCT' | 'REPLENISH' | 'UPGRADE' | 'REFUND' | 'EXPIRE';
+  action_type: 'INIT' | 'ADJUST_ADD' | 'ADJUST_DEDUCT' | 'REPLENISH' | 'UPGRADE' | 'REFUND' | 'EXPIRE' | 'ADD_ON';
   units_amount: number;
   balance_before: number;
   balance_after: number;
@@ -307,7 +307,7 @@ export const unitPoolService = {
    * Get consumption history for the tenant
    */
   async getConsumptionHistory(params?: {
-    unit_type?: UnitType;
+    unit_type?: UnitType | 'RU';
     user_id?: string;
     start_date?: string;
     end_date?: string;

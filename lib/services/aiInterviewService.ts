@@ -523,6 +523,9 @@ export interface AIInterviewListResponse {
   version_counts?: Record<string, { total: number; active: number }> | null;
   /** GET /ai-interview/invitation-counts' answer for the page + job_versions (`include=invitation_counts`). */
   invitation_counts?: Record<string, { total: number; completed: number }> | null;
+  /** Collapsed pages (`include=matching_ids`): ids of the on-screen jobs' configs that
+   *  pass the page's own filters — the set the server's count ranges summed. */
+  matching_ids?: string[] | null;
 }
 
 export interface AIInterviewInvitationListResponse extends AIInterviewListResponse {
@@ -623,7 +626,7 @@ export interface AIConfigListFilters {
   /** One status, a comma list, or 'all' (archived included). */
   status?: string;
   search?: string;
-  /** 'table' = job name / JD id / AI id; 'list' = + creator name and must-have skills. */
+  /** 'table' = job name / JD id / AI id / creator; 'list' = + must-have skills. */
   search_scope?: 'table' | 'list';
   mode?: 'timed' | 'flexible';
   job?: string;
@@ -663,6 +666,9 @@ export interface AIConfigFilterOptions {
   job_versions: number[];
   interview_versions: number[];
   creators: string[];
+  /** Created by filter options: value = user UUID, or 'system' (no creator / no name —
+   *  shown as "System"). Send `value` as `created_by`. */
+  creator_options?: { value: string; label: string }[];
 }
 
 /**
@@ -2186,8 +2192,14 @@ export const aiInterviewService = {
   },
 
   /** Re-share: a new invitation and a brand-new interview for a candidate who already started or finished. */
-  async reshareSession(sessionId: string, reason: string, dispute?: { description: string }): Promise<{ message: string; session_id: string; dispute?: { status: 'filed' | 'skipped' | 'failed'; dispute_id?: string | null; message?: string } | null }> {
-    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin, ...(dispute ? { dispute } : {}) });
+  async reshareSession(sessionId: string, reason: string, dispute?: { description: string }, expiryDays?: number): Promise<{ message: string; session_id: string; dispute?: { status: 'filed' | 'skipped' | 'failed'; dispute_id?: string | null; message?: string } | null }> {
+    const response = await api.post(`/ai-interview/session/${sessionId}/reshare`, { reason, base_url: window.location.origin, ...(dispute ? { dispute } : {}), ...(expiryDays ? { expiry_days: expiryDays } : {}) });
+    return response.data;
+  },
+
+  /** Bulk re-share: the single preview for each selected session. */
+  async bulkResharePreview(sessionIds: string[]): Promise<{ items: Array<{ id: string } & Record<string, unknown>> }> {
+    const response = await api.post('/ai-interview/sessions/bulk-reshare-preview', { session_ids: sessionIds });
     return response.data;
   },
 

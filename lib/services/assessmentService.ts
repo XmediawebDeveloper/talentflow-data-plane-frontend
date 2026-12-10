@@ -115,6 +115,11 @@ export interface AssessmentResponse {
   passed_count: number;
   average_score?: number;
   pass_rate?: number;
+  /** Total Jobs rows (collapse=lineage) only: the job's totals over its
+   *  FILTERED assessments — the figures the count-range filters compare. */
+  job_invitations?: number;
+  job_completed?: number;
+  job_assessments?: number;
   jd_version?: number;        // Version of the JD at the time of assessment creation
   sequence_number?: number;   // Position of this assessment within the JD's assessment list
   // Proctoring configuration (controlled in AssessmentUpdate, surfaced here for UI)
@@ -618,12 +623,15 @@ export interface AssessmentListFilterParams {
   /** One status or a comma list ("published,draft"). */
   status?: string;
   search?: string;
-  /** 'job' = Job ID / Job Name only (the list's search box). */
-  search_scope?: 'job';
+  /** 'job' = Job ID / Job Name only; 'all' = Job ID, Job Name, assessment
+   *  title and AS-N (the Assessments list's search box). */
+  search_scope?: 'job' | 'all';
   /** Job short id (JD-014) — every version of that job. */
   job?: string;
   jd_version?: number;
   version?: number;
+  /** Author's user id (filter-options `creator_options`), or
+   *  SYSTEM_CREATOR for rows shown as "System". */
   created_by?: string;
   /** yyyy-mm-dd, inclusive. */
   created_from?: string;
@@ -665,8 +673,16 @@ export interface AssessmentFilterOptions {
   jobs: { value: string; label: string; count: number }[];
   job_versions: number[];
   versions: number[];
+  /** Author names only (older backends). */
   creators: string[];
+  /** Authors as { value: user id | SYSTEM_CREATOR, label: shown name }. */
+  creator_options?: { value: string; label: string }[];
 }
+
+/** `created_by` value for rows whose author is shown as "System" (no author,
+ *  author gone, or no name and no email). Same sentinel as AI Interview; the
+ *  backend still accepts the old '__system__'. */
+export const SYSTEM_CREATOR = 'system';
 
 /** Drop empty values so the cache key and the query string stay minimal. */
 const compactParams = <T extends object>(params: T): Partial<T> =>
@@ -931,7 +947,11 @@ export const assessmentService = {
   },
 
   /** Card counts for the list's filters (same WHERE as `listPage`). */
-  async getFilteredStats(filters: AssessmentListFilterParams, options?: { timeout?: number }): Promise<AssessmentStatsResponse> {
+  async getFilteredStats(filters: AssessmentListFilterParams & {
+    /** Total Jobs badges: count ranges on each job's totals (as the
+     *  collapsed list reads them). */
+    job_level?: boolean;
+  }, options?: { timeout?: number }): Promise<AssessmentStatsResponse> {
     try {
       const response = await api.get<AssessmentStatsResponse>('/assessments/stats', {
         params: compactParams(filters),
@@ -1217,8 +1237,9 @@ export const assessmentService = {
    */
   async listResultsPage(query: AssessmentResultsPageQuery): Promise<{ items: any[]; total: number }> {
     try {
+      // One row per candidate (the latest attempt); earlier attempts open from the result page's switcher.
       const response = await api.get<{ items: any[]; total: number }>('/assessments/results-page', {
-        params: cleanResultsPageParams(query),
+        params: { ...cleanResultsPageParams(query), latest_only: true },
       });
       return { items: response.data?.items || [], total: response.data?.total ?? 0 };
     } catch (error) {
@@ -1244,7 +1265,7 @@ export const assessmentService = {
   ): Promise<{ id: string; invitation_id: string; assessment_id: string; candidate_display_id?: string | null; is_previous_attempt?: boolean }[]> {
     try {
       const response = await api.get<{ items: any[] }>('/assessments/results-page/ids', {
-        params: cleanResultsPageParams(filters),
+        params: { ...cleanResultsPageParams(filters), latest_only: true },
       });
       return response.data?.items || [];
     } catch (error) {
@@ -1589,9 +1610,23 @@ export const assessmentService = {
   },
 
   /** Re-share: a new invitation and new questions for a candidate who already started or finished. */
-  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }): Promise<any> {
+  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }, expiryDays?: number): Promise<any> {
     try {
-      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, dispute ? { reason, dispute } : { reason });
+      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, {
+        reason,
+        ...(dispute ? { dispute } : {}),
+        ...(expiryDays ? { expiry_days: expiryDays } : {}),
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** Bulk re-share: the single preview for each selected invitation. */
+  async bulkResharePreview(items: { assessment_id: string; invitation_id: string }[]): Promise<{ items: Array<{ id: string } & Record<string, unknown>> }> {
+    try {
+      const response = await api.post('/assessments/invitations/bulk-reshare-preview', { items });
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1683,6 +1718,11 @@ export const assessmentService = {
       score_min?: number;
       score_max?: number;
       result_ids?: string[];
+      /** Shown statuses, comma list (completed,terminated,…). */
+      status?: string;
+      date_from?: string;
+      date_to?: string;
+      cid?: string;
     },
     sorting?: {
       sort_by?: string;
@@ -1704,6 +1744,10 @@ export const assessmentService = {
         if (filters.score_min !== undefined) params.score_min = filters.score_min;
         if (filters.score_max !== undefined) params.score_max = filters.score_max;
         if (filters.result_ids && filters.result_ids.length > 0) params.result_ids = filters.result_ids.join(',');
+        if (filters.status) params.status = filters.status;
+        if (filters.date_from) params.date_from = filters.date_from;
+        if (filters.date_to) params.date_to = filters.date_to;
+        if (filters.cid) params.cid = filters.cid;
         console.log('[EXPORT API] Applying filters:', filters);
       }
 

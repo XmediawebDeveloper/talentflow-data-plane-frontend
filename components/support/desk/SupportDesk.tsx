@@ -10,7 +10,7 @@
    Deep links: ?tab=external|team|unit-disputes, ?ticket=<id>. */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, Clock3, Columns3, Headphones, ListChecks, Lock, Mail, Phone, Scale, Table2, Users } from 'lucide-react';
+import { BookOpen, Columns3, Headphones, ListChecks, Lock, Mail, Scale, Table2, Users } from 'lucide-react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
@@ -114,7 +114,7 @@ export default function SupportDesk() {
     const url = new URL(window.location.href);
     const t = url.searchParams.get('tab');
     const ticket = url.searchParams.get('ticket');
-    const mapped: Tab | null = t === 'unit-disputes' ? 'disputes' : t === 'external' ? 'support' : t === 'team' ? 'team' : null;
+    const mapped: Tab | null = t === 'unit-disputes' ? 'disputes' : t === 'external' ? 'support' : t === 'team' ? 'team' : t === 'requests' ? 'requests' : null;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (mapped) setTabChoice(mapped);
     if (ticket) setTicketLink(ticket);
@@ -161,7 +161,7 @@ export default function SupportDesk() {
                   title={t.locked ? 'You do not have permission to view unit disputes' : undefined}
                   onClick={() => { if (!t.locked) setTab(t.key); }}
                   className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-sm font-medium ${
-                    tab === t.key ? 'border-brand-blue text-brand-blue' : t.locked ? 'cursor-not-allowed border-transparent text-gray-400 opacity-60' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'
+                    tab === t.key ? 'border-brand-blue text-brand-blue' : t.locked ? 'cursor-not-allowed border-transparent text-gray-500 opacity-60' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'
                   }`}>
                   {t.icon}{t.label}{t.locked && <Lock className="h-3.5 w-3.5" />}
                 </button>
@@ -191,7 +191,7 @@ export default function SupportDesk() {
                   <span className="flex flex-wrap gap-x-5 gap-y-1 text-gray-600 dark:text-slate-300 md:ml-auto">
                     {SUPPORT_CONTACT.map(c => (
                       <span key={c.label} className="inline-flex items-center gap-1.5">
-                        {c.label === 'Email' ? <Mail className="h-3.5 w-3.5 text-gray-400" /> : c.label === 'Phone' ? <Phone className="h-3.5 w-3.5 text-gray-400" /> : <Clock3 className="h-3.5 w-3.5 text-gray-400" />}
+                        <Mail className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
                         {c.href ? <a href={c.href} className="hover:text-brand-blue hover:underline">{c.value}</a> : c.value}
                       </span>
                     ))}

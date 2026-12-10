@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { sanitizeSpreadsheetCell } from '@/lib/utils/exportUtils';
 import { toast } from 'sonner';
 import { Download, FileDown, FileSpreadsheet, FileText, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -171,7 +172,7 @@ export default function ScoredResumesExportModal({
     const headers = exportColumns.map(col => `"${col.label}"`).join(',');
     const lines = rows.map(resume =>
       exportColumns.map(col => {
-        const value = getCellValue(resume, col.id);
+        const value = sanitizeSpreadsheetCell(getCellValue(resume, col.id));
         return `"${value.replace(/"/g, '""')}"`;
       }).join(',')
     );

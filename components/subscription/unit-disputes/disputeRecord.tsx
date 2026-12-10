@@ -11,6 +11,7 @@
 import { ClipboardCheck, FileSearch, HelpCircle, Lock, ShieldAlert, ShieldCheck, Upload, Video, type LucideIcon } from 'lucide-react';
 import { formatIST } from '@/lib/utils/dateUtils';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
+import { VersionPill } from '@/components/assessments/AllAssessmentsTable';
 
 export type ErrorOrigin = 'SYSTEM' | 'TENANT' | 'NONE' | 'UNKNOWN';
 export type RefundOutlook = 'likely' | 'unlikely' | 'review';
@@ -31,6 +32,10 @@ export interface DisputeRecord {
   /** The job the charge belongs to: "JD-640" and its title. Not set for Resume Storage. */
   jd_code?: string | null;
   jd_title?: string | null;
+  /** The job's version (JD-640 V2). */
+  jd_version?: number | null;
+  /** The assessment's / AI interview's own version — not the job's. */
+  item_version?: number | null;
   /** The AI interview session or assessment attempt this charge was for. */
   session_id?: string | null;
   started_at: string | null;
@@ -49,10 +54,10 @@ export interface DisputeRecord {
 
 export const UNIT_LABELS: Record<string, string> = {
   AIU: 'AI Interview',
-  AS: 'Assessment',
+  AS: 'AI Assessment',
   RS: 'Resume Scoring',
   RU: 'Resume Storage',
-  max_seats: 'User Seat',
+  max_seats: 'Max Users',
 };
 
 export const unitLabel = (unitType: string) => UNIT_LABELS[unitType] || unitType;
@@ -103,20 +108,52 @@ export function reasonOptionsFor(unitType: string): typeof REASON_OPTIONS {
 export const defaultReasonFor = (record: Pick<DisputeRecord, 'unit_type' | 'suggested_reason'>) =>
   reasonOptionsFor(record.unit_type).some(o => o.value === record.suggested_reason) ? record.suggested_reason || '' : '';
 
-/** "JD-640  Senior Java Developer" — the job a charge belongs to, shown first on every row. */
-export function JobLine({ record, className = '' }: { record: Pick<DisputeRecord, 'jd_code' | 'jd_title'> | null | undefined; className?: string }) {
+/** "JD-640  Senior Java Developer  Job V2" — the job a charge belongs to, shown first on every row. */
+export function JobLine({ record, className = '' }: { record: Pick<DisputeRecord, 'jd_code' | 'jd_title' | 'jd_version'> | null | undefined; className?: string }) {
   if (!record?.jd_code && !record?.jd_title) return null;
   return (
     <span className={`flex min-w-0 items-center gap-2 ${className}`}>
       {record.jd_code && <JobIdBadge className="shrink-0">{record.jd_code}</JobIdBadge>}
       {record.jd_title && <span className="truncate tf-row-name" title={record.jd_title}>{record.jd_title}</span>}
+      {record.jd_version ? <VersionPill kind="job" version={record.jd_version} label="Job" /> : null}
     </span>
   );
 }
 
+/** Assessment titles carry a "… - Version 1" suffix; the version is shown as its own pill instead. */
+const stripVersionSuffix = (title: string) => title.trim().replace(/\s*-\s*version\s*\d+$/i, '');
+
 /** The record's own title (assessment or file name) when it isn't the job title again. */
-export const ownTitle = (r: Pick<DisputeRecord, 'title' | 'jd_title'> | null | undefined) =>
-  r?.title && r.title.trim().toLowerCase() !== (r.jd_title || '').trim().toLowerCase() ? r.title : null;
+export const ownTitle = (r: Pick<DisputeRecord, 'title' | 'jd_title'> | null | undefined) => {
+  const title = r?.title ? stripVersionSuffix(r.title) : '';
+  return title && title.toLowerCase() !== (r?.jd_title || '').trim().toLowerCase() ? title : null;
+};
+
+/** What the pill names for charges that have their own version. */
+const ITEM_VERSION_LABEL: Record<string, string> = { AS: 'Assessment', AIU: 'Interview' };
+
+type ItemRecord = Pick<DisputeRecord, 'unit_type' | 'title' | 'jd_title' | 'item_version'> | null | undefined;
+
+/** Whether ItemLine has anything to show for this record. */
+export const hasItemLine = (record: ItemRecord) =>
+  !!(ownTitle(record) || (ITEM_VERSION_LABEL[record?.unit_type || ''] && record?.item_version));
+
+/** The assessment / AI interview itself: its name (when not the job's) and its own version. */
+export function ItemLine({ record, className = '' }: { record: ItemRecord; className?: string }) {
+  const name = ownTitle(record);
+  const label = ITEM_VERSION_LABEL[record?.unit_type || ''];
+  const version = label ? record?.item_version : null;
+  if (!name && !version) return null;
+  return (
+    <span className={`flex min-w-0 items-center gap-2 ${className}`}>
+      {name && <span className="truncate tf-meta" title={name}>{name}</span>}
+      {version ? <VersionPill kind="assessment" version={version} label={label} /> : null}
+    </span>
+  );
+}
+
+/** Row label for the record's own item in the "What happened" panel. */
+const ITEM_ROW_LABEL: Record<string, string> = { AS: 'Assessment', AIU: 'AI Interview', RU: 'Resume' };
 
 /** A dispute's short reference ("3F9A1C0B") — the id people quote to support. */
 export const shortRef = (id: string) => (id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
@@ -211,7 +248,9 @@ export function DisputeRecordSummary({ record, title = 'What happened' }: { reco
               {record.candidate_email && <span className="block tf-meta">{record.candidate_email}</span>}
             </Row>
           )}
-          {ownTitle(record) && <Row label={record.unit_type === 'AS' ? 'Assessment' : record.unit_type === 'RU' ? 'Resume' : 'Job'}>{ownTitle(record)}</Row>}
+          {hasItemLine(record) && (
+            <Row label={ITEM_ROW_LABEL[record.unit_type] || 'Job'}><ItemLine record={record} className="justify-end" /></Row>
+          )}
           {(record.started_at || record.ended_at) && (
             <Row label="Session">{when(record.started_at)} → {when(record.ended_at)}</Row>
           )}

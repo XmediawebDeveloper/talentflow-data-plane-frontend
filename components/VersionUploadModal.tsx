@@ -20,11 +20,10 @@ const ALLOWED_FORMATS = [
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/rtf',
-  'text/rtf',
-  'text/plain'
 ];
-const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.rtf', '.txt'];
+const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx'];
+// Accepted before, now blocked (plain text / RTF resumes parse poorly).
+const BLOCKED_EXTENSIONS = ['.txt', '.rtf'];
 
 interface FileValidationError {
   fileName: string;
@@ -87,10 +86,21 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
     files.forEach(file => {
       const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
       
-      if (!ALLOWED_FORMATS.includes(file.type) && !ALLOWED_EXTENSIONS.includes(fileExtension)) {
+      // .txt / .rtf were accepted before; say so plainly instead of the
+      // generic message. Checked by extension first, since a .txt file's
+      // text/plain type would otherwise never reach the format check.
+      if (BLOCKED_EXTENSIONS.includes(fileExtension)) {
         errors.push({
           fileName: file.name,
-          error: 'Unsupported file format. Only PDF, DOC, DOCX, RTF, and TXT files are allowed.',
+          error: `${fileExtension.slice(1).toUpperCase()} files are not supported. Only PDF, DOC and DOCX files are supported.`,
+          type: 'format'
+        });
+        return;
+      }
+      if (!ALLOWED_EXTENSIONS.includes(fileExtension) && !ALLOWED_FORMATS.includes(file.type)) {
+        errors.push({
+          fileName: file.name,
+          error: 'Unsupported file format. Only PDF, DOC and DOCX files are supported.',
           type: 'format'
         });
         return;
@@ -105,20 +115,17 @@ export default function VersionUploadModal({ onClose, onComplete }: VersionUploa
         return;
       }
 
-      // Simulate virus/malware scan (in production, this would be server-side)
-      const random = Math.random();
-      if (random < 0.02) { // 2% chance of virus detection for demo
-        errors.push({
-          fileName: file.name,
-          error: 'Security scan detected potential malware. File rejected.',
-          type: 'virus'
-        });
-        return;
-      }
 
       validFiles.push(file);
     });
 
+    const blockedCount = errors.filter(e => BLOCKED_EXTENSIONS.some(ext => e.fileName.toLowerCase().endsWith(ext))).length;
+    if (blockedCount > 0) {
+      toast.warning(
+        blockedCount === 1 ? 'TXT / RTF resume skipped' : `${blockedCount} TXT / RTF resumes skipped`,
+        { description: 'Only PDF, DOC and DOCX files are supported.' }
+      );
+    }
     setValidationErrors(errors);
     return validFiles;
   };

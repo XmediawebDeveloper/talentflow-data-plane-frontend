@@ -270,13 +270,21 @@ interface Filters {
   status: string;
   createdFrom: string;
   createdTo: string;
+  /** User UUID, or 'system' (shown as "System"), from /configs/filter-options. */
+  createdBy: string;
+  mode: string;
 }
 
 const EMPTY_FILTERS: Filters = {
-  job: '', jobVersion: '', interviewVersion: '', status: '', createdFrom: '', createdTo: '',
+  job: '', jobVersion: '', interviewVersion: '', status: '', createdFrom: '', createdTo: '', createdBy: '', mode: '',
 };
 
 const hasAnyFilter = (f: Filters) => Object.values(f).some((v) => v !== '');
+
+const MODE_OPTIONS: SearchableSelectOption[] = [
+  { value: 'timed', label: 'Timed' },
+  { value: 'flexible', label: 'Conversational' },
+];
 
 const STATUS_OPTIONS: SearchableSelectOption[] = [
   { value: 'published', label: 'Active' },
@@ -494,6 +502,8 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     interview_version: filters.interviewVersion ? Number(filters.interviewVersion) : undefined,
     created_from: filters.createdFrom,
     created_to: filters.createdTo,
+    created_by: filters.createdBy || undefined,
+    mode: filters.mode === 'timed' || filters.mode === 'flexible' ? (filters.mode as 'timed' | 'flexible') : undefined,
   }), [fixedStatus, filters, appliedSearch]);
   const sortQuery = sortKey
     ? { sort_by: sortKey as string, sort_dir: sortDir }
@@ -542,13 +552,14 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
      first opens (they used to be derived from the whole downloaded list). */
   const [filterOptions, setFilterOptions] = useState<AIConfigFilterOptions | null>(null);
   useEffect(() => {
-    if (!filtersOpen || filterOptions) return;
+    // Also when a restored Created by filter needs its name for the tag.
+    if ((!filtersOpen && !filters.createdBy) || filterOptions) return;
     let alive = true;
     aiInterviewService.getConfigFilterOptions(fixedStatus ?? 'all')
       .then((opts) => { if (alive) setFilterOptions(opts); })
       .catch(() => { /* the panel still works; only its option lists are empty */ });
     return () => { alive = false; };
-  }, [filtersOpen, filterOptions, fixedStatus]);
+  }, [filtersOpen, filterOptions, fixedStatus, filters.createdBy]);
 
   const jobOptions: SearchableSelectOption[] = useMemo(() => (filterOptions?.jobs ?? []).map((job) => ({
     value: job.value,
@@ -557,6 +568,10 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   })), [filterOptions]);
   const jobVersionOptions: SearchableSelectOption[] = useMemo(
     () => (filterOptions?.job_versions ?? []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` })),
+    [filterOptions],
+  );
+  const creatorOptions: SearchableSelectOption[] = useMemo(
+    () => (filterOptions?.creator_options ?? []).map((o) => ({ value: o.value, label: o.label })),
     [filterOptions],
   );
   const interviewVersionOptions: SearchableSelectOption[] = useMemo(
@@ -826,6 +841,21 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
         key: 'status', label: 'Status',
         value: STATUS_OPTIONS.find((s) => s.value === filters.status)?.label || filters.status,
         onRemove: () => updateFilters({ status: '' }),
+      });
+    }
+    if (filters.mode) {
+      out.push({
+        key: 'mode', label: 'Mode',
+        value: MODE_OPTIONS.find((m) => m.value === filters.mode)?.label || filters.mode,
+        onRemove: () => updateFilters({ mode: '' }),
+      });
+    }
+    if (filters.createdBy) {
+      out.push({
+        key: 'createdBy', label: 'Created by',
+        value: filterOptions?.creator_options?.find((o) => o.value === filters.createdBy)?.label
+          ?? (filters.createdBy === 'system' ? 'System' : '…'),
+        onRemove: () => updateFilters({ createdBy: '' }),
       });
     }
     if (filters.createdFrom || filters.createdTo) {
@@ -1113,8 +1143,8 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
             <input
               value={search}
               onChange={(e) => searchAndReset(e.target.value)}
-              placeholder="Search interview..."
-              aria-label="Search interviews by job name or job ID"
+              placeholder="Search job, JD / AI ID or creator..."
+              aria-label="Search interviews by job name, JD ID, AI ID or creator"
               disabled={isLoading && rows.length === 0}
               className="tf-input pl-9 pr-9"
             />
@@ -1212,6 +1242,26 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                 searchPlaceholder="Search version..."
                 allLabel="All versions"
                 emptyMessage="No versions match"
+              />
+              <SearchableSelect
+                label="Mode"
+                value={draftFilters.mode}
+                onChange={(v) => updateDraft({ mode: v })}
+                options={MODE_OPTIONS}
+                placeholder="All modes"
+                searchPlaceholder="Search mode..."
+                allLabel="All modes"
+                emptyMessage="No modes match"
+              />
+              <SearchableSelect
+                label="Created by"
+                value={draftFilters.createdBy}
+                onChange={(v) => updateDraft({ createdBy: v })}
+                options={creatorOptions}
+                placeholder="Anyone"
+                searchPlaceholder="Search creator..."
+                allLabel="Anyone"
+                emptyMessage="No creators match"
               />
               {/* Redundant once the whole table is locked to one status. */}
               {!fixedStatus && (
@@ -1357,6 +1407,22 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   return (
     <div className="p-3 sm:p-6">
       {!noInterviewsYet && (toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar)}
+      {isNarrowed && !isLoading && total > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 tf-meta" role="status">
+          <span className="min-w-0 truncate" title={appliedSearch.trim() ? `"${appliedSearch.trim()}"` : undefined}>
+            Showing <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-100">{total.toLocaleString()}</span>{' '}
+            {total === 1 ? 'result' : 'results'}
+            {appliedSearch.trim() && <> for &ldquo;{appliedSearch.trim()}&rdquo;</>}
+          </span>
+          <button
+            type="button"
+            onClick={clearAll}
+            className="shrink-0 font-medium text-brand-blue hover:underline rounded-sm"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
       {/* Select all in the host's pill row — this page, or every matching interview. */}
       {selectAllSlot && !noInterviewsYet && createPortal(
         <ToolbarSelectAll

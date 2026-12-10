@@ -18,8 +18,8 @@ import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
 import ViewResumeButton from '@/components/ui/view-resume-button';
-import PreviousAttemptsSection from '@/components/assessments/PreviousAttemptsSection';
-import AttemptChip from '@/components/assessments/AttemptChip';
+import AssessmentAttemptSwitcher from '@/components/assessments/AssessmentAttemptSwitcher';
+import AttemptTag from '@/components/attempts/AttemptTag';
 import { hasReshares } from '@/lib/utils/attempts';
 import ResumeHoverPreview from '@/components/ResumeHoverPreview';
 import { RESUME_EMAIL_MISMATCH_MESSAGE, emailsMatch, normalizeEmail, pickResumeByEmail, resumeEmailOf, verifyResumeBelongsToInvite } from '@/lib/utils/resumeEmailMatch';
@@ -322,6 +322,10 @@ export default function CandidateResultDetails({
   };
   const [detailedResult, setDetailedResult] = useState<DetailedResultResponse | null>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(true);
+  /* Which candidate_id the result on screen belongs to. After an attempt switch
+     (or Prev / Next) the URL changes one render before loading starts; until the
+     new attempt lands the skeleton shows, never the other attempt's data. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>('technical-knowledge');
   const [candidateData, setCandidateData] = useState<CandidateBasicInfo | null>(null);
@@ -537,11 +541,14 @@ export default function CandidateResultDetails({
   };
 
   useEffect(() => {
+    // A reply for an attempt the page has already moved off must not land.
+    let stale = false;
     const fetchDetailedResults = async () => {
       setIsLoadingDetails(true);
       setDetailsError(null);
       try {
         const details = await assessmentService.getResultDetails(assessmentId, candidateId, { logView });
+        if (stale) return;
         setDetailedResult(details);
 
         if (details.round_scores.length > 0) {
@@ -587,6 +594,7 @@ export default function CandidateResultDetails({
           sections
         });
       } catch (error: any) {
+        if (stale) return;
         console.error('Failed to fetch detailed results:', error);
         // A 404 here means the id doesn't name a result — most often the
         // candidate was invited but never started. "Please try again" sends
@@ -597,11 +605,15 @@ export default function CandidateResultDetails({
             : 'Failed to load detailed results. Please try again.'
         );
       } finally {
-        setIsLoadingDetails(false);
+        if (!stale) {
+          setIsLoadingDetails(false);
+          setLoadedFor(candidateId);
+        }
       }
     };
 
     fetchDetailedResults();
+    return () => { stale = true; };
   }, [assessmentId, candidateId]);
 
   // Pull the assessment record for its JD-snapshot fields. Mirrors what the
@@ -834,13 +846,6 @@ export default function CandidateResultDetails({
   /* A re-shared candidate has several attempts; every one is a full result
      (scoring, insights and re-scoring work on any of them). */
   const isReshared = hasReshares(detailedResult?.reshare_count);
-  const openAttempt = (attemptId: string | null) => {
-    if (!attemptId) { onBack(); return; }
-    const onRoute = window.location.pathname.endsWith('/results/details');
-    const params = new URLSearchParams(onRoute ? window.location.search : '');
-    params.set('candidate_id', attemptId);
-    router.push(`/recruitment/assessments/${assessmentId}/results/details?${params.toString()}`);
-  };
   useEffect(() => {
     if (!detailedResult || detailedResult.scoring_status !== 'processing') return;
     let cancelled = false;
@@ -1177,7 +1182,7 @@ export default function CandidateResultDetails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailedResult?.scoring_status, detailedResult?.candidate_insights?.interview_strength, candidateId]);
 
-  if (isLoadingDetails) {
+  if (isLoadingDetails || loadedFor !== candidateId) {
     // Mirrors the real detail layout below: the blue assessment bar, the
     // candidate header, the Assessment Info grid card, then the two-column
     // (left nav / right content) body — so the skeleton lines up with the
@@ -1320,52 +1325,6 @@ export default function CandidateResultDetails({
 
   return (
     <div className="tf-page">
-      {isReshared && detailedResult?.attempt_number && (
-        <div role="status" aria-label="Attempt shown" className="mx-3 sm:mx-4 mt-3 rounded-xl border border-brand-blue/20 bg-brand-blue/5 p-3 sm:p-4 text-gray-700">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <Info className="h-5 w-5 shrink-0 mt-0.5 text-brand-blue" aria-hidden />
-            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              <p className="text-sm font-semibold text-gray-900">
-                Showing the result of Attempt {detailedResult.attempt_number} of {detailedResult.total_attempts}
-                {(detailedResult.completed_at || detailedResult.started_at) ? ` · ${detailedResult.completed_at ? 'completed' : 'started'} ${formatISTDate((detailedResult.completed_at || detailedResult.started_at) as string)}` : ''}
-              </p>
-              {detailedResult.created_by_reshare && (
-                <p className="mt-0.5 text-sm text-gray-600">
-                  A new attempt was given{detailedResult.created_by_reshare.reshared_at ? ` on ${formatISTDate(detailedResult.created_by_reshare.reshared_at)}` : ''}
-                  {detailedResult.created_by_reshare.reason ? ` · Reason: ${detailedResult.created_by_reshare.reason}` : ''}
-                  {' · '}{detailedResult.created_by_reshare.free ? 'No unit was charged' : 'A unit is charged when it starts'}
-                </p>
-              )}
-              {detailedResult.attempts && detailedResult.attempts.length > 1 && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Switch attempt">
-                  {detailedResult.attempts.map((a) => {
-                    const current = a.attempt_number === detailedResult.attempt_number;
-                    const notStarted = a.is_latest && !a.attempt_id;
-                    const chip = (
-                      <button
-                        key={a.attempt_number}
-                        type="button"
-                        aria-current={current ? 'true' : undefined}
-                        onClick={() => { if (!current) openAttempt(a.attempt_id); }}
-                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap ring-1 transition-colors ${
-                          current
-                            ? 'bg-brand-blue text-white ring-brand-blue'
-                            : 'bg-white text-brand-blue ring-brand-blue/30 hover:bg-brand-blue/5'
-                        }`}
-                      >
-                        Attempt {a.attempt_number}{a.is_latest ? ' · Latest' : ''}
-                      </button>
-                    );
-                    return notStarted ? (
-                      <HoverTooltip key={a.attempt_number} content="Retake not started yet">{chip}</HoverTooltip>
-                    ) : chip;
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
       {breadcrumbItems && breadcrumbItems.length > 0 && (
         <div className="px-3 sm:px-4 pt-3">
           {/* Previous / Next rides inside the breadcrumb bar, as on
@@ -1397,6 +1356,16 @@ export default function CandidateResultDetails({
           />
         </div>
       )}
+      {/* Attempts of a re-shared candidate — the same bar as the AI Interview result page. */}
+      {detailedResult?.invitation_id && isReshared && (
+        <AssessmentAttemptSwitcher
+          assessmentId={assessmentId}
+          invitationId={detailedResult.invitation_id}
+          reshareCount={detailedResult.reshare_count ?? 0}
+          currentAttemptId={detailedResult.id}
+          completedAt={detailedResult.completed_at || detailedResult.started_at}
+        />
+      )}
       {/* Header — one card, as on the AI Interview candidate result page
           (CandidateResultsView): who the candidate is, what they sat and when,
           the two document actions on the right, and the round scores along
@@ -1421,7 +1390,7 @@ export default function CandidateResultDetails({
                       </Badge>
                     );
                   })()}
-                  <AttemptChip reshareCount={detailedResult?.reshare_count} attemptNumber={detailedResult?.attempt_number} className="!text-xs !px-2" />
+                  <AttemptTag reshareCount={detailedResult?.reshare_count} attemptNumber={detailedResult?.attempt_number} className="!text-xs !px-2" />
                 </div>
                 {/* CID | email | Job ↗ — the job opens its Job Details page
                     when the assessment knows its JD row. */}
@@ -1648,15 +1617,6 @@ export default function CandidateResultDetails({
             );
           })()}
         </div>
-
-        {detailedResult?.invitation_id && isReshared && (
-          <PreviousAttemptsSection
-            assessmentId={assessmentId}
-            invitationId={detailedResult.invitation_id}
-            reshareCount={detailedResult.reshare_count ?? 0}
-            currentAttemptId={detailedResult.id}
-          />
-        )}
 
         {/* Violations — prominent red banner under the header, as on the AI
             Interview candidate result page (CandidateResultsView). Built from
@@ -3166,6 +3126,7 @@ export default function CandidateResultDetails({
                     {recordingExpired?.key === candidateId ? (
                       /* Same card as the AI Interview result page, in place of the player. */
                       <RecordingExpiredEmptyState
+                        requestKey={`assessment-${candidateId}`}
                         message={recordingExpired.until
                           ? `Recording expired on ${formatISTStamp(recordingExpired.until)} IST`
                           : 'Recording expired'}

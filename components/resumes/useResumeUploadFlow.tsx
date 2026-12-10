@@ -296,6 +296,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       fileName: item.file_name,
       status: item.status === 'duplicated' ? 'duplicate' : item.status,
       errorMessage: item.error_message,
+      retryable: item.retryable !== false,
       candidateName: item.candidate_name,
       resumeId: item.resume_id,
     })) || [],
@@ -678,6 +679,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                   fileName: item.file_name,
                   status: item.status === 'duplicated' ? 'duplicate' : item.status,
                   errorMessage: item.error_message,
+                  retryable: item.retryable !== false,
                   candidateName: item.candidate_name,
                   resumeId: item.resume_id,
                 })) || [],
@@ -1031,6 +1033,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           fileName: item.file_name,
           status: item.status === 'duplicated' ? 'duplicate' : item.status,
           errorMessage: item.error_message,
+          retryable: item.retryable !== false,
           candidateName: item.candidate_name,
           resumeId: item.resume_id,
         })) || [];
@@ -1083,6 +1086,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                     fileName: item.file_name,
                     status: item.status === 'duplicated' ? 'duplicate' : item.status,
                     errorMessage: item.error_message,
+                    retryable: item.retryable !== false,
                     candidateName: item.candidate_name,
                     resumeId: item.resume_id,
                   })) || [],
@@ -1149,9 +1153,23 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         // Duplicate error (409 Conflict)
         message = error?.response?.data?.detail?.message || 'All files are duplicates';
       }
+      const allInvalid = error?.response?.status === 400 && error?.response?.data?.detail?.error === 'ALL_FILES_INVALID'
+        ? error.response.data.detail
+        : null;
       // The upload dialog closed when this started, so say it here, and drop
       // the optimistic "Uploading N files..." placeholder that will never fill.
-      if (error?.response?.status === 403 || error?.response?.status === 409) {
+      if (allInvalid) {
+        // Name each file and why it was refused, not just "All N files failed".
+        const rejected: { file_name?: string; error_message?: string }[] = allInvalid.validation_errors || [];
+        const SHOWN = 5;
+        const lines = rejected.slice(0, SHOWN).map(r => `• ${r.file_name || 'File'}: ${r.error_message || 'Invalid file'}`);
+        if (rejected.length > SHOWN) lines.push(`…and ${rejected.length - SHOWN} more`);
+        message = allInvalid.message || 'All files failed validation. No files were uploaded.';
+        toast.error(message, {
+          description: <span className="whitespace-pre-line">{lines.join('\n')}</span>,
+          duration: 12000,
+        });
+      } else if (error?.response?.status === 403 || error?.response?.status === 409) {
         toast.error(message);
       } else {
         showErrorToast(error, "Couldn't start the upload");
@@ -1522,7 +1540,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                   /* ── One file table, used by the Table view and by each upload's
                      "Show files". Row click, version picking and Retry / Cancel
                      call the same handlers the file list always used. ── */
-                  type UploadFile = { id: string; status: string; fileName: string; errorMessage?: string; candidateName?: string; resumeId?: string };
+                  type UploadFile = { id: string; status: string; fileName: string; errorMessage?: string; candidateName?: string; resumeId?: string; retryable?: boolean };
                   type UploadRecord = (typeof displayRecords)[number];
                   const isVersionedFile = (f: UploadFile) => f.status === 'versioned' || f.status === 'version';
                   const toVersionItem = (f: UploadFile) => ({ id: f.id, fileName: f.fileName, candidateName: f.candidateName || '', resumeId: f.resumeId });
@@ -1575,7 +1593,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                     type Row = { file: UploadFile; record: UploadRecord };
                     const canActOn = ({ file, record }: Row) => !!file.id
                       && !record.id.startsWith('temp-') && !record.id.startsWith('local-') && !String(file.id).startsWith('temp-')
-                      && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled');
+                      && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled')
+                      && file.retryable !== false; // refused at upload: nothing stored to retry
                     const toBulkItem = ({ file, record }: Row): UploadHistoryBulkItem => ({ batchId: record.id, itemId: file.id, fileName: file.fileName, status: file.status });
                     const actionableShown = opts.selectable ? shownRows.filter(canActOn) : [];
                     const pickedRows = opts.selectable ? searchedRows.filter(r => uploadHistorySelected.has(r.file.id) && canActOn(r)) : [];
@@ -1719,7 +1738,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                               const isSelected = selectedVersionedItems.has(file.id);
                               const recordIsTemp = record.id.startsWith('temp-') || record.id.startsWith('local-');
                               const canAct = file.id && !recordIsTemp && !String(file.id).startsWith('temp-')
-                                && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled');
+                                && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled')
+                                && (file as any).retryable !== false;
                               return (
                                 <li key={`${record.id}:${file.id || i}`} {...clickableProps}
                                   onClick={() => {

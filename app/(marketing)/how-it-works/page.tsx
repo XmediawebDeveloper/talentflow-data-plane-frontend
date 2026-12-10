@@ -23,7 +23,7 @@ const STEPS: TimelineStep[] = [
   {
     title: "Add resumes",
     description:
-      "Bulk upload up to 100 at a time in PDF, DOC, DOCX, RTF or TXT. Profiles are parsed for you, and the same candidate is never stored twice.",
+      "Bulk upload up to 100 at a time in PDF, DOC or DOCX. Profiles are parsed for you, and the same candidate is never stored twice.",
     icon: Upload,
   },
   {

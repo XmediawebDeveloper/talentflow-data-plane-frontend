@@ -100,6 +100,11 @@ function DetailsContent() {
   const resumeTrail = useResumeActivityTrail(searchParams);
 
   const [session, setSession] = useState<AIInterviewResponse | null>(null);
+  /* Which session / attempt `session` holds. Switching attempts changes the URL one render
+     before the load starts; until the new attempt arrives the skeleton shows, never the
+     other attempt's data. */
+  const requestKey = `${sessionId}|${attemptIndex ?? 'latest'}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -115,7 +120,9 @@ function DetailsContent() {
       if (stored) setNavList(JSON.parse(stored));
     } catch { /* ignore */ }
   }, []);
-  const navIndex = navList.findIndex(n => n.id === sessionId && (n.attempt ?? null) === attemptIndex);
+  // The lists hold the latest attempt only; an earlier attempt pages from its candidate's entry.
+  const exactNavIndex = navList.findIndex(n => n.id === sessionId && (n.attempt ?? null) === attemptIndex);
+  const navIndex = exactNavIndex >= 0 ? exactNavIndex : navList.findIndex(n => n.id === sessionId && n.attempt == null);
   const prevSession = navIndex > 0 ? navList[navIndex - 1] : null;
   const nextSession = navIndex >= 0 && navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
   // Carries the origin across Prev/Next — without it, paging to the next
@@ -153,6 +160,7 @@ function DetailsContent() {
         if (cancelled) return;
         if (response) {
           setSession(response);
+          setLoadedKey(`${sessionId}|${attemptIndex ?? 'latest'}`);
         } else {
           setError('Session not found');
         }
@@ -191,7 +199,7 @@ function DetailsContent() {
     );
   }
 
-  if (isLoading) {
+  if (isLoading || (!error && loadedKey !== requestKey)) {
     return <CandidateResultsSkeleton />;
   }
 

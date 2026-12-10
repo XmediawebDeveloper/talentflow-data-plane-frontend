@@ -206,7 +206,7 @@ export default function FeaturesPage() {
         title="All your resumes. Organised. Searchable. Ready."
         lead="Your private talent pool that gets more valuable with every hire."
         points={[
-          { title: "Bulk upload.", body: "Up to 100 resumes at once in PDF, DOC, DOCX, RTF or TXT." },
+          { title: "Bulk upload.", body: "Up to 100 resumes at once in PDF, DOC or DOCX." },
           {
             title: "Duplicate detection.",
             body: "The same candidate is never stored twice. New versions are tracked.",

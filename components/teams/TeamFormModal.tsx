@@ -11,7 +11,9 @@ import { TEAM_MODAL_WIDTH } from './TeamDetailsModal';
 interface TeamFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: TeamFormData) => Promise<void>;
+  /** Resolves with `nameError` when the server rejected the name (409 duplicate) —
+   *  shown inline on the name field instead of a toast. */
+  onSubmit: (data: TeamFormData) => Promise<void | { nameError?: string }>;
   mode: 'create' | 'edit';
   initialData?: {
     name: string;
@@ -33,6 +35,10 @@ interface TeamFormModalProps {
   isDeleting?: boolean;
   /** Footer Cancel label — "Back" when the form was opened from Team Details. */
   cancelLabel?: string;
+  /** false = not a tenant admin: the lead is shown read-only (only an admin can set it). */
+  canSetLead?: boolean;
+  /** The plan's largest team size (null / undefined = unlimited). */
+  maxTeamSize?: number | null;
 }
 
 export interface TeamFormData {
@@ -42,8 +48,12 @@ export interface TeamFormData {
   teamLeadId: string;
 }
 
-const NAME_MAX = 255;
-const DESCRIPTION_MAX = 1000;
+// Same limits as the API (teams.py TEAM_NAME_MAX / TEAM_DESCRIPTION_MAX). A team
+// saved before them may be longer: it stays valid until that field is changed.
+export const TEAM_NAME_MAX = 60;
+export const TEAM_DESCRIPTION_MAX = 500;
+const NAME_MAX = TEAM_NAME_MAX;
+const DESCRIPTION_MAX = TEAM_DESCRIPTION_MAX;
 const COUNTER_FROM = 0.8;
 
 const fieldClassName =
@@ -80,6 +90,8 @@ export default function TeamFormModal({
   canDelete = true,
   isDeleting = false,
   cancelLabel,
+  canSetLead = true,
+  maxTeamSize = null,
 }: TeamFormModalProps) {
   const [teamName, setTeamName] = useState(initialData?.name || '');
   const [description, setDescription] = useState(initialData?.description || '');
@@ -90,12 +102,15 @@ export default function TeamFormModal({
   // except "already taken", which shows as soon as it's true.
   const [nameTouched, setNameTouched] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  // A name the server refused (409), with its message — shown while that name is still typed.
+  const [serverNameError, setServerNameError] = useState<{ name: string; message: string } | null>(null);
   const isEdit = mode === 'edit';
 
   const handleToggleMember = (userId: string) => {
     setSelectedMemberIds((prev) => {
       if (prev.includes(userId)) {
-        if (teamLeadId === userId) setTeamLeadId('');
+        // Only an admin can change the lead — for others it stays set (the save then says why).
+        if (canSetLead && teamLeadId === userId) setTeamLeadId('');
         return prev.filter((id) => id !== userId);
       }
       return [...prev, userId];
@@ -104,22 +119,41 @@ export default function TeamFormModal({
 
   const handleSetMembers = (ids: string[]) => {
     setSelectedMemberIds(ids);
-    if (teamLeadId && !ids.includes(teamLeadId)) setTeamLeadId('');
+    if (canSetLead && teamLeadId && !ids.includes(teamLeadId)) setTeamLeadId('');
   };
 
   const trimmedName = teamName.trim();
+  // Length limits apply to a changed value only, so an older, longer name / description still saves.
+  const nameTooLong = trimmedName.length > NAME_MAX && trimmedName !== (initialData?.name ?? '').trim();
   const nameTaken = trimmedName.length >= 2 && !!isNameTaken?.(trimmedName);
+  const serverNameMessage =
+    serverNameError && serverNameError.name.toLowerCase() === trimmedName.toLowerCase() ? serverNameError.message : null;
   const nameError = !trimmedName
-    ? 'Enter a team name'
+    ? teamName.length > 0
+      ? 'Team name can’t be only spaces'
+      : 'Enter a team name'
     : trimmedName.length < 2
       ? 'Team name must be at least 2 characters'
-      : nameTaken
-        ? `A team named “${trimmedName}” already exists`
-        : null;
-  const showNameError = !!nameError && (nameTouched || nameTaken);
-  const isValid = !nameError;
+      : nameTooLong
+        ? `Team name must be ${NAME_MAX} characters or fewer (now ${trimmedName.length})`
+        : nameTaken
+          ? `A team named “${trimmedName}” already exists`
+          : serverNameMessage;
+  const showNameError = !!nameError && (nameTouched || nameTaken || nameTooLong || !!serverNameMessage);
+  const trimmedDescription = description.trim();
+  const descriptionError =
+    trimmedDescription.length > DESCRIPTION_MAX && trimmedDescription !== (initialData?.description ?? '').trim()
+      ? `Description must be ${DESCRIPTION_MAX} characters or fewer (now ${trimmedDescription.length})`
+      : null;
+  const isValid = !nameError && !descriptionError;
+  const firstError = nameError ?? descriptionError;
 
   const leadUser = teamLeadId ? availableUsers.find((u) => u.id === teamLeadId) : undefined;
+  // Plan size: only growing past it is a problem — shrinking an oversized team is always allowed.
+  const memberCount = selectedMemberIds.length;
+  const initialCount = initialData?.memberIds.length ?? 0;
+  const atSizeLimit = maxTeamSize != null && memberCount >= maxTeamSize;
+  const overSizeLimit = maxTeamSize != null && memberCount > maxTeamSize && memberCount > initialCount;
   const initials = trimmedName
     .split(/\s+/)
     .filter(Boolean)
@@ -155,12 +189,16 @@ export default function TeamFormModal({
       return;
     }
     if (isSubmitting) return;
-    await onSubmit({
+    const result = (await onSubmit({
       name: trimmedName,
-      description: description.trim(),
+      description: trimmedDescription,
       memberIds: selectedMemberIds,
       teamLeadId,
-    });
+    })) as { nameError?: string } | undefined;
+    if (result?.nameError) {
+      setServerNameError({ name: trimmedName, message: result.nameError });
+      setStep(1);
+    }
   };
 
   // ── Footer, left → right: Back · Next · Delete Team · Save Changes / Create Team ──
@@ -181,17 +219,17 @@ export default function TeamFormModal({
     variant: isEdit ? 'secondary' : 'primary',
     disabled: busy || step === 2,
     icon: <ArrowRight className="h-4 w-4" />,
-    title: step === 1 && nameError && nameTouched ? nameError : undefined,
+    title: step === 1 && firstError && nameTouched ? firstError : undefined,
     // …and its right half, sharing Back's border.
     className: isEdit ? 'max-sm:order-4 max-sm:-ml-px max-sm:rounded-l-none' : undefined,
   };
   const submitAction: AppModalAction = {
     label: isSubmitting ? (isEdit ? 'Saving...' : 'Creating...') : isEdit ? 'Save Changes' : 'Create Team',
     onClick: handleSubmit,
-    disabled: busy || !isValid,
+    disabled: busy || !isValid || overSizeLimit,
     loading: isSubmitting,
     icon: isEdit ? undefined : <Plus className="h-4 w-4" />,
-    title: !isValid && nameError ? nameError : undefined,
+    title: firstError ? firstError : overSizeLimit ? `Your plan allows up to ${maxTeamSize} members per team` : undefined,
     className: isEdit ? 'max-sm:order-1 max-sm:col-span-2' : undefined,
   };
   const actions: AppModalAction[] = [];
@@ -340,8 +378,13 @@ export default function TeamFormModal({
                 ) : (
                   <span className="text-gray-500 dark:text-slate-500">Team names must be unique.</span>
                 )}
-                {teamName.length >= NAME_MAX * COUNTER_FROM && (
-                  <span className="shrink-0 tabular-nums text-gray-500 dark:text-slate-500">{teamName.length}/{NAME_MAX}</span>
+                {trimmedName.length >= NAME_MAX * COUNTER_FROM && (
+                  <span
+                    aria-live="polite"
+                    className={`shrink-0 tabular-nums ${nameTooLong ? 'font-medium text-destructive' : trimmedName.length >= NAME_MAX ? 'text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-slate-500'}`}
+                  >
+                    {trimmedName.length}/{NAME_MAX}
+                  </span>
                 )}
               </div>
             </div>
@@ -357,12 +400,22 @@ export default function TeamFormModal({
                 placeholder="e.g., Hires engineers for the platform and data teams."
                 maxLength={DESCRIPTION_MAX}
                 rows={4}
-                className={`${fieldClassName} ${fieldOk} resize-y py-3 text-sm`}
+                aria-invalid={!!descriptionError}
+                aria-describedby={descriptionError ? 'team-description-error' : undefined}
+                className={`${fieldClassName} ${descriptionError ? fieldError : fieldOk} resize-y py-3 text-sm`}
               />
-              {description.length >= DESCRIPTION_MAX * COUNTER_FROM && (
-                <p className="mt-1.5 text-right tf-meta tabular-nums">
-                  {description.length}/{DESCRIPTION_MAX}
-                </p>
+              {(descriptionError || trimmedDescription.length >= DESCRIPTION_MAX * COUNTER_FROM) && (
+                <div className="mt-1.5 flex items-start justify-between gap-2 text-xs">
+                  {descriptionError ? (
+                    <p id="team-description-error" className="font-medium text-destructive">{descriptionError}</p>
+                  ) : <span />}
+                  <span
+                    aria-live="polite"
+                    className={`shrink-0 tabular-nums ${descriptionError ? 'font-medium text-destructive' : trimmedDescription.length >= DESCRIPTION_MAX ? 'text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-slate-500'}`}
+                  >
+                    {trimmedDescription.length}/{DESCRIPTION_MAX}
+                  </span>
+                </div>
               )}
             </div>
 
@@ -408,9 +461,29 @@ export default function TeamFormModal({
               onSetMembers={handleSetMembers}
               teamLeadId={teamLeadId}
               onTeamLeadChange={setTeamLeadId}
-              showTeamLeadSelector
               unavailableUsers={isLoadingUsers ? [] : unavailableUsers}
+              showTeamLeadSelector={canSetLead}
             />
+            {maxTeamSize != null && (
+              <p
+                role={overSizeLimit ? 'alert' : undefined}
+                className={`tf-meta tabular-nums ${overSizeLimit ? '!text-destructive font-medium' : atSizeLimit ? '!text-amber-700 dark:!text-amber-300' : ''}`}
+              >
+                {memberCount} / {maxTeamSize} members
+                {overSizeLimit
+                  ? ` — more than your plan's team size, so new members can't be added. Deselect some to save.`
+                  : atSizeLimit
+                    ? " — at your plan's team size limit."
+                    : ''}
+              </p>
+            )}
+            {!canSetLead && (
+              <p className="tf-meta">
+                <Crown className="mr-1 inline h-3 w-3 text-brand-blue" aria-hidden />
+                Team lead: <span className="font-medium text-gray-800 dark:text-slate-200">{leadUser?.name ?? (teamLeadId ? 'Current lead' : 'None')}</span>
+                {' · '}Only an admin can set the team lead.
+              </p>
+            )}
           </div>
         )}
       </AppModal>

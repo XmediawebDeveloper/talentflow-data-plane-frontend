@@ -136,10 +136,10 @@ export function ReshareSessionDialog({ target, onClose, onDone }: {
       target={target}
       loadPreview={() => aiInterviewService.getReshareSessionPreview(target.id)}
       onCancel={onClose}
-      onConfirm={async ({ reason, dispute }) => {
+      onConfirm={async ({ reason, dispute, expiryDays }) => {
         let res: Awaited<ReturnType<typeof aiInterviewService.reshareSession>>;
         try {
-          res = await aiInterviewService.reshareSession(target.id, reason, dispute);
+          res = await aiInterviewService.reshareSession(target.id, reason, dispute, expiryDays);
         } catch (err: any) {
           showReshareErrorToast(err, "Couldn't re-share the interview");
           throw err;

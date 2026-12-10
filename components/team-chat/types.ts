@@ -74,6 +74,8 @@ export interface Conversation {
   memberIds: string[];
   /** Team admins (besides tenant admins). The creator is one. */
   adminIds?: string[];
+  /** Team: whether I may manage it (members, delete team, pin, moderate) — the server's `can_manage`. */
+  canManage?: boolean;
   /** Direct: the two people. */
   participantIds?: [string, string];
   archived?: boolean;

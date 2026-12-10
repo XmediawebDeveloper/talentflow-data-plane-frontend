@@ -908,10 +908,10 @@ export function ReshareInvitationDialog({ target, onClose, getAssessmentId, onDo
       target={target}
       loadPreview={() => assessmentService.getReshareInvitationPreview(getAssessmentId(target), target.id)}
       onCancel={onClose}
-      onConfirm={async ({ reason, dispute }) => {
+      onConfirm={async ({ reason, dispute, expiryDays }) => {
         let res: Awaited<ReturnType<typeof assessmentService.reshareInvitation>>;
         try {
-          res = await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason, dispute);
+          res = await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason, dispute, expiryDays);
         } catch (err: any) {
           showErrorToast(err, "Couldn't re-share the assessment");
           throw err;

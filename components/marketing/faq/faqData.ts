@@ -47,7 +47,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
     items: [
       {
         q: "Which file types can I upload?",
-        a: "PDF, DOC, DOCX, RTF and TXT, up to 3 MB each and 100 at a time.",
+        a: "PDF, DOC and DOCX, up to 3 MB each and 100 at a time.",
       },
       {
         q: "What happens with duplicate resumes?",

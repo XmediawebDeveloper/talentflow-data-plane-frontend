@@ -6,7 +6,7 @@
    ticket in the drawer. */
 
 import { useState, type ReactNode } from 'react';
-import { Archive, CheckCircle2, CircleDot, Download, Eye, Loader, Plus, Ticket as TicketIcon } from 'lucide-react';
+import { Archive, CheckCircle2, CircleDot, Download, Eye, Loader, Plus, RefreshCw, Ticket as TicketIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
@@ -84,6 +84,14 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
           );
         })}
       </div>
+      {desk.statsFailed && (
+        <p className="-mt-2 flex flex-wrap items-center gap-x-2 text-xs text-gray-500">
+          Couldn’t load the ticket counts.
+          <button type="button" onClick={desk.retryStats} className="inline-flex items-center gap-1 font-semibold text-brand-blue underline-offset-2 hover:underline">
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />Retry
+          </button>
+        </p>
+      )}
 
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
         {/* Search, Filters (status / priority / category / assignment in the panel), Reset and Sort. */}
@@ -165,16 +173,17 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
               />
             ))}
           </MobileRecordList>
-          <div className={`${DESKTOP_TABLE_ONLY} overflow-x-auto`}>
+          <div className={`${DESKTOP_TABLE_ONLY} overflow-x-auto tf-table-shell`}>
             <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-gray-50 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-slate-800/60">
+              {/* Shared table header (tf-th-cell / tf-th, sticky in tf-table-shell); !px-4 lines up with the body cells. */}
+              <thead className="border-b border-gray-200 dark:border-slate-700">
                 <tr>
-                  <th className="whitespace-nowrap px-4 py-2.5">Ticket ID</th>
-                  <th className="px-4 py-2.5">Title</th>
-                  <th className="px-4 py-2.5">Category</th>
-                  <th className="px-4 py-2.5">Priority</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="whitespace-nowrap px-4 py-2.5">Created On</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Ticket ID</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Title</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Category</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Priority</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Status</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Created On</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800">

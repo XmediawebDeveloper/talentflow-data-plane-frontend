@@ -5,11 +5,19 @@ import { AlertTriangle, CircleCheck, Info, Loader2, RefreshCw } from 'lucide-rea
 import { toast } from 'sonner';
 import AppModal from '@/components/ui/app-modal';
 import { Tooltip } from '@/components/ui/tooltip';
+import FilterSelect from '@/components/ui/filter-select';
 import { PRODUCT_NAME } from '@/lib/constants/brand';
+import { DEFAULT_EXPIRY_DAYS, EXPIRY_OPTIONS } from '@/components/talent-match-invite/inviteDefaults';
 
 export interface ResharePreview {
   candidate_name?: string | null;
   candidate_email?: string | null;
+  /** Human-readable candidate id (CID-0001), when the candidate is in the database. */
+  candidate_cid?: string | null;
+  /** Validity the new link gets unless the recruiter picks another (the earlier invitation's). */
+  link_expiry_days?: number | null;
+  /** How many times this candidate was re-shared before. */
+  reshare_count?: number;
   last_status?: string | null;
   in_progress: boolean;
   system_issue: boolean;
@@ -24,6 +32,8 @@ export interface ResharePreview {
 
 export interface ReshareConfirm {
   reason: string;
+  /** How long the new link stays valid, in days. */
+  expiryDays?: number;
   /** Present only when the recruiter chose "a problem in the application stopped this candidate". */
   dispute?: { description: string };
 }
@@ -72,7 +82,7 @@ export function SystemIssueBadge({ inv }: { inv: { system_issue_at?: string | nu
   );
 }
 
-const REASONS = [
+export const RESHARE_REASONS = [
   'Candidate had an internet or device problem',
   'Candidate could not finish (interrupted or unwell)',
   'Candidate asked for another chance',
@@ -118,6 +128,7 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
   const [appProblem, setAppProblem] = useState(false);
   const [seen, setSeen] = useState('');
   const [consent, setConsent] = useState(false);
+  const [pickedExpiry, setPickedExpiry] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -137,6 +148,13 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
   const seenText = seen.trim();
   const reasonOk = raiseDispute || reason.length >= 3;
   const disputeOk = !raiseDispute || (seenText.length >= 10 && consent);
+  // Starts at the earlier invitation's validity, as the invite popup's "Link expires in".
+  const expiryDays = pickedExpiry ?? preview?.link_expiry_days ?? DEFAULT_EXPIRY_DAYS;
+  const expiryOptions = EXPIRY_OPTIONS.filter((o) => o.value > 0 && (!o.hidden || o.value === expiryDays));
+  if (!expiryOptions.some((o) => o.value === expiryDays)) {
+    expiryOptions.push({ value: expiryDays, label: `${expiryDays} days` });
+    expiryOptions.sort((a, b) => a.value - b.value);
+  }
   const disputeOption = (
     <label className={`flex items-start gap-2 ${disputeAvailable ? 'text-gray-700' : 'cursor-not-allowed text-gray-500'}`}>
       <input
@@ -155,8 +173,8 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
     setBusy(true);
     try {
       await onConfirm(raiseDispute
-        ? { reason: `A problem in the ${PRODUCT_NAME} application stopped the candidate (dispute raised)`, dispute: { description: seenText } }
-        : { reason });
+        ? { reason: `A problem in the ${PRODUCT_NAME} application stopped the candidate (dispute raised)`, dispute: { description: seenText }, expiryDays }
+        : { reason, expiryDays });
     } catch {
       /* the caller shows the error; keep the popup open */
     } finally {
@@ -184,7 +202,38 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
     >
       <div className="space-y-4 text-sm text-gray-700">
         {!preview && !loadFailed && (
-          <div className="flex items-center gap-2 text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking the last attempt…</div>
+          // Same shape as the loaded content, so the popup opens at full size instead of growing.
+          <div className="space-y-4" aria-busy="true" aria-live="polite">
+            <span className="sr-only">Checking the last attempt…</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-gray-900 break-words">{target.candidate_name || target.candidate_email}</span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-500">
+                <Loader2 className="h-3 w-3 animate-spin" /> Checking last attempt…
+              </span>
+            </div>
+            <div className="h-16 animate-pulse rounded-lg bg-gray-100" />
+            <div>
+              <div className="mb-1 font-medium text-gray-900">What will happen</div>
+              <ul className="list-disc space-y-1 pl-5 text-gray-600">
+                <li>A <strong>new invitation</strong> is emailed with a new link and deadline.</li>
+                <li><strong>New questions</strong> are generated. Nothing from the earlier attempt carries over.</li>
+                <li>The earlier link stops working. The earlier attempt is kept for reference.</li>
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <div className="h-4 w-28 animate-pulse rounded bg-gray-100" />
+              <div className="h-5 w-48 animate-pulse rounded bg-gray-100" />
+              <div className="h-5 w-72 max-w-full animate-pulse rounded bg-gray-100" />
+            </div>
+            <div className="space-y-1">
+              <div className="mb-1 font-medium text-gray-900">Reason</div>
+              <div className="h-[38px] animate-pulse rounded-lg bg-gray-100" />
+            </div>
+            <div className="space-y-1">
+              <div className="mb-1 font-medium text-gray-900">Link expires in</div>
+              <div className="h-[34px] animate-pulse rounded-lg bg-gray-100" />
+            </div>
+          </div>
         )}
         {loadFailed && (
           <div className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-red-700">
@@ -195,10 +244,22 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
         {preview && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium text-gray-900 break-words">{target.candidate_name || target.candidate_email}</span>
-              {preview.last_status && (
-                <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs capitalize text-gray-600">Last attempt: {preview.last_status}</span>
-              )}
+              <span className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="font-medium text-gray-900 break-words">{target.candidate_name || target.candidate_email}</span>
+                {preview.candidate_cid && (
+                  <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-600">{preview.candidate_cid}</span>
+                )}
+              </span>
+              <span className="flex flex-wrap items-center gap-1.5">
+                {!!preview.reshare_count && (
+                  <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs text-amber-800">
+                    Re-shared {preview.reshare_count} {preview.reshare_count === 1 ? 'time' : 'times'} before
+                  </span>
+                )}
+                {preview.last_status && (
+                  <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs capitalize text-gray-600">Last attempt: {preview.last_status}</span>
+                )}
+              </span>
             </div>
 
             {blocked && (
@@ -211,12 +272,12 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
             {preview.system_issue ? (
               <div className="flex items-start gap-2 rounded-lg bg-green-50 p-3 text-green-800">
                 <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                <span><strong>Problem in the {PRODUCT_NAME} application found.</strong> {problemText(preview.system_issue_code)} The new attempt is <strong>free</strong>.</span>
+                <span><strong>Problem in the {PRODUCT_NAME} application found.</strong> {problemText(preview.system_issue_code)} The new attempt is <strong>free</strong>: no unit is held or used.</span>
               </div>
             ) : (
               <div className="flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-blue-800">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>No problem in the {PRODUCT_NAME} application was found. The new attempt <strong>uses 1 unit</strong> when the candidate starts it.</span>
+                <span>No problem in the {PRODUCT_NAME} application was found. <strong>1 unit is held</strong> from your available balance now. It is used when the candidate starts, or released if the link expires.</span>
               </div>
             )}
 
@@ -289,7 +350,7 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
                 className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
               >
                 <option value="">Select a reason</option>
-                {REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                {RESHARE_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
               {reasonChoice === 'Other' && (
                 <textarea
@@ -304,6 +365,19 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
               )}
             </div>
             )}
+
+            <div>
+              <label htmlFor="reshare-expiry" className="mb-1 block font-medium text-gray-900">Link expires in</label>
+              <FilterSelect
+                id="reshare-expiry"
+                value={String(expiryDays)}
+                onChange={(v) => setPickedExpiry(Number(v))}
+                options={expiryOptions.map((o) => ({ value: String(o.value), label: o.label }))}
+                disabled={busy}
+                className="w-full sm:w-full tf-body px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg"
+              />
+              <p className="mt-1 tf-meta">Same as the earlier invitation unless you change it.</p>
+            </div>
           </>
         )}
       </div>

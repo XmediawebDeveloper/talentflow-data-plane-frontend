@@ -1,12 +1,11 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Lock, Shield, Smartphone, Tablet, Monitor, Copy, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Info } from 'lucide-react';
+import SettingsPageHeader, { SettingsIconTile } from '@/components/settings/SettingsPageHeader';
+import { Lock, Shield, Smartphone, Tablet, Monitor, Copy, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Info, AlertCircle, ArrowLeft, ArrowRight, RefreshCw, Mail } from 'lucide-react';
 import { useState, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
-import { useRouter } from 'next/navigation';
 import { userSettingsApi, sessionsApi, Session, UserSettings } from '@/lib/services/settingsService';
-import { clearTokens } from '@/lib/services/api';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import FeatureGate from '@/components/shared/FeatureGate';
@@ -30,7 +29,7 @@ function SecuritySkeleton() {
 
           <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
             <div className="flex items-start gap-3">
-              <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
+              <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
               <div className="flex-1 space-y-2">
                 <Skeleton className="h-6 w-48" />
                 <Skeleton className="h-4 w-full max-w-md" />
@@ -117,6 +116,36 @@ const getPasswordStrength = (password: string) => {
 
 const SESSIONS_PER_PAGE = 5;
 
+type AlertKey = 'alert_new_device_email' | 'alert_2fa_change_email' | 'alert_session_revoked_email';
+
+// Security alert emails the user can switch; the password-changed email is always sent.
+const ALERT_EMAILS: { key: AlertKey; title: string; description: string }[] = [
+  {
+    key: 'alert_new_device_email',
+    title: 'New-device sign-in',
+    description: 'Email me when my account signs in from a browser or device it has not used before.',
+  },
+  {
+    key: 'alert_2fa_change_email',
+    title: 'Two-factor authentication turned on or off',
+    description: 'Email me when two-factor authentication is switched on or off for my account.',
+  },
+  {
+    key: 'alert_session_revoked_email',
+    title: 'Device signed out',
+    description: 'Email me when a session is revoked here — one device, or all my other devices.',
+  },
+];
+
+// Inline error under a Security form field.
+function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} className="mt-1 flex items-center gap-1 text-xs text-destructive">
+      <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{children}
+    </p>
+  );
+}
+
 // Session row icon from the device text (e.g. "Chrome on iPhone").
 function DeviceIcon({ info, className }: { info?: string; className?: string }) {
   const Icon = /ipad|tablet/i.test(info || '') ? Tablet : /iphone|android|mobile/i.test(info || '') ? Smartphone : Monitor;
@@ -124,9 +153,11 @@ function DeviceIcon({ info, className }: { info?: string; className?: string }) 
 }
 
 export default function SecurityPage() {
-  const router = useRouter();
-  const { hasPermission } = useAuth();
-  const canManage = hasPermission('canManageSecuritySettings');
+  // Password, 2FA, session timeout and sessions are the user's OWN account, so
+  // every signed-in user can manage them (the backend checks only the user).
+  // Only the organization-wide SSO section stays behind the security permission.
+  const { hasPermission, isTenantAdmin } = useAuth();
+  const canViewOrgSecurity = isTenantAdmin || hasPermission('canViewSecuritySettings');
   const [isLoading, setIsLoading] = useState(true);
   // Scroll-only: forms + sessions list + transient dialogs; no filters/tabs/pagination.
   const rootRef = useScrollRestoration<HTMLElement>('settings-security', !isLoading);
@@ -134,7 +165,12 @@ export default function SecurityPage() {
   const [settings, setSettings] = useState<Partial<UserSettings>>({
     two_factor_enabled: false,
     session_timeout_minutes: 30,
+    alert_new_device_email: true,
+    alert_2fa_change_email: true,
+    alert_session_revoked_email: true,
   });
+  // Which alert switch is saving right now (it saves as soon as it is flipped).
+  const [savingAlert, setSavingAlert] = useState<AlertKey | null>(null);
 
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: '',
@@ -152,12 +188,23 @@ export default function SecurityPage() {
   );
   const passwordsMatch = passwordForm.newPassword && passwordForm.confirmPassword && passwordForm.newPassword === passwordForm.confirmPassword;
   const [secretCopied, setSecretCopied] = useState(false);
+  // Inline errors under the password fields: after typing, or after a Change attempt.
+  const [passwordTried, setPasswordTried] = useState(false);
+  const isPasswordDirty = !!(passwordForm.currentPassword || passwordForm.newPassword || passwordForm.confirmPassword);
+  const currentPasswordError = passwordTried && !passwordForm.currentPassword ? 'Enter your current password' : null;
+  const newPasswordError = passwordForm.newPassword
+    ? (!passwordChecks.length ? 'Use at least 8 characters'
+      : passwordStrength < 3 ? 'Too weak — add 2 of: uppercase, lowercase, number, special character' : null)
+    : passwordTried ? 'Enter a new password' : null;
+  const confirmPasswordError = passwordForm.confirmPassword
+    ? (passwordForm.confirmPassword !== passwordForm.newPassword ? "Passwords don't match" : null)
+    : passwordTried && passwordForm.newPassword ? 'Confirm your new password' : null;
 
   // Enter in any password field = Change Password (same rules as the button).
   const submitPasswordOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    if (!canManage || isChangingPassword || (passwordForm.newPassword && passwordStrength < 3)) return;
+    if (isChangingPassword || (passwordForm.newPassword && passwordStrength < 3)) return;
     handleChangePassword();
   };
 
@@ -181,34 +228,65 @@ export default function SecurityPage() {
   const [confirmRevokeSession, setConfirmRevokeSession] = useState<Session | null>(null);
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
   const [sessionsPage, setSessionsPage] = useState(1);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  // 2FA setup steps: 1 Scan the QR code → 2 Verify a code → 3 Done.
+  const [twoFAStep, setTwoFAStep] = useState<1 | 2 | 3>(1);
   const sessionsTotalPages = Math.max(1, Math.ceil(sessions.length / SESSIONS_PER_PAGE));
   const sessionsFrom = (Math.min(sessionsPage, sessionsTotalPages) - 1) * SESSIONS_PER_PAGE;
   const pagedSessions = sessions.slice(sessionsFrom, sessionsFrom + SESSIONS_PER_PAGE);
 
-  useEffect(() => {
-    const loadData = async () => {
-      setIsLoading(true);
-      try {
-        const sessionsData = await sessionsApi.list();
-        setSessions(sessionsData.sessions || []);
+  // Sessions load on their own: a failure shows an error + Retry in the Active
+  // Sessions card instead of an empty "no sessions" list (#6), and never hides
+  // the password / 2FA / timeout settings (#7).
+  // Retry sets sessionsLoading itself; the first load is covered by the page skeleton.
+  const loadSessions = async () => {
+    try {
+      const sessionsData = await sessionsApi.list();
+      setSessions(sessionsData.sessions || []);
+      setSessionsError(null);
+    } catch (error) {
+      console.error('Error loading sessions:', error);
+      setSessionsError((error instanceof Error && error.message) || 'Could not load your active sessions');
+    } finally {
+      setSessionsLoading(false);
+    }
+  };
 
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
         const settingsData = await userSettingsApi.getSettings();
         setSettings({
           two_factor_enabled: settingsData.two_factor_enabled,
           session_timeout_minutes: settingsData.session_timeout_minutes,
+          alert_new_device_email: settingsData.alert_new_device_email !== false,
+          alert_2fa_change_email: settingsData.alert_2fa_change_email !== false,
+          alert_session_revoked_email: settingsData.alert_session_revoked_email !== false,
         });
       } catch (error) {
-        console.error('Error loading security data:', error);
-        showErrorToast(error, "Couldn't load security settings", { id: 'security-load', retry: loadData });
-      } finally {
-        setIsLoading(false);
+        console.error('Error loading security settings:', error);
+        showErrorToast(error, "Couldn't load security settings", { id: 'security-load', retry: loadSettings });
       }
     };
 
-    loadData();
+    const loadAll = async () => {
+      await Promise.allSettled([loadSessions(), loadSettings()]);
+      setIsLoading(false);
+    };
+    loadAll();
   }, []);
 
+  const resetPasswordForm = () => {
+    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setPasswordTried(false);
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+  };
+
   const handleChangePassword = async () => {
+    setPasswordTried(true);
     if (!passwordForm.currentPassword || !passwordForm.newPassword) {
       toast.error('Please fill in all password fields');
       return;
@@ -236,18 +314,15 @@ export default function SecurityPage() {
         passwordForm.currentPassword,
         passwordForm.newPassword
       );
-      toast.success('Password changed successfully. Please login with your new password.');
-
-      clearTokens();
-      localStorage.removeItem('user');
-      sessionStorage.clear();
-
-      setTimeout(() => {
-        router.push('/login');
-      }, 1500);
+      // The backend keeps THIS device signed in and signs out every other one,
+      // so stay here and refresh the sessions list to show that.
+      toast.success('Password changed. Your other devices were signed out.');
+      resetPasswordForm();
+      loadSessions();
     } catch (error: any) {
       console.error('Error changing password:', error);
       showErrorToast(error, "Couldn't change password");
+    } finally {
       setIsChangingPassword(false);
     }
   };
@@ -261,6 +336,8 @@ export default function SecurityPage() {
       // is never handed to an external image service — if the server could not
       // render, the setup card falls back to the manual key below.
       setTwoFAQRCode(response.qr_code_image || '');
+      setVerificationCode('');
+      setTwoFAStep(1);
       setShow2FASetup(true);
     } catch (error: any) {
       console.error('Error enabling 2FA:', error);
@@ -280,8 +357,8 @@ export default function SecurityPage() {
     try {
       await userSettingsApi.verify2FA(verificationCode);
       setSettings({ ...settings, two_factor_enabled: true });
-      setShow2FASetup(false);
       setVerificationCode('');
+      setTwoFAStep(3);
       toast.success('Two-factor authentication enabled');
     } catch (error: any) {
       console.error('Error verifying 2FA:', error);
@@ -333,6 +410,21 @@ export default function SecurityPage() {
     }
   };
 
+  const handleAlertToggle = async (key: AlertKey) => {
+    const next = !(settings[key] !== false);
+    setSettings(prev => ({ ...prev, [key]: next }));
+    setSavingAlert(key);
+    try {
+      await userSettingsApi.updateSettings({ [key]: next });
+      toast.success(next ? 'Alert email turned on' : 'Alert email turned off');
+    } catch (error) {
+      setSettings(prev => ({ ...prev, [key]: !next })); // put the switch back
+      showErrorToast(error, "Couldn't update alert email");
+    } finally {
+      setSavingAlert(null);
+    }
+  };
+
   const handleRevokeSession = async (sessionId: string) => {
     setRevokingSessionId(sessionId);
     try {
@@ -356,7 +448,7 @@ export default function SecurityPage() {
     setIsRevokingSession(true);
     try {
       await sessionsApi.revokeOthers();
-      setSessions(sessions.filter(s => s.is_current));
+      setSessions(prev => prev.filter(s => s.is_current));
       setShowRevokeAllDialog(false);
       toast.success('All other sessions revoked');
     } catch (error) {
@@ -365,6 +457,14 @@ export default function SecurityPage() {
     } finally {
       setIsRevokingSession(false);
     }
+  };
+
+  // Exact date + time for the hover title on session times (e.g. "9 Dec 2026, 3:42 pm").
+  const formatExactTime = (dateStr?: string) => {
+    if (!dateStr) return undefined;
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return undefined;
+    return date.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
   };
 
   const formatLastActive = (dateStr?: string) => {
@@ -392,20 +492,21 @@ export default function SecurityPage() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Security Settings' }]} />
 
-        <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
-          <div className="relative flex items-start gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
-              <Lock className="h-5 w-5 text-brand-blue" />
-            </div>
-            <div>
-              <h1 className="tf-page-title">Security Settings</h1>
-              <p className="mt-2 max-w-2xl tf-body-secondary">Manage password, two-factor auth, sessions, and trust controls.</p>
-            </div>
-          </div>
-        </section>
+        <SettingsPageHeader
+          className="mb-4 sm:mb-6"
+          icon={Lock}
+          title="Security Settings"
+          description="Manage your password, two-factor authentication, alert emails and signed-in devices."
+        />
 
         <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
-          <h2 className="tf-section-title mb-4">Password</h2>
+          <div className="flex items-center gap-2 sm:gap-3 mb-4">
+            <SettingsIconTile icon={KeyRound} />
+            <div className="min-w-0">
+              <h2 className="tf-section-title">Password</h2>
+              <p className="tf-body-muted">Change the password you sign in with.</p>
+            </div>
+          </div>
           <div className="space-y-3 sm:space-y-4">
             <div>
               <label htmlFor="security-current-password" className="block tf-label mb-1">Current Password</label>
@@ -416,12 +517,11 @@ export default function SecurityPage() {
                   value={passwordForm.currentPassword}
                   onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
                   placeholder="Enter current password"
-                  autoComplete="new-password"
-                  data-form-type="other"
-                  data-lpignore="true"
-                  data-1p-ignore="true"
+                  autoComplete="current-password"
+                  aria-invalid={!!currentPasswordError}
+                  aria-describedby={currentPasswordError ? 'security-current-password-error' : undefined}
                   onKeyDown={submitPasswordOnEnter}
-                  className="tf-input pr-9 sm:pr-10"
+                  className={`tf-input pr-9 sm:pr-10 ${currentPasswordError ? 'border-destructive' : ''}`}
                 />
                 <IconButton bare label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
                   type="button"
@@ -431,6 +531,7 @@ export default function SecurityPage() {
                   {showCurrentPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                 </IconButton>
               </div>
+              {currentPasswordError && <FieldError id="security-current-password-error">{currentPasswordError}</FieldError>}
             </div>
             <div>
               <label htmlFor="security-new-password" className="block tf-label mb-1">New Password</label>
@@ -445,6 +546,8 @@ export default function SecurityPage() {
                   data-form-type="other"
                   data-lpignore="true"
                   data-1p-ignore="true"
+                  aria-invalid={!!newPasswordError}
+                  aria-describedby={newPasswordError ? 'security-new-password-error' : undefined}
                   onKeyDown={submitPasswordOnEnter}
                   className={`tf-input pr-9 sm:pr-10 ${
                     passwordForm.newPassword
@@ -464,6 +567,7 @@ export default function SecurityPage() {
                   {showNewPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                 </IconButton>
               </div>
+              {newPasswordError && <FieldError id="security-new-password-error">{newPasswordError}</FieldError>}
             </div>
             <div>
               <label htmlFor="security-confirm-password" className="block tf-label mb-1">Confirm New Password</label>
@@ -478,13 +582,15 @@ export default function SecurityPage() {
                   data-form-type="other"
                   data-lpignore="true"
                   data-1p-ignore="true"
+                  aria-invalid={!!confirmPasswordError}
+                  aria-describedby={confirmPasswordError ? 'security-confirm-password-error' : undefined}
                   onKeyDown={submitPasswordOnEnter}
                   className={`tf-input pr-9 sm:pr-10 ${
-                    passwordForm.confirmPassword
-                      ? passwordsMatch
+                    confirmPasswordError
+                      ? 'border-destructive'
+                      : passwordForm.confirmPassword && passwordsMatch
                         ? 'border-success'
-                        : 'border-destructive'
-                      : ''
+                        : ''
                   }`}
                 />
                 <IconButton bare label={showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'}
@@ -495,6 +601,7 @@ export default function SecurityPage() {
                   {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                 </IconButton>
               </div>
+              {confirmPasswordError && <FieldError id="security-confirm-password-error">{confirmPasswordError}</FieldError>}
             </div>
 
             {(passwordForm.newPassword || passwordForm.confirmPassword) && (
@@ -539,32 +646,47 @@ export default function SecurityPage() {
               </div>
             )}
 
-            <Button
-              variant="primary"
-              onClick={() => {
-                if (!canManage) return;
-                handleChangePassword();
-              }}
-              disabled={Boolean(isChangingPassword || (passwordForm.newPassword && passwordStrength < 3) || !canManage)}
-              title={!canManage ? 'You do not have permission to change the password' : ''}
-              className="text-sm w-full sm:w-auto justify-center sm:justify-start"
-            >
-              {isChangingPassword ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Save className="w-4 h-4" />
+            {/* While a password is being typed the bar sticks to the bottom of the
+                screen (same look as My Profile's unsaved-changes bar). */}
+            <div className={isPasswordDirty
+              ? 'sticky bottom-3 z-20 flex flex-col-reverse sm:flex-row items-center justify-between gap-3 sm:gap-4 rounded-xl border border-brand-orange/25 bg-white dark:bg-[var(--surface)] px-4 py-3 shadow-lg shadow-brand-blue/10 ring-1 ring-black/[0.03] animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none'
+              : 'flex justify-end'}>
+              {isPasswordDirty && (
+                <span className="flex items-center gap-2 tf-body-secondary !text-brand-orange-deep font-medium">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand-orange" />
+                  Password change not saved yet
+                </span>
               )}
-              {isChangingPassword ? 'Changing...' : 'Change Password'}
-            </Button>
+              <div className="flex w-full sm:w-auto flex-col-reverse sm:flex-row gap-2">
+                {isPasswordDirty && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={isChangingPassword}
+                    onClick={resetPasswordForm}
+                    className="w-full sm:w-auto"
+                  >
+                    Clear
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  onClick={handleChangePassword}
+                  disabled={Boolean(isChangingPassword || !isPasswordDirty || (passwordForm.newPassword && passwordStrength < 3))}
+                  className="w-full sm:w-auto"
+                  icon={isChangingPassword ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                >
+                  {isChangingPassword ? 'Changing...' : 'Change Password'}
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 mb-4">
             <div className="flex items-center gap-2 sm:gap-3">
-              <div className="w-10 h-10 bg-success-subtle rounded-lg flex items-center justify-center flex-shrink-0">
-                <Smartphone className="w-5 h-5 text-success" />
-              </div>
+              <SettingsIconTile icon={Smartphone} />
               <div className="min-w-0">
                 {/* Hovering the ⓘ shows the guide (same pattern as My Profile → Time Zone).
                     Hover/focus opens it; a tap toggles it on touch screens. */}
@@ -626,19 +748,15 @@ export default function SecurityPage() {
             </div>
             {!show2FASetup && (
               <button
-                onClick={() => {
-                  if (!canManage) return;
-                  (settings.two_factor_enabled ? handleDisable2FA : handleEnable2FA)();
-                }}
-                disabled={is2FALoading || !canManage}
-                title={!canManage ? 'You do not have permission to manage security settings' : ''}
+                onClick={() => (settings.two_factor_enabled ? handleDisable2FA : handleEnable2FA)()}
+                disabled={is2FALoading}
                 type="button"
                 role="switch"
                 aria-checked={!!settings.two_factor_enabled}
                 aria-label="Two-factor authentication"
                 className={`relative w-12 h-6 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
                   settings.two_factor_enabled ? 'bg-success' : 'bg-gray-300'
-                } ${(is2FALoading || !canManage) ? 'opacity-50 cursor-not-allowed' : ''}`}
+                } ${is2FALoading ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <div
                   aria-hidden="true"
@@ -658,22 +776,45 @@ export default function SecurityPage() {
             </div>
           )}
 
-          {/* 2FA Setup Modal */}
+          {/* 2FA setup — three steps: 1 Scan → 2 Verify → 3 Done. */}
           {show2FASetup && (
             <div className="mt-2 sm:mt-3 md:mt-4 p-4 sm:p-6 bg-gray-50 dark:bg-slate-800/50 rounded-lg border border-gray-200 dark:border-slate-700">
-              <div className="flex items-center justify-between mb-3 sm:mb-4">
-                <h3 className="tf-row-name">Setup Two-Factor Authentication</h3>
-                <IconButton bare label="Close"
-                  onClick={() => setShow2FASetup(false)}
-                  className="p-1 hover:bg-gray-200 rounded">
-                  <X className="w-5 h-5 text-gray-500 dark:text-slate-500" />
-                </IconButton>
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="tf-row-name">Set up two-factor authentication</h3>
+                {twoFAStep !== 3 && (
+                  <IconButton bare label="Cancel setup"
+                    onClick={() => setShow2FASetup(false)}
+                    className="p-1 hover:bg-gray-200 dark:hover:bg-slate-700 rounded">
+                    <X className="w-5 h-5 text-gray-500 dark:text-slate-500" />
+                  </IconButton>
+                )}
               </div>
 
-              <div className="space-y-3 sm:space-y-4">
-                <div>
-                  <p className="tf-body-secondary mb-2 sm:mb-3">
-                    1. Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.)
+              <ol aria-label="Setup steps" className="mb-5 flex items-center gap-2">
+                {(['Scan', 'Verify', 'Done'] as const).map((label, i) => {
+                  const step = (i + 1) as 1 | 2 | 3;
+                  const done = twoFAStep > step || (step === 3 && twoFAStep === 3);
+                  const active = twoFAStep === step;
+                  return (
+                    <li key={label} aria-current={active ? 'step' : undefined} className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ${
+                        done ? 'bg-success text-white ring-success'
+                          : active ? 'bg-brand-blue text-white ring-brand-blue'
+                          : 'bg-white dark:bg-slate-900 text-gray-500 ring-gray-300 dark:ring-slate-600'
+                      }`}>
+                        {done ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : step}
+                      </span>
+                      <span className={`truncate text-sm ${active || done ? 'font-medium text-gray-900 dark:text-slate-100' : 'text-gray-500'}`}>{label}</span>
+                      {step < 3 && <span aria-hidden="true" className={`h-px flex-1 ${twoFAStep > step ? 'bg-success' : 'bg-gray-300 dark:bg-slate-600'}`} />}
+                    </li>
+                  );
+                })}
+              </ol>
+
+              {twoFAStep === 1 && (
+                <div className="space-y-3 sm:space-y-4">
+                  <p className="tf-body-secondary">
+                    Scan this QR code with your authenticator app (Google Authenticator, Microsoft Authenticator, Authy…).
                   </p>
                   {twoFAQRCode ? (
                     <div className="flex justify-center p-3 sm:p-4 bg-white dark:bg-slate-900 rounded-lg border">
@@ -689,70 +830,106 @@ export default function SecurityPage() {
                       QR code unavailable. Enter the setup key below into your authenticator app instead.
                     </div>
                   )}
-                </div>
-
-                <div>
-                  <p className="tf-body-secondary mb-2">
-                    Or manually enter this secret key:
-                  </p>
-                  <div className="flex items-stretch gap-2">
-                    <code className="min-w-0 flex-1 p-2 sm:p-3 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-lg font-mono text-sm break-all">
-                      {twoFASecret}
-                    </code>
+                  <div>
+                    <p className="tf-body-secondary mb-2">Can&apos;t scan? Enter this key in the app instead:</p>
+                    <div className="flex items-stretch gap-2">
+                      <code className="min-w-0 flex-1 p-2 sm:p-3 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-900 dark:text-slate-100 rounded-lg font-mono text-sm break-all">
+                        {twoFASecret}
+                      </code>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(twoFASecret);
+                            setSecretCopied(true);
+                            toast.success('Secret key copied');
+                            setTimeout(() => setSecretCopied(false), 2000);
+                          } catch {
+                            toast.error('Couldn\'t copy — select the key and copy it manually');
+                          }
+                        }}
+                        icon={secretCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                        className="h-auto shrink-0"
+                      >
+                        {secretCopied ? 'Copied' : 'Copy'}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
                     <Button
                       type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(twoFASecret);
-                          setSecretCopied(true);
-                          toast.success('Secret key copied');
-                          setTimeout(() => setSecretCopied(false), 2000);
-                        } catch {
-                          toast.error('Couldn\'t copy — select the key and copy it manually');
-                        }
-                      }}
-                      icon={secretCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                      className="h-auto shrink-0"
+                      variant="primary"
+                      onClick={() => setTwoFAStep(2)}
+                      icon={<ArrowRight className="w-4 h-4" />}
+                      className="w-full sm:w-auto"
                     >
-                      {secretCopied ? 'Copied' : 'Copy'}
+                      I&apos;ve scanned it — Next
                     </Button>
                   </div>
                 </div>
+              )}
 
-                <div>
-                  <p className="tf-body-secondary mb-2">
-                    2. Enter the 6-digit code from your authenticator app:
-                  </p>
+              {twoFAStep === 2 && (
+                <div className="space-y-3 sm:space-y-4">
+                  <label htmlFor="security-2fa-verify-code" className="block tf-body-secondary">
+                    Enter the 6-digit code your authenticator app shows now:
+                  </label>
                   <input
+                    id="security-2fa-verify-code"
                     type="text"
                     value={verificationCode}
                     onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="000000"
-                    aria-label="6-digit code to enable two-factor authentication"
                     inputMode="numeric"
                     autoComplete="one-time-code"
+                    autoFocus
                     onKeyDown={(e) => { if (e.key === 'Enter' && !is2FALoading && verificationCode.length === 6) handleVerify2FA(); }}
                     className="tf-input h-11 sm:h-12 text-center !text-lg sm:!text-xl tracking-widest"
                     maxLength={6}
                   />
+                  <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setTwoFAStep(1)}
+                      disabled={is2FALoading}
+                      icon={<ArrowLeft className="w-4 h-4" />}
+                      className="w-full sm:w-auto"
+                    >
+                      Back
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={handleVerify2FA}
+                      disabled={is2FALoading || verificationCode.length !== 6}
+                      icon={is2FALoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                      className="w-full sm:w-auto"
+                    >
+                      Verify and Enable
+                    </Button>
+                  </div>
                 </div>
+              )}
 
-                <Button
-                  variant="primary"
-                  onClick={handleVerify2FA}
-                  disabled={is2FALoading || verificationCode.length !== 6}
-                  className="w-full"
-                >
-                  {is2FALoading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Check className="w-4 h-4" />
-                  )}
-                  Verify and Enable
-                </Button>
-              </div>
+              {twoFAStep === 3 && (
+                <div className="space-y-4 text-center">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success-subtle">
+                    <CheckCircle aria-hidden="true" className="h-6 w-6 text-success" />
+                  </div>
+                  <div>
+                    <p className="tf-row-title">Two-factor authentication is on</p>
+                    <p className="tf-body-secondary mt-1">
+                      Next time you sign in, enter your password and then the 6-digit code from your app.
+                      Keep the app on your phone — there are no backup codes.
+                    </p>
+                  </div>
+                  <Button type="button" variant="primary" onClick={() => setShow2FASetup(false)} className="w-full sm:w-auto">
+                    Done
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
@@ -831,9 +1008,7 @@ export default function SecurityPage() {
 
         <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
           <div className="flex items-center gap-2 sm:gap-3 mb-4">
-            <div className="w-10 h-10 bg-gray-100 dark:bg-slate-800 rounded-lg flex items-center justify-center flex-shrink-0">
-              <Clock className="w-5 h-5 text-gray-800 dark:text-slate-100" />
-            </div>
+            <SettingsIconTile icon={Clock} />
             <div className="min-w-0">
               {/* Same hover ⓘ as Two-Factor Authentication. Facts from
                   components/SessionTimeoutProvider.tsx (activity events, 60 s warning)
@@ -906,14 +1081,13 @@ export default function SecurityPage() {
               <p className="tf-body-muted">Auto log out after inactivity</p>
             </div>
           </div>
-          <div className="relative" title={!canManage ? 'You do not have permission to manage security settings' : undefined}>
+          <div className="relative">
             <FilterSelect
               value={settings.session_timeout_minutes?.toString() || '30'}
               onChange={(v) => {
-                if (!canManage) return;
                 handleSessionTimeoutChange(v);
               }}
-              disabled={isSavingTimeout || !canManage}
+              disabled={isSavingTimeout}
               ariaLabel="Session timeout"
               options={[
                 { value: '15', label: '15 minutes' },
@@ -923,7 +1097,7 @@ export default function SecurityPage() {
                 { value: '480', label: '8 hours' },
                 { value: '1440', label: '24 hours' },
               ]}
-              className={`w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-black disabled:opacity-50 ${!canManage ? 'opacity-50 cursor-not-allowed disabled:cursor-not-allowed' : ''}`}
+              className={`w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2 sm:py-2 rounded-lg sm:rounded-lg border-gray-300 text-black disabled:opacity-50`}
             />
             {isSavingTimeout && (
               <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
@@ -933,12 +1107,65 @@ export default function SecurityPage() {
           </div>
         </div>
 
+        <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
+          <div className="flex items-center gap-2 sm:gap-3 mb-4">
+            <SettingsIconTile icon={Mail} />
+            <div className="min-w-0">
+              <h2 className="tf-section-title">Security Alert Emails</h2>
+              <p className="tf-body-muted">Choose which security emails we send to your inbox.</p>
+            </div>
+          </div>
+          <ul className="divide-y divide-gray-200 dark:divide-slate-700">
+            {ALERT_EMAILS.map(alert => {
+              const on = settings[alert.key] !== false;
+              const saving = savingAlert === alert.key;
+              return (
+                <li key={alert.key} className="flex items-start justify-between gap-4 py-3 first:pt-0">
+                  <div className="min-w-0">
+                    <p className="tf-row-name">{alert.title}</p>
+                    <p className="tf-meta mt-0.5">{alert.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={on}
+                    aria-label={alert.title}
+                    disabled={saving}
+                    onClick={() => handleAlertToggle(alert.key)}
+                    className={`relative mt-0.5 w-12 h-6 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
+                      on ? 'bg-success' : 'bg-gray-300'
+                    } ${saving ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`absolute top-0.5 left-0 w-5 h-5 bg-white rounded-full shadow-sm transition-transform motion-reduce:transition-none ${
+                        on ? 'translate-x-6' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </button>
+                </li>
+              );
+            })}
+            <li className="flex items-start justify-between gap-4 py-3 last:pb-0">
+              <div className="min-w-0">
+                <p className="tf-row-name">Password changed</p>
+                <p className="tf-meta mt-0.5">
+                  Always sent — if someone else changes your password, this email is how you find out.
+                </p>
+              </div>
+              <span className="tf-badge shrink-0 bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300">
+                <Lock aria-hidden="true" className="h-3 w-3" />
+                Always on
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        {canViewOrgSecurity && (
         <FeatureGate feature="sso" mode="section">
           <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
             <div className="flex items-center gap-2 sm:gap-3 mb-4">
-              <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                <KeyRound className="w-5 h-5 text-blue-600" />
-              </div>
+              <SettingsIconTile icon={Shield} />
               <div className="min-w-0">
                 {/* Same hover ⓘ as Two-Factor / Session Timeout. Keep it truthful: there is no
                     SAML/OIDC sign-in in this backend yet — SSO is gated by plan ("sso" feature)
@@ -1007,6 +1234,7 @@ export default function SecurityPage() {
             </div>
           </div>
         </FeatureGate>
+        )}
 
         <div className="tf-card-soft p-4 sm:p-6 overflow-hidden">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 mb-4">
@@ -1014,6 +1242,8 @@ export default function SecurityPage() {
                 marks the row invalid — JWTs aren't bound to a session, so a revoked device keeps
                 working until its token expires (JWT_ACCESS_TOKEN_EXPIRE_MINUTES = 480).
                 Update the "Revoking" text if revocation becomes immediate. */}
+            <div className="flex items-center gap-2 sm:gap-3">
+            <SettingsIconTile icon={Monitor} />
             <HoverCard open={sessionsInfoOpen} onOpenChange={setSessionsInfoOpen} openDelay={100} closeDelay={150}>
               <div className="flex items-center gap-1.5">
                 <h2 className="tf-section-title">Active Sessions</h2>
@@ -1037,8 +1267,8 @@ export default function SecurityPage() {
                   <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">What you see here</h4>
                   <p>
                     Each row is a device or browser where your account is signed in. It shows the device, its location and IP
-                    address, and when it was last used. The one marked <span className="font-medium text-gray-900 dark:text-slate-50">Current</span> is
-                    the device you&apos;re using right now.
+                    address, and when it was last used. The one marked <span className="font-medium text-gray-900 dark:text-slate-50">This device</span> is
+                    the device you&apos;re using right now. Hover over a time to see the exact date and time.
                   </p>
                 </div>
                 <div>
@@ -1050,9 +1280,9 @@ export default function SecurityPage() {
                 <div>
                   <h4 className="font-semibold text-gray-900 dark:text-slate-50 mb-1">Revoking</h4>
                   <ul className="list-disc pl-5 space-y-1">
-                    <li><span className="font-medium text-gray-900 dark:text-slate-50">Revoke</span> removes one session from the list.</li>
-                    <li><span className="font-medium text-gray-900 dark:text-slate-50">Revoke All Other Sessions</span> removes every session except this one, after you confirm.</li>
-                    <li>A device that is already signed in can keep working until its current sign-in expires — up to 8 hours.</li>
+                    <li><span className="font-medium text-gray-900 dark:text-slate-50">Revoke</span> signs that one device out.</li>
+                    <li><span className="font-medium text-gray-900 dark:text-slate-50">Revoke All Other Sessions</span> signs out every device except this one, after you confirm.</li>
+                    <li>The device is signed out on its very next action — it has to sign in again with the password (and 2FA code, if on).</li>
                   </ul>
                 </div>
                 <div className="flex items-start gap-2 rounded-lg border border-warning-line bg-warning-subtle p-2.5 sm:p-3">
@@ -1064,38 +1294,56 @@ export default function SecurityPage() {
                 </div>
               </HoverCardContent>
             </HoverCard>
+            </div>
             {sessions.filter(s => !s.is_current).length > 0 && (
               <button
-                onClick={() => {
-                  if (!canManage) return;
-                  handleRevokeAllOtherSessions();
-                }}
-                aria-disabled={!canManage}
-                title={!canManage ? 'You do not have permission to manage security settings' : ''}
-                className={`text-sm self-start sm:self-auto ${
-                  canManage ? 'text-destructive hover:text-destructive' : 'text-gray-500 cursor-not-allowed'
-                }`}
+                onClick={handleRevokeAllOtherSessions}
+                className="text-sm self-start sm:self-auto text-destructive hover:underline"
               >
                 Revoke All Other Sessions
               </button>
             )}
           </div>
 
-          {sessions.length === 0 ? (
+          {sessionsError ? (
+            <div className="flex flex-col items-center gap-3 py-6 sm:py-8 text-center">
+              <p className="flex items-center gap-1.5 text-sm text-destructive">
+                <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Couldn&apos;t load your sessions: {sessionsError}
+              </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => { setSessionsLoading(true); loadSessions(); }}
+                disabled={sessionsLoading}
+                icon={sessionsLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : sessions.length === 0 ? (
             <p className="tf-body-muted text-center py-6 sm:py-8">No active sessions found</p>
           ) : (
             <div className="space-y-2 sm:space-y-3 md:space-y-4">
               {pagedSessions.map((session) => (
                 <div
                   key={session.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 sm:p-3 md:p-4 bg-gray-50 dark:bg-slate-800/50 rounded-lg gap-2 sm:gap-3 md:gap-4 overflow-hidden"
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between p-2.5 sm:p-3 md:p-4 rounded-lg gap-2 sm:gap-3 md:gap-4 overflow-hidden ${
+                    session.is_current ? 'bg-success-subtle ring-1 ring-success/20' : 'bg-gray-50 dark:bg-slate-800/50'
+                  }`}
                 >
                   <div className="flex items-start sm:items-center gap-2 sm:gap-3 md:gap-4 min-w-0">
                     <div className="w-10 h-10 bg-gray-200 rounded-lg flex items-center justify-center flex-shrink-0">
                       <DeviceIcon info={session.device_info} className="w-5 h-5 text-gray-600 dark:text-slate-400" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="tf-row-name truncate">{session.device_info || 'Unknown Device'}</p>
+                      <p className="flex min-w-0 items-center gap-2">
+                        <span className="tf-row-name truncate" title={session.device_info || undefined}>{session.device_info || 'Unknown Device'}</span>
+                        {session.is_current && (
+                          <span className="tf-badge shrink-0 bg-success text-white">This device</span>
+                        )}
+                      </p>
                       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 md:gap-2 tf-body-muted">
                         <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 flex-shrink-0" />
                         {/* Wraps (the row already wraps) instead of a 100px cap that cut "Unknown Loca…". */}
@@ -1104,27 +1352,27 @@ export default function SecurityPage() {
                           <span className="text-gray-500 dark:text-slate-500 truncate">({session.ip_address})</span>
                         )}
                         <span className="hidden sm:inline">•</span>
-                        <span className="text-sm">{session.is_current ? 'Current session' : formatLastActive(session.last_active_at)}</span>
+                        <span className="text-sm" title={formatExactTime(session.last_active_at || session.created_at)}>
+                          {session.is_current ? 'Active now' : `Last active ${formatLastActive(session.last_active_at)}`}
+                        </span>
+                        {session.created_at && (
+                          <>
+                            <span className="hidden sm:inline">•</span>
+                            <span className="text-sm" title={formatExactTime(session.created_at)}>Signed in {formatLastActive(session.created_at)}</span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>
                   <div className="flex-shrink-0 self-end sm:self-auto">
-                    {session.is_current ? (
-                      <span className="tf-badge sm:px-2 md:px-3 bg-success-subtle text-success">
-                        Current
-                      </span>
-                    ) : (
+                    {session.is_current ? null : (
                       <button
                         onClick={() => {
-                          if (!canManage || revokingSessionId) return;
+                          if (revokingSessionId) return;
                           setConfirmRevokeSession(session);
                         }}
                         disabled={revokingSessionId === session.id}
-                        aria-disabled={!canManage}
-                        title={!canManage ? 'You do not have permission to manage security settings' : ''}
-                        className={`text-sm whitespace-nowrap ${
-                          canManage ? 'text-destructive hover:text-destructive' : 'text-gray-500 cursor-not-allowed'
-                        }`}
+                        className="text-sm whitespace-nowrap text-destructive hover:underline"
                       >
                         {revokingSessionId === session.id ? 'Revoking…' : 'Revoke'}
                       </button>
@@ -1167,7 +1415,7 @@ export default function SecurityPage() {
           }]}
         >
           <p className="tf-body-secondary">
-            This removes the session from the list. A device that is already signed in can keep working until its current sign-in expires — up to 8 hours.
+            This signs that device out straight away. It will need your password (and 2FA code, if on) to sign in again.
           </p>
         </AppModal>
 

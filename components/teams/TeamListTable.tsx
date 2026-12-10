@@ -5,9 +5,10 @@ import { Team } from '@/lib/services/teamService';
 import { inactiveSuffix } from './teamHelpText';
 import { SortableHeader, ariaSort, type SortDir, type TableSort } from '@/components/ui/sortable-header';
 import { MobileRecordList, MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
-import { MemberStack, TeamActionHandlers, formatTeamDateTime, AttentionChip, TeamSizeBar, TeamUnitsSummary, formatTeamUnits } from './TeamCard';
+import { MemberStack, TeamActionHandlers, formatTeamDateTime, AttentionChip, TeamSizeBar, TeamUnitsSummary, formatTeamUnits, LeadDeactivatedBadge } from './TeamCard';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import NameAvatar from '@/components/ui/name-avatar';
 
 /** The page's sort keys ('newest' is the Created column). `sortDir` is the true
  *  direction of the column's values, so newest-first Created is 'desc'. */
@@ -45,13 +46,20 @@ export default function TeamListTable({ teams, onViewDetails, footer, sortKey, s
             badges={
               <>
                 {!team.team_lead && <AttentionChip>No lead</AttentionChip>}
+                {team.team_lead && team.lead_is_active === false && <LeadDeactivatedBadge />}
                 {team.member_count === 0 && <AttentionChip>No members</AttentionChip>}
               </>
             }
             meta={[
               {
                 icon: <Crown className="text-brand-blue/60 dark:text-blue-300/70" />,
-                label: team.team_lead ? team.team_lead.name : null,
+                // Lead's initials / photo + name, cut short with the full name on hover.
+                label: team.team_lead ? (
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <NameAvatar name={team.team_lead.name} fallback={team.team_lead.email} src={team.team_lead.avatar_url} userId={team.team_lead.id} size="xs" className="h-5 w-5" title="" />
+                    <span className="min-w-0 truncate" title={`Team lead: ${team.team_lead.name || team.team_lead.email}`}>{team.team_lead.name || team.team_lead.email}</span>
+                  </span>
+                ) : null,
               },
             ]}
             footer={
@@ -123,6 +131,7 @@ export default function TeamListTable({ teams, onViewDetails, footer, sortKey, s
                     <span className="inline-flex items-center gap-1.5 text-gray-700 dark:text-slate-300">
                       <Crown className="h-3.5 w-3.5 text-brand-blue/60 dark:text-blue-300/70" />
                       {team.team_lead.name}
+                      {team.lead_is_active === false && <LeadDeactivatedBadge />}
                     </span>
                   ) : (
                     <AttentionChip>No lead</AttentionChip>

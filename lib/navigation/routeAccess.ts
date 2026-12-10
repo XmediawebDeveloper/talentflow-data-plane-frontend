@@ -100,6 +100,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/subscription/billing-history', permissions: ['canViewBillingHistory'] },
   // An invoice's own page — same access as the Billing History list it opens from.
   { prefix: '/subscription/invoices', permissions: ['canViewBillingHistory'] },
+  // Add-on purchases were a Billing History tab — same access.
+  { prefix: '/subscription/add-on-purchases', permissions: ['canViewBillingHistory'] },
   { prefix: '/subscription/refund-history', permissions: ['canViewRefundHistory'] },
   { prefix: '/subscription/dispute-history', permissions: ['canViewDisputeHistory'] },
   { prefix: '/subscription/unit-disputes', permissions: ['canViewUsage'] },
@@ -108,7 +110,10 @@ export const ROUTE_RULES: RouteRule[] = [
   { prefix: '/settings/permissions', permissions: ['canViewRoles'] },
   { prefix: '/settings/api-management', permissions: ['canViewApiManagement'] },
   { prefix: '/settings/branding', permissions: ['canViewBranding'] },
-  { prefix: '/settings/security', permissions: ['canViewSecuritySettings'] },
+  // Password, 2FA, session timeout and active sessions are the user's own
+  // account, so everyone may open it; the page itself shows the org-wide SSO
+  // section only to owners / canViewSecuritySettings.
+  { prefix: '/settings/security', allowAll: true },
   { prefix: '/settings/legal', permissions: ['canManageSettings'] },
   // No dedicated permission flag exists for Integrations — same settings-
   // configuration bucket as Legal & Compliance / Company Profile.

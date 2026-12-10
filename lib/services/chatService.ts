@@ -60,6 +60,8 @@ export interface Channel {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  /** Whether the current user manages this team (tenant admin, creator or a member with the 'admin' role); absent on older servers. */
+  can_manage?: boolean;
 }
 
 export interface Reaction {
@@ -153,7 +155,8 @@ class ChatService {
   private currentChannelId: string | null = null;
   private currentToken: string | null = null;
   private authRetried = false;
-  private queryAuth = false;
+  /** Header-auth (subprotocol) handshakes in a row that closed with 1006 before opening, at once, while online. */
+  private subprotocolFailures = 0;
   private denied = false;
 
   /**
@@ -343,12 +346,14 @@ class ChatService {
   async uploadAttachment(
     channelId: string,
     file: File,
-    options?: SendOptions & { clientId?: string; onProgress?: (percent: number) => void },
+    options?: SendOptions & { clientId?: string; replyToId?: string; onProgress?: (percent: number) => void },
   ): Promise<Message> {
     try {
       const formData = new FormData();
       formData.append('file', file);
       if (options?.clientId) formData.append('client_id', options.clientId);
+      // A reply sent as an image (no text) carries the reply on the image.
+      if (options?.replyToId) formData.append('reply_to_id', options.replyToId);
       const response = await api.post(`/chat/channels/${channelId}/attachments`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         timeout: options?.timeoutMs ?? UPLOAD_TIMEOUT_MS,
@@ -423,9 +428,11 @@ class ChatService {
   /**
    * Add a reaction to a message
    */
-  async addReaction(messageId: string, emoji: string): Promise<void> {
+  async addReaction(messageId: string, emoji: string): Promise<Reaction[] | null> {
     try {
-      await api.post(`/chat/messages/${messageId}/reactions`, { emoji });
+      const res = await api.post(`/chat/messages/${messageId}/reactions`, { emoji });
+      // The server answers with the message's reactions after the change.
+      return Array.isArray(res.data?.reactions) ? res.data.reactions : null;
     } catch (error) {
       console.error('Error adding reaction:', error);
       throw error;
@@ -435,9 +442,10 @@ class ChatService {
   /**
    * Remove a reaction from a message
    */
-  async removeReaction(messageId: string, emoji: string): Promise<void> {
+  async removeReaction(messageId: string, emoji: string): Promise<Reaction[] | null> {
     try {
-      await api.delete(`/chat/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`);
+      const res = await api.delete(`/chat/messages/${messageId}/reactions/${encodeURIComponent(emoji)}`);
+      return Array.isArray(res.data?.reactions) ? res.data.reactions : null;
     } catch (error) {
       console.error('Error removing reaction:', error);
       throw error;
@@ -503,6 +511,7 @@ class ChatService {
     this.currentToken = token;
     this.reconnectAttempts = 0;
     this.authRetried = false;
+    this.subprotocolFailures = 0;
     this.denied = false;
     this.listenForWake();
 
@@ -533,17 +542,19 @@ class ChatService {
     return 'ws://localhost:8001';
   }
 
-  private _connect(channelId: string, initialToken: string): void {
+  private _connect(channelId: string, initialToken: string, useQuery = false): void {
     // Always use the CURRENT access token — it is refreshed in the background,
     // and reconnecting with the one captured at first connect gets rejected
     // once it expires. (The token travels as ?token= because the server reads
     // it from the URL; keep it out of logs.)
     const token = getTokens().accessToken || initialToken;
     // Preferred: the token rides in the WebSocket subprotocol (["bearer", jwt]),
-    // so it never appears in a URL. If the server refuses that handshake, fall
-    // back to ?token= (this.queryAuth, remembered for later reconnects).
+    // so it never appears in a URL. Only when that handshake is confirmed refused
+    // (see onclose) does ONE attempt use ?token=; the next reconnect tries the
+    // subprotocol again — a network blip never switches the session to URL tokens.
     const base = `${this.getWsBaseUrl()}/api/v1/chat/ws/${encodeURIComponent(channelId)}`;
-    const usedQuery = this.queryAuth;
+    const usedQuery = useQuery;
+    const startedAt = Date.now();
     const socket = usedQuery
       ? new WebSocket(`${base}?token=${encodeURIComponent(token)}`)
       : new WebSocket(base, ['bearer', token]);
@@ -554,6 +565,7 @@ class ChatService {
     socket.onopen = () => {
       if (this.ws !== socket) return;
       opened = true;
+      if (!usedQuery) this.subprotocolFailures = 0;
       this.reconnectAttempts = 0;
       this.authRetried = false;
       this.setStatus('open');
@@ -571,12 +583,22 @@ class ChatService {
     socket.onclose = (event) => {
       if (this.ws !== socket) return;
       this.ws = null;
-      // Never opened with a plain failure (1006): the subprotocol handshake may
-      // be unsupported — try the query-string token right away, once.
-      if (!opened && !usedQuery && event.code === 1006 && this.currentChannelId === channelId) {
-        this.queryAuth = true;
-        this._connect(channelId, initialToken);
+      // Never opened, closed with 1006 almost at once while the browser is online:
+      // maybe the subprotocol handshake is refused — or just a blip. Only a second
+      // such failure in a row counts as a refusal; then this one attempt uses ?token=.
+      const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+      if (!opened && !usedQuery && event.code === 1006 && online && Date.now() - startedAt < 3000 && this.currentChannelId === channelId) {
+        this.subprotocolFailures += 1;
+        if (this.subprotocolFailures >= 2) {
+          this.subprotocolFailures = 0;
+          this._connect(channelId, initialToken, true);
+        } else {
+          // First one: confirm with the subprotocol again right away.
+          this._connect(channelId, initialToken);
+        }
         return;
+      } else if (!opened && !usedQuery) {
+        this.subprotocolFailures = 0;
       }
       // 4003 (no access: removed from the team, channel inactive): retrying
       // cannot succeed — tell the page so it can lock the conversation.

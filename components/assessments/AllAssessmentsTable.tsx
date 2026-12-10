@@ -45,7 +45,8 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import { ListToolbarPortal, ListBulkActions } from '@/components/ui/list-toolbar-slot';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import { DateField } from '@/components/ui/date-field';
-import { assessmentService, ASSESSMENT_PAGE_INCLUDE, type AssessmentResponse, type AssessmentListFilterParams, type AssessmentPageParams, type AssessmentListSortKey, type AssessmentFilterOptions } from '@/lib/services/assessmentService';
+import { istDayKey } from '@/lib/utils/timezone';
+import { assessmentService, ASSESSMENT_PAGE_INCLUDE, SYSTEM_CREATOR, type AssessmentResponse, type AssessmentListFilterParams, type AssessmentPageParams, type AssessmentListSortKey, type AssessmentFilterOptions } from '@/lib/services/assessmentService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { formatISTStamp, parseIST } from '@/lib/utils/dateUtils';
 import { useDebounce } from '@/lib/hooks/useDebounce';
@@ -312,15 +313,22 @@ interface Filters {
   job: string;               // jobId (JD-014); '' = any
   jobVersion: string;        // stringified number; '' = any
   assessmentVersion: string;
-  status: string;            // 'published' | 'draft'; '' = any
-  createdBy: string;         // author name (filter-options `creators`); '' = any
+  status: string;            // 'published' | 'draft' | 'closed'; '' = any
+  createdBy: string;         // author's user id / SYSTEM_CREATOR (filter-options `creator_options`); '' = any
   createdFrom: string;       // yyyy-mm-dd
   createdTo: string;
+  type: string;              // 'Technical' | 'Coding' (round on) — Total Jobs' `type`; '' = any
 }
 
 const EMPTY_FILTERS: Filters = {
-  job: '', jobVersion: '', assessmentVersion: '', status: '', createdBy: '', createdFrom: '', createdTo: '',
+  job: '', jobVersion: '', assessmentVersion: '', status: '', createdBy: '', createdFrom: '', createdTo: '', type: '',
 };
+
+/* The Type filter: same values / `type` param as the Total Jobs panel. */
+const TYPE_OPTIONS: SearchableSelectOption[] = [
+  { value: 'Technical', label: 'Technical' },
+  { value: 'Coding', label: 'Coding' },
+];
 
 const hasAnyFilter = (f: Filters) => Object.values(f).some((v) => v !== '');
 
@@ -373,6 +381,9 @@ interface AllAssessmentsTableProps {
    *  read what its row menus need (the versions of THESE jobs) instead of
    *  downloading every assessment. */
   onVisibleRowsChange?: (rows: AssessmentResponse[]) => void;
+  /** Told this table's server filters while a search / filter narrows it
+   *  (null when nothing does) — the host's tab badges count the same set. */
+  onListFiltersChange?: (filters: AssessmentListFilterParams | null) => void;
   /** The host's pill-row slot: this table's Select all (this page's rows)
    *  is drawn there, before the tab pills. */
   selectAllSlot?: HTMLElement | null;
@@ -421,7 +432,7 @@ export async function prefetchAssessmentRows(fixedStatus?: FixedAssessmentStatus
   writeListSnapshot(`assessments:rows:${fixedStatus ?? 'all'}`, rows);
 }
 
-export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange, selectAllSlot, moduleEmpty }: AllAssessmentsTableProps = {}) {
+export default function AllAssessmentsTable({ embedded = false, fixedStatus, title, description, clearSortSignal, sortPreset = 'newest', onSortDefaultChange, onRowCountChange, extraRowActions, reloadSignal = 0, onMutated, displayMode = 'list', onDisplayModeChange, onVisibleRowsChange, onListFiltersChange, selectAllSlot, moduleEmpty }: AllAssessmentsTableProps = {}) {
   const router = useRouter();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
   const canUpdateAssessment = isTenantAdmin || (user?.permissions?.canUpdateAssessments ?? false);
@@ -476,7 +487,12 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     { search, filters, sortKey, sortDir, page, pageSize },
     (s) => {
       if (typeof s.search === 'string') setSearch(s.search);
-      if (s.filters && typeof s.filters === 'object') setFilters({ ...EMPTY_FILTERS, ...s.filters });
+      if (s.filters && typeof s.filters === 'object') {
+        const restored = { ...EMPTY_FILTERS, ...s.filters };
+        /* A state saved before the sentinel became 'system' (AI Interview's). */
+        if (restored.createdBy === '__system__') restored.createdBy = SYSTEM_CREATOR;
+        setFilters(restored);
+      }
       if (typeof s.sortKey === 'string' && s.sortKey in COMPARATORS) setSortKey(s.sortKey);
       if (s.sortDir === 'asc' || s.sortDir === 'desc') setSortDir(s.sortDir);
       if (typeof s.pageSize === 'number' && s.pageSize > 0) setPageSize(s.pageSize);
@@ -529,13 +545,15 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   const listFilters: AssessmentListFilterParams = {
     status: fixedStatus || filters.status || undefined,
     search: appliedSearch.trim() || undefined,
-    search_scope: appliedSearch.trim() ? 'job' : undefined,
+    /* One box: Job ID, Job Name, assessment title and AS-N. */
+    search_scope: appliedSearch.trim() ? 'all' : undefined,
     job: filters.job || undefined,
     jd_version: filters.jobVersion ? Number(filters.jobVersion) : undefined,
     version: filters.assessmentVersion ? Number(filters.assessmentVersion) : undefined,
     created_by: filters.createdBy || undefined,
     created_from: filters.createdFrom || undefined,
     created_to: filters.createdTo || undefined,
+    type: filters.type || undefined,
   };
   const pagedQuery: AssessmentPageParams = { ...listFilters, ...serverSort, page, page_size: pageSize };
   const paged = usePagedList<AssessmentResponse, unknown, AssessmentPageParams>({
@@ -632,13 +650,14 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
      which it no longer does. Still only values some assessment has. */
   const [filterOptions, setFilterOptions] = useState<AssessmentFilterOptions | null>(null);
   useEffect(() => {
-    if (!filtersOpen || filterOptions) return;
+    /* Also when a restored Job / Created By filter needs its chip label. */
+    if ((!filtersOpen && !filters.createdBy && !filters.job) || filterOptions) return;
     let alive = true;
     assessmentService.getFilterOptions(fixedStatus)
       .then((opts) => { if (alive) setFilterOptions(opts); })
       .catch((err) => console.warn('[TalentFlow] filter options failed:', err));
     return () => { alive = false; };
-  }, [filtersOpen, filterOptions, fixedStatus]);
+  }, [filtersOpen, filterOptions, fixedStatus, filters.createdBy, filters.job]);
   const jobOptions: SearchableSelectOption[] = useMemo(
     () => (filterOptions?.jobs ?? []).map((j) => ({
       value: j.value,
@@ -653,17 +672,21 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     (list ?? []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` }));
   const jobVersionOptions = useMemo(() => toVersionOptions(filterOptions?.job_versions), [filterOptions]);
   const assessmentVersionOptions = useMemo(() => toVersionOptions(filterOptions?.versions), [filterOptions]);
+  /* By user id (SYSTEM_CREATOR = rows shown as "System"), so two authors
+     with the same name never collide; names only from an older backend. */
   const creatorOptions: SearchableSelectOption[] = useMemo(
-    () => (filterOptions?.creators ?? []).map((c) => ({ value: c, label: c })),
+    () => filterOptions?.creator_options
+      ?? (filterOptions?.creators ?? []).map((c) => ({ value: c, label: c })),
     [filterOptions],
   );
 
-  /* Status offers exactly the two states this screen specifies. Written as
-     data rather than as markup so the chip label below reads from the same
-     place the dropdown does. */
+  /* Status: Active, Draft and Completed (closed) — Completed has no tab of
+     its own, so this is where it is isolated. Written as data rather than as
+     markup so the chip label below reads from the same place the dropdown does. */
   const STATUS_OPTIONS: SearchableSelectOption[] = [
     { value: 'published', label: 'Active' },
     { value: 'draft', label: 'Draft' },
+    { value: 'closed', label: 'Completed' },
   ];
 
   /* ── Search + filter + sort ── on the server (see the load above). The
@@ -750,6 +773,11 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   );
 
   const isNarrowed = !!appliedSearch.trim() || hasAnyFilter(filters);
+  /* The host's tab badges follow this search / filter set. */
+  const narrowedFiltersKey = isNarrowed ? JSON.stringify(listFilters) : '';
+  useEffect(() => {
+    onListFiltersChange?.(narrowedFiltersKey ? (JSON.parse(narrowedFiltersKey) as AssessmentListFilterParams) : null);
+  }, [narrowedFiltersKey, onListFiltersChange]);
 
   /* Every action that can shrink the result set also returns to page 1.
      Done here rather than in an effect watching the filters: narrowing is an
@@ -812,8 +840,16 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     }
     if (filters.createdBy) {
       out.push({
-        key: 'createdBy', label: 'Created By', value: filters.createdBy,
+        key: 'createdBy', label: 'Created By',
+        value: creatorOptions.find((c) => c.value === filters.createdBy)?.label
+          ?? (filters.createdBy === SYSTEM_CREATOR ? 'System' : filters.createdBy),
         onRemove: () => updateFilters({ createdBy: '' }),
+      });
+    }
+    if (filters.type) {
+      out.push({
+        key: 'type', label: 'Type', value: filters.type,
+        onRemove: () => updateFilters({ type: '' }),
       });
     }
     if (filters.createdFrom || filters.createdTo) {
@@ -829,7 +865,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, filterOptions, fixedStatus]);
+  }, [filters, filterOptions, fixedStatus, creatorOptions]);
 
   const activeFilterCount = chips.length;
 
@@ -1540,7 +1576,8 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                  arrangement as the Total Jobs tab. */
               searchDebounceMs={0}
               onSearchChange={searchAndReset}
-              searchPlaceholder="Search by job name or job ID..."
+              searchPlaceholder="Search job ID, job name, assessment title or AS-N..."
+              searchClearable
               /* More Filters opens a popup beside the button (a bottom sheet
                  on phones). Its controls edit a draft copied in on open:
                  Apply commits it, closing without Apply drops it. */
@@ -1611,6 +1648,17 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                       allLabel="All creators"
                       emptyMessage="No creators match"
                     />
+                    <SearchableSelect
+                      className="min-w-0 [&>button]:h-[38px]"
+                      label="Type"
+                      value={draftFilters.type}
+                      onChange={(v) => updateDraft({ type: v })}
+                      options={TYPE_OPTIONS}
+                      placeholder="All types"
+                      searchPlaceholder="Search type..."
+                      allLabel="All types"
+                      emptyMessage="No types match"
+                    />
 
                     {/* Created On — a from/to pair of custom DateField popovers.
                         These replace native <input type="date"> because the
@@ -1632,6 +1680,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                           value={draftFilters.createdFrom}
                           max={draftFilters.createdTo || undefined}
                           onChange={(v) => updateDraft({ createdFrom: v })}
+                          today={istDayKey()}
                           className="flex-1 min-w-0 h-9 px-2 sm:px-3 text-sm"
                         />
                         <span className="tf-hint flex-shrink-0">to</span>
@@ -1640,6 +1689,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                           value={draftFilters.createdTo}
                           min={draftFilters.createdFrom || undefined}
                           onChange={(v) => updateDraft({ createdTo: v })}
+                          today={istDayKey()}
                           className="flex-1 min-w-0 h-9 px-2 sm:px-3 text-sm"
                         />
                       </div>
@@ -1681,6 +1731,21 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
               afterFiltersActions={bulkActionsMenu}
               trailing={onDisplayModeChange ? <ListViewToggle value={displayMode} onChange={onDisplayModeChange} /> : undefined}
             />
+
+            {/* While a search / filter narrows the list: how many match, and
+                one way back to everything. */}
+            {isNarrowed && !isLoading && !error && (
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1" role="status" aria-live="polite">
+                <p className="tf-body-secondary">
+                  Showing <span className="font-semibold text-gray-900 dark:text-slate-50">{totalMatching.toLocaleString()}</span>
+                  {' '}result{totalMatching === 1 ? '' : 's'}
+                  {appliedSearch.trim() ? <> for &ldquo;{appliedSearch.trim()}&rdquo;</> : null}
+                </p>
+                <button type="button" onClick={clearAll} className="text-sm font-medium text-brand-blue hover:underline">
+                  Clear all
+                </button>
+              </div>
+            )}
 
           </ListToolbarPortal>
           )}

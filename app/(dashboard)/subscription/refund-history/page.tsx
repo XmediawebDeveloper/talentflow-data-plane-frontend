@@ -1,9 +1,9 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { RotateCcw, Download, Search, Loader2, AlertCircle, CheckCircle2, Clock, XCircle, RefreshCw, ExternalLink, Filter, Sparkles, X } from 'lucide-react';
+import { RotateCcw, Download, Loader2, AlertCircle, CheckCircle2, Clock, XCircle, RefreshCw, ExternalLink, Sparkles, X, HelpCircle, Calendar } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
-import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
+import api from '@/lib/services/api';
 import { billToFromAuth, generateRefundReceiptPDF } from '@/lib/utils/pdfInvoice';
 import { formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
 import { showErrorToast } from '@/lib/utils/errorToast';
@@ -14,17 +14,16 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
-import { DateField } from '@/components/ui/date-field';
-import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import ExportFormatModal from '@/components/ExportFormatModal';
-import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
-import FilterSelect from '@/components/ui/filter-select';
+import { exportRows, pickExportColumns, type ExportFileFormat } from '@/lib/utils/exportUtils';
+import BillingFilterBar, {
+  BillingExportButton, BillingSortHeader, billingAriaSort, nextBillingSort, restoreBillingSort, sortBillingRows, sortTime, type BillingSort,
+} from '@/components/subscription/BillingFilterBar';
+import { formatInvoiceAmount as formatAmount } from '@/lib/utils/billingInvoices';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
-
-// Use backend proxy instead of direct Admin API calls
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
+import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 
 interface LineItem {
   description: string;
@@ -94,11 +93,50 @@ const matchesRefundStatus = (status: string, filter: string) => {
   return filter === 'completed' ? COMPLETED_REFUND_STATUSES.includes(s) : s === filter.toLowerCase();
 };
 
+/* Status → label / badge / icon, so raw strings ("REFUNDED", "under_review")
+   never show. Unknown statuses fall back to a muted badge with a neutral icon. */
+const REFUND_STATUS_META: Record<string, { label: string; variant: 'success' | 'warning' | 'destructive' | 'info' | 'muted'; Icon: typeof Clock }> = {
+  // Refunded = money returned: neutral info, as on Billing History (never an error).
+  refunded: { label: 'Refunded', variant: 'info', Icon: RotateCcw },
+  completed: { label: 'Completed', variant: 'success', Icon: CheckCircle2 },
+  success: { label: 'Completed', variant: 'success', Icon: CheckCircle2 },
+  paid: { label: 'Completed', variant: 'success', Icon: CheckCircle2 },
+  pending: { label: 'Pending', variant: 'warning', Icon: Clock },
+  processing: { label: 'Processing', variant: 'warning', Icon: Clock },
+  failed: { label: 'Failed', variant: 'destructive', Icon: XCircle },
+  rejected: { label: 'Rejected', variant: 'destructive', Icon: XCircle },
+};
+const getRefundStatusMeta = (status?: string | null) => {
+  const s = (status || '').toLowerCase();
+  return REFUND_STATUS_META[s] ?? {
+    label: s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : '-',
+    variant: 'muted' as const,
+    Icon: HelpCircle,
+  };
+};
+function RefundStatusBadge({ status, className = '' }: { status?: string | null; className?: string }) {
+  const { label, variant, Icon } = getRefundStatusMeta(status);
+  return (
+    <Badge variant={variant} className={className}>
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </Badge>
+  );
+}
+
+// A restored date filter must be '' or 'YYYY-MM-DD' — anything else is dropped.
+const isDateValue = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v));
+const isPositiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+
 const EXPORT_HEADERS = ['Refund #', 'Date', 'Original Invoice', 'Reason', 'Amount', 'Status', 'Refund Method', 'Processed By'];
 
+const REFUND_SORT_KEYS = ['date', 'amount', 'status'] as const;
+type RefundSortKey = (typeof REFUND_SORT_KEYS)[number];
+
 export default function RefundHistoryPage() {
-  const { hasPermission, user, tenant } = useAuth();
-  const canExportRefundHistory = hasPermission('canExportUsage');
+  const { user, tenant, isTenantAdmin, hasPermissionCode } = useAuth();
+  // Same export gate as Billing History / Payment Disputes (usage:export).
+  const canExportRefundHistory = isTenantAdmin || hasPermissionCode('usage:export');
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -114,10 +152,12 @@ export default function RefundHistoryPage() {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [sort, setSort] = useState<BillingSort<RefundSortKey>>(null);
+  const toggleSort = (key: RefundSortKey) => { setSort(prev => nextBillingSort(prev, key)); setCurrentPage(1); };
 
-  // Two-step view: 'cards' shows only the stat tiles; 'list' shows filters + table.
-  // Initial render is 'cards' so the user explicitly drills in by clicking a stat card.
-  const [pageView, setPageView] = useState<'cards' | 'list'>('cards');
+  // Records first: the list opens straight away; the stat cards above it act
+  // as quick filters. (A saved 'cards' view from before is not restored.)
+  const [pageView, setPageView] = useState<'cards' | 'list'>('list');
 
   const openListView = (filter: string) => {
     setStatusFilter(filter);
@@ -129,15 +169,17 @@ export default function RefundHistoryPage() {
   const rootRef = useScrollRestoration<HTMLElement>('sub-refund-history', !loading, [pageView]);
   const listStateRestored = useListStatePersistence(
     'sub-refund-history',
-    { pageView, statusFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage },
+    { pageView, statusFilter, searchQuery, startDate, endDate, currentPage, itemsPerPage, sort },
     (s) => {
-      if (s.pageView === 'cards' || s.pageView === 'list') setPageView(s.pageView);
-      if (typeof s.statusFilter === 'string') setStatusFilter(s.statusFilter);
+      if (s.pageView === 'list') setPageView(s.pageView);
+      if (STATUS_OPTIONS.some(o => o.value === s.statusFilter)) setStatusFilter(s.statusFilter as string);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
-      if (typeof s.startDate === 'string') setStartDate(s.startDate);
-      if (typeof s.endDate === 'string') setEndDate(s.endDate);
-      if (typeof s.currentPage === 'number') setCurrentPage(s.currentPage);
-      if (typeof s.itemsPerPage === 'number') setItemsPerPage(s.itemsPerPage);
+      if (isDateValue(s.startDate)) setStartDate(s.startDate);
+      if (isDateValue(s.endDate)) setEndDate(s.endDate);
+      if (isPositiveInt(s.currentPage)) setCurrentPage(s.currentPage);
+      if (isPositiveInt(s.itemsPerPage)) setItemsPerPage(s.itemsPerPage);
+      const savedSort = restoreBillingSort(s.sort, REFUND_SORT_KEYS);
+      if (savedSort) setSort(savedSort);
     },
   );
 
@@ -153,31 +195,10 @@ export default function RefundHistoryPage() {
     setError(null);
 
     try {
-      const token = getAccessToken();
-      if (!token) {
-        setError('Not authenticated. Please login again.');
-        setLoading(false);
-        return;
-      }
-
-      // Fetch refund invoices from backend proxy (which calls Admin API)
-      const refundResponse = await fetch(`${API_URL}/billing/invoices/refunds`, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (refundResponse.status === 401) {
-        handleUnauthorized();
-        return;
-      }
-
-      if (!refundResponse.ok) {
-        throw new Error('Failed to fetch refund history');
-      }
-
-      const refundResult = await refundResponse.json();
+      // Fetch refund invoices from backend proxy (which calls Admin API).
+      // The api client adds the token and refreshes it on a 401.
+      const refundResponse = await api.get('/billing/invoices/refunds');
+      const refundResult = refundResponse.data;
       const refundData = refundResult.data?.invoices || [];
       setRefunds(refundData);
 
@@ -188,7 +209,8 @@ export default function RefundHistoryPage() {
       // own Processing option) didn't.
       const completedRefunds = refundData.filter((r: RefundInvoice) => matchesRefundStatus(r.status, 'completed'));
       const pendingRefunds = refundData.filter((r: RefundInvoice) => matchesRefundStatus(r.status, 'pending'));
-      const totalAmount = refundData.reduce((sum: number, r: RefundInvoice) => sum + Math.abs(r.total_amount_inr || 0), 0);
+      // Only money actually refunded counts — pending / failed / rejected don't.
+      const totalAmount = completedRefunds.reduce((sum: number, r: RefundInvoice) => sum + Math.abs(r.total_amount_inr || 0), 0);
 
       setStats({
         total_refunds: refundData.length,
@@ -205,12 +227,14 @@ export default function RefundHistoryPage() {
   };
 
   // Filter refunds based on search, status, and date range
+  // Sorted after filtering — the table, the pages and the export all follow the sort.
   const filteredRefunds = useMemo(() => {
-    return refunds.filter(inv => {
-      const matchesSearch = searchQuery === '' ||
-        inv.invoice_number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (inv.metadata?.original_invoice_number && inv.metadata.original_invoice_number.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (inv.line_items?.[0]?.description && inv.line_items[0].description.toLowerCase().includes(searchQuery.toLowerCase()));
+    // Trimmed, case-insensitive; matches what the row shows (refund #, original invoice, reason / description).
+    const q = searchQuery.trim().toLowerCase();
+    const matching = refunds.filter(inv => {
+      const matchesSearch = q === '' || [
+        inv.invoice_number, inv.metadata?.original_invoice_number, inv.metadata?.reason, inv.line_items?.[0]?.description,
+      ].some(v => (v || '').toLowerCase().includes(q));
 
       const matchesStatus = statusFilter === 'all' || matchesRefundStatus(inv.status, statusFilter);
 
@@ -221,53 +245,17 @@ export default function RefundHistoryPage() {
 
       return matchesSearch && matchesStatus && matchesDate;
     });
-  }, [refunds, searchQuery, statusFilter, startDate, endDate]);
+    return sortBillingRows(matching, sort, {
+      date: r => sortTime(r.issue_date),
+      amount: r => Math.abs(r.total_amount_inr || 0),
+      status: r => getRefundStatusMeta(r.status).label,
+    });
+  }, [refunds, searchQuery, statusFilter, startDate, endDate, sort]);
 
   const paginatedRefunds = useMemo(
     () => filteredRefunds.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage),
     [filteredRefunds, currentPage, itemsPerPage]
   );
-
-  const formatAmount = (amount: number) => {
-    return `₹${Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status.toLowerCase()) {
-      case 'refunded':
-      case 'completed':
-      case 'success':
-      case 'paid':
-        return <CheckCircle2 className="h-3.5 w-3.5" />;
-      case 'pending':
-      case 'processing':
-        return <Clock className="h-3.5 w-3.5" />;
-      case 'failed':
-      case 'rejected':
-        return <XCircle className="h-3.5 w-3.5" />;
-      default:
-        return <Clock className="h-3.5 w-3.5" />;
-    }
-  };
-
-  // Canonical status → shared Badge variant (same status looks the same everywhere).
-  const getStatusVariant = (status: string): 'success' | 'warning' | 'destructive' | 'muted' => {
-    switch (status.toLowerCase()) {
-      case 'refunded':
-      case 'completed':
-      case 'success':
-      case 'paid':
-        return 'success';
-      case 'pending':
-      case 'processing':
-        return 'warning';
-      case 'failed':
-      case 'rejected':
-        return 'destructive';
-      default:
-        return 'muted';
-    }
-  };
 
   const handleDownloadRefund = async (inv: RefundInvoice) => {
     setDownloadingId(inv.id);
@@ -282,19 +270,20 @@ export default function RefundHistoryPage() {
   };
 
   // Export filtered data — runs from the CSV / Excel format picker
-  const handleExport = async (format: ExportFileFormat) => {
-    const csvRows = filteredRefunds.map(r => [
+  const handleExport = async (format: ExportFileFormat, picked?: string[]) => {
+    const allRows = filteredRefunds.map(r => [
       r.invoice_number || '',
       formatISTDate(r.issue_date),
       r.metadata?.original_invoice_number || '',
       r.metadata?.reason || r.line_items?.[0]?.description || '',
       Math.abs(r.total_amount_inr || 0).toFixed(2),
-      r.status || '',
+      r.status ? getRefundStatusMeta(r.status).label : '',
       r.metadata?.refund_method || '',
       r.metadata?.processed_by || '',
     ]);
 
-    await exportRows(format, EXPORT_HEADERS, csvRows, `refund-history-${new Date().toISOString().split('T')[0]}`, {
+    const { headers, rows } = pickExportColumns(EXPORT_HEADERS, allRows, picked);
+    await exportRows(format, headers, rows, `refund-history-${new Date().toISOString().split('T')[0]}`, {
       sheetName: 'Refund History',
     });
   };
@@ -306,7 +295,8 @@ export default function RefundHistoryPage() {
     setEndDate('');
   };
 
-  const hasActiveFilters = searchQuery || statusFilter !== 'all' || startDate || endDate;
+  const activeFilterCount = [searchQuery.trim() !== '', statusFilter !== 'all', startDate !== '', endDate !== ''].filter(Boolean).length;
+  const hasActiveFilters = activeFilterCount > 0;
   // No refunds at all and nothing narrowing the list: hide the filters and Export, show only the empty state.
   const noRefundsYet = !loading && !error && refunds.length === 0 && !hasActiveFilters;
 
@@ -325,18 +315,12 @@ export default function RefundHistoryPage() {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
           {!noRefundsYet && (
-          <button
-            onClick={() => {
-              if (!canExportRefundHistory) return;
-              setShowExportModal(true);
-            }}
-            disabled={loading || filteredRefunds.length === 0 || !canExportRefundHistory}
-            title={!canExportRefundHistory ? 'You do not have permission to export refund history' : ''}
-            className="tf-btn tf-btn-secondary border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-60 whitespace-normal"
-          >
-            <Download className="h-4 w-4" />
-            Export
-          </button>
+          <BillingExportButton
+            canExport={canExportRefundHistory}
+            disabled={loading || filteredRefunds.length === 0}
+            onClick={() => setShowExportModal(true)}
+            hint="Download the filtered refunds (Excel or CSV)"
+          />
           )}
           <ExportFormatModal
             open={showExportModal}
@@ -344,6 +328,7 @@ export default function RefundHistoryPage() {
             title="Export Refund History"
             recordCount={filteredRefunds.length}
             columns={EXPORT_HEADERS}
+            columnPrefsKey="refundHistoryExportColumns"
             onExport={handleExport}
           />
           <button
@@ -351,11 +336,33 @@ export default function RefundHistoryPage() {
             disabled={loading}
             className="tf-btn tf-btn-secondary border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-70 whitespace-normal"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
             Refresh
           </button>
           </div>
         </div>
+
+        {/* Load failure — shown in every view, so a failed load is never a blank
+            screen or a fake "no refunds". */}
+        {error && (
+          <div role="alert" className="mb-5 flex flex-col gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
+                <AlertCircle className="h-5 w-5" />
+              </span>
+              <p className="text-sm font-medium text-destructive">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={fetchRefundData}
+              disabled={loading}
+              className="tf-btn tf-btn-secondary shrink-0 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-gray-700 dark:text-slate-300 transition-colors hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue disabled:opacity-70 whitespace-normal"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* First load: card-shaped placeholders so the cards don't pop in above the list. */}
         {!stats && loading && (
@@ -381,13 +388,13 @@ export default function RefundHistoryPage() {
             <button
               type="button"
               onClick={() => openListView('all')}
-              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-teal/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${pageView === 'list' && statusFilter === 'all' ? 'border-brand-teal/40 ring-brand-teal/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-teal/25'}`}
+              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-teal/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${pageView === 'list' && statusFilter === 'all' ? 'border-brand-teal/40 ring-brand-teal/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-teal/25'}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="tf-eyebrow tracking-wider">Total Refunded</p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-teal">{formatAmount(stats.total_amount)}</p>
-                  <p className="mt-1 tf-meta">{stats.total_refunds} refund{stats.total_refunds !== 1 ? 's' : ''}</p>
+                  <p className="mt-1 tf-meta">{stats.completed_count} completed of {stats.total_refunds} refund{stats.total_refunds !== 1 ? 's' : ''}</p>
                 </div>
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-teal/10 ring-1 ring-brand-teal/15 shadow-sm shadow-brand-teal/10">
                   <RotateCcw className="h-5 w-5 text-brand-teal" />
@@ -397,7 +404,7 @@ export default function RefundHistoryPage() {
             <button
               type="button"
               onClick={() => openListView('completed')}
-              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${pageView === 'list' && statusFilter === 'completed' ? 'border-brand-blue/40 ring-brand-blue/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-blue/25'}`}
+              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${pageView === 'list' && statusFilter === 'completed' ? 'border-brand-blue/40 ring-brand-blue/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-blue/25'}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -413,7 +420,7 @@ export default function RefundHistoryPage() {
             <button
               type="button"
               onClick={() => openListView('pending')}
-              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-orange/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md ${pageView === 'list' && statusFilter === 'pending' ? 'border-brand-orange/40 ring-brand-orange/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-orange/25'}`}
+              className={`h-full text-left rounded-xl border bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm shadow-brand-orange/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] transition-all hover:-translate-y-0.5 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${pageView === 'list' && statusFilter === 'pending' ? 'border-brand-orange/40 ring-brand-orange/20' : 'border-gray-100 dark:border-slate-700/60 hover:border-brand-orange/25'}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -432,69 +439,19 @@ export default function RefundHistoryPage() {
         {pageView === 'list' && (
           <>
         {!noRefundsYet && (
-        <div className="mb-5 tf-card-soft p-4 sm:p-5">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
-              <Filter className="h-3.5 w-3.5 text-brand-blue" />
-            </span>
-            <span className="tf-row-title">Filters</span>
-            {hasActiveFilters && (
-              <button
-                onClick={clearFilters}
-                className="ml-auto inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] px-3 py-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/10 transition-colors hover:bg-brand-blue/[0.12]"
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-          <div className="tf-grid-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" />
-              <input
-                type="text"
-                placeholder="Search refunds"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="tf-input pl-9 pr-3"
-              />
-            </div>
-
-            <FilterSelect
-              value={statusFilter}
-              onChange={(v) => setStatusFilter(v)}
-              ariaLabel="Filter by status"
-              options={STATUS_OPTIONS.map(opt => ({ value: opt.value, label: opt.label }))}
-              className="w-full sm:w-full pl-3 sm:pl-3 pr-3 sm:pr-3 py-2.5 sm:py-2.5 rounded-lg sm:rounded-lg"
-            />
-
-            <FilterRangeRow className="gap-4 lg:col-span-2">
-              <DateField
-                aria-label="From date"
-                placeholder="From date"
-                value={startDate}
-                max={endDate || undefined}
-                onChange={setStartDate}
-              />
-
-              <DateField
-                aria-label="To date"
-                placeholder="To date"
-                value={endDate}
-                min={startDate || undefined}
-                onChange={setEndDate}
-              />
-            </FilterRangeRow>
-          </div>
-        </div>
-        )}
-
-        {error && (
-          <div className="mb-5 flex items-center gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/80 p-4 ring-1 ring-destructive-line">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
-              <AlertCircle className="h-5 w-5" />
-            </span>
-            <p className="text-sm font-medium text-destructive">{error}</p>
-          </div>
+        <BillingFilterBar
+          search={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchLabel="Search refunds"
+          searchPlaceholder="Search refund #, original invoice, reason"
+          selects={[{ ariaLabel: 'Filter by status', chipLabel: 'Status', value: statusFilter, onChange: setStatusFilter, options: STATUS_OPTIONS }]}
+          dateFrom={startDate}
+          dateTo={endDate}
+          onDateFromChange={setStartDate}
+          onDateToChange={setEndDate}
+          filterCount={activeFilterCount}
+          onClearFilters={clearFilters}
+        />
         )}
 
         {/* Loading State — mirrors the refunds table columns (Refund #, Date, Original Invoice, Reason, Amount, Status, Actions) */}
@@ -504,7 +461,20 @@ export default function RefundHistoryPage() {
               <Skeleton className="h-4 w-20" />
               <Skeleton className="mt-1.5 h-3 w-32" />
             </div>
-            <div className="overflow-x-auto">
+            {/* Phones / tablets: card-shaped rows like the record cards below lg. */}
+            <div className="divide-y divide-gray-100 dark:divide-slate-700/60 lg:hidden">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="space-y-2 px-4 py-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <Skeleton className="h-5 w-32" />
+                    <Skeleton className="h-6 w-16 rounded-full" />
+                  </div>
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              ))}
+            </div>
+            <div className={`overflow-x-auto ${DESKTOP_TABLE_ONLY}`}>
               <div className="min-w-[800px]">
                 <div className="grid grid-cols-[160px_110px_150px_180px_110px_110px_140px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
                   <Skeleton className="h-3 w-20" />
@@ -540,25 +510,14 @@ export default function RefundHistoryPage() {
         )}
 
         {!loading && !error && filteredRefunds.length === 0 && (
-          <div className="tf-card-soft p-12 text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-xl bg-brand-teal/10 ring-1 ring-brand-teal/15">
-              <RotateCcw className="h-7 w-7 text-brand-teal" />
-            </div>
-            <h3 className="tf-section-title sm:text-lg">{hasActiveFilters ? 'No matching refunds' : 'No Refunds'}</h3>
-            <p className="mx-auto mt-1 max-w-md tf-body-muted">
-              {hasActiveFilters
-                ? 'No refunds match your filter criteria. Try adjusting your filters.'
-                : 'You have no refund transactions. Refunds will appear here when you cancel a subscription or request a refund.'}
-            </p>
-            {hasActiveFilters && (
-              <button
-                onClick={clearFilters}
-                className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg border border-brand-blue/15 bg-brand-blue/[0.04] px-4 py-2 text-sm font-medium text-brand-blue transition-all hover:bg-brand-blue/[0.08]"
-              >
-                Clear all filters
-              </button>
-            )}
-          </div>
+          <IllustratedEmptyState
+            illustration={<FolderIconIllustration icon={RotateCcw} badge={hasActiveFilters ? 'search' : undefined} />}
+            title={hasActiveFilters ? 'No results match these filters' : 'No Refunds'}
+            description={hasActiveFilters
+              ? 'No refunds match your filter criteria. Try adjusting your filters.'
+              : 'You have no refund transactions. Refunds will appear here when you cancel a subscription or request a refund.'}
+            action={hasActiveFilters ? { label: 'Clear filters', onClick: clearFilters, variant: 'link' } : undefined}
+          />
         )}
 
         {!loading && !error && filteredRefunds.length > 0 && (
@@ -577,11 +536,17 @@ export default function RefundHistoryPage() {
                 <thead className="bg-white dark:bg-slate-900">
                   <tr className="text-left">
                     <th className="tf-th-cell tf-th w-[160px]">Refund #</th>
-                    <th className="tf-th-cell tf-th w-[110px]">Date</th>
+                    <th className="tf-th-cell tf-th w-[110px]" aria-sort={billingAriaSort(sort, 'date')}>
+                      <BillingSortHeader label="Date" column="date" sort={sort} onSort={toggleSort} />
+                    </th>
                     <th className="tf-th-cell tf-th w-[150px]">Original Invoice</th>
                     <th className="tf-th-cell tf-th w-[180px]">Reason</th>
-                    <th className="tf-th-cell text-right tf-th w-[110px]">Amount</th>
-                    <th className="tf-th-cell text-center tf-th w-[110px]">Status</th>
+                    <th className="tf-th-cell text-right tf-th w-[110px]" aria-sort={billingAriaSort(sort, 'amount')}>
+                      <BillingSortHeader label="Amount" column="amount" sort={sort} onSort={toggleSort} />
+                    </th>
+                    <th className="tf-th-cell text-center tf-th w-[110px]" aria-sort={billingAriaSort(sort, 'status')}>
+                      <BillingSortHeader label="Status" column="status" sort={sort} onSort={toggleSort} />
+                    </th>
                     <th className="tf-th-cell text-right tf-th w-[140px] tf-sticky-col">Actions</th>
                   </tr>
                 </thead>
@@ -617,10 +582,7 @@ export default function RefundHistoryPage() {
                         </span>
                       </td>
                       <td className="tf-td text-center">
-                        <Badge variant={getStatusVariant(refund.status || 'unknown')} className="capitalize">
-                          {getStatusIcon(refund.status || 'unknown')}
-                          {refund.status || '-'}
-                        </Badge>
+                        <RefundStatusBadge status={refund.status} />
                       </td>
                       <td className="tf-td text-right tf-sticky-col">
                         <RowActions
@@ -640,13 +602,14 @@ export default function RefundHistoryPage() {
               {paginatedRefunds.map((refund) => (
                 <MobileRecordCard
                   key={refund.id}
-                  badges={
-                    <Badge variant={getStatusVariant(refund.status || 'unknown')} className="capitalize">
-                      {getStatusIcon(refund.status || 'unknown')}
-                      {refund.status || '-'}
-                    </Badge>
+                  idBadge={
+                    <span className="inline-block max-w-full truncate tf-id-chip" title={refund.invoice_number || ''}>
+                      {refund.invoice_number || '-'}
+                    </span>
                   }
-                  title={refund.invoice_number || '-'}
+                  badges={<RefundStatusBadge status={refund.status} className="shrink-0" />}
+                  title={refund.metadata?.reason || refund.line_items?.[0]?.description || 'Refund'}
+                  meta={[{ icon: <Calendar className="h-3.5 w-3.5" />, label: formatISTDate(refund.issue_date) }]}
                   actions={
                     <RowActions
                       menuLabel="Refund actions"
@@ -657,9 +620,7 @@ export default function RefundHistoryPage() {
                     />
                   }
                   fields={[
-                    { label: 'Date', value: formatISTDate(refund.issue_date) },
                     { label: 'Original Invoice', value: <span className="font-mono">{refund.metadata?.original_invoice_number || '-'}</span> },
-                    { label: 'Reason', value: refund.metadata?.reason || refund.line_items?.[0]?.description || '-' },
                     { label: 'Amount', value: <span className="font-semibold text-brand-teal">+{formatAmount(Math.abs(refund.total_amount_inr || 0))}</span> },
                   ]}
                 />
@@ -716,10 +677,7 @@ export default function RefundHistoryPage() {
                   </div>
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 ring-1 ring-gray-100 dark:ring-slate-700/60">
                     <p className="tf-micro-hint uppercase tracking-wider">Status</p>
-                    <Badge variant={getStatusVariant(selectedRefund.status)} className="mt-1 capitalize">
-                      {getStatusIcon(selectedRefund.status)}
-                      {selectedRefund.status}
-                    </Badge>
+                    <RefundStatusBadge status={selectedRefund.status} className="mt-1" />
                   </div>
                   <div className="rounded-xl bg-slate-50 dark:bg-slate-800/50 px-4 py-3 ring-1 ring-gray-100 dark:ring-slate-700/60">
                     <p className="tf-micro-hint uppercase tracking-wider">Refund Method</p>
@@ -795,10 +753,10 @@ export default function RefundHistoryPage() {
                   <button
                     onClick={() => handleDownloadRefund(selectedRefund)}
                     disabled={downloadingId === selectedRefund.id}
-                    className="tf-btn tf-btn-primary flex flex-1 rounded-xl bg-brand-blue px-4 py-2.5 text-sm shadow-md shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg disabled:translate-y-0 disabled:opacity-70 whitespace-normal hover:bg-brand-blue"
+                    className="tf-btn tf-btn-primary flex flex-1 rounded-xl bg-brand-blue px-4 py-2.5 text-sm shadow-md shadow-brand-blue/25 hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 disabled:translate-y-0 disabled:opacity-70 whitespace-normal hover:bg-brand-blue"
                   >
                     {downloadingId === selectedRefund.id ? (
-                      <><Loader2 className="h-4 w-4 animate-spin" /> Generating PDF...</>
+                      <><Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> Generating PDF...</>
                     ) : (
                       <><Download className="h-4 w-4" /> Download Receipt</>
                     )}
