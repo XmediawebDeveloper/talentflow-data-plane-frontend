@@ -1784,24 +1784,27 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // tries to client-filter the currently loaded (paginated) page of
     // resumes, which usually doesn't contain the target folder's items
     // and shows an empty grid in Edge/Firefox.
-    if (folderId === null) {
-      setSelectedFolder('all');
-    } else {
-      setSelectedFolder(folderId);
-    }
+    const targetFolder = folderId === null ? 'all' : folderId;
+    setSelectedFolder(targetFolder);
     setCurrentPage(1);
     // Clear stale resumes and flip to loading immediately so the grid shows a
     // spinner instead of "No resumes in this folder" while the fetch is in
     // flight (the debounced effect can take ~300ms before it fires).
-    setResumes([]);
-    setLoading(true);
+    // Only when the request actually changes: the params effect refetches on
+    // a new folder/page, never on the same one. The grid root already loads
+    // 'all', so opening the All Resumes card cleared the rows with no fetch
+    // coming to refill them — an empty grid until a page refresh.
+    if (targetFolder !== selectedFolder || currentPage !== 1) {
+      setResumes([]);
+      setLoading(true);
+    }
     if (folderId) {
       const path = buildBreadcrumbPath(folderId);
       setBreadcrumbPath(path);
     } else {
       setBreadcrumbPath([]);
     }
-  }, [buildBreadcrumbPath]);
+  }, [buildBreadcrumbPath, selectedFolder, currentPage]);
 
   useEffect(() => {
     const folderIdFromUrl = searchParams.get('folder_id');
