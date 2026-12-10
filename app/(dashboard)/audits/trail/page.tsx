@@ -29,7 +29,6 @@ import {
   GitCommitVertical,
   Link2,
   Columns3,
-  BarChart3,
 } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
@@ -129,79 +128,6 @@ const OPTIONAL_COLUMNS = [
 ] as const;
 const HIDDEN_COLS_KEY = 'audit-trail-hidden-cols';
 const REL_PAGE_SIZE = 5;
-
-// Events per day above the list. Red = errors (system / tenant), blue = the rest.
-// Click a day to narrow the list to it.
-function DailyChart({ data, from, to, activeDay, onPick }: {
-  data: { date: string; total: number; issues: number }[];
-  from: string;
-  to: string;
-  activeDay: string | null;
-  onPick: (day: string) => void;
-}) {
-  const byDay = new Map(data.map((d) => [d.date, d]));
-  const days: string[] = [];
-  const cur = new Date(`${from}T00:00:00`);
-  const end = new Date(`${to}T00:00:00`);
-  while (cur <= end && days.length < 400) {
-    days.push(`${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}-${String(cur.getDate()).padStart(2, '0')}`);
-    cur.setDate(cur.getDate() + 1);
-  }
-  if (days.length === 0) return null;
-  const max = Math.max(1, ...days.map((d) => byDay.get(d)?.total ?? 0));
-  const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-  const mid = days[Math.floor(days.length / 2)];
-  const hasAny = days.some((d) => (byDay.get(d)?.total ?? 0) > 0);
-  return (
-    <div className="mb-4 rounded-xl border border-gray-100 bg-white px-4 pt-3 pb-2 dark:border-slate-700/60 dark:bg-slate-900">
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <p className="tf-eyebrow">Events per day</p>
-        <div className="flex items-center gap-3 tf-meta">
-          <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-sm bg-brand-blue/70" />Events</span>
-          <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-sm bg-red-500" />Errors</span>
-        </div>
-      </div>
-      {!hasAny ? (
-        <p className="flex h-16 items-center justify-center tf-meta">No events in this period.</p>
-      ) : (
-      <div className={`flex h-16 items-end gap-[3px] ${days.length === 1 ? 'max-w-[48px]' : ''}`} role="group" aria-label="Events per day — click a day to filter">
-        {days.map((d) => {
-          const row = byDay.get(d);
-          const total = row?.total ?? 0;
-          const issues = row?.issues ?? 0;
-          const active = activeDay === d;
-          return (
-            <Tooltip key={d} content={`${fmt(d)} · ${total} event${total === 1 ? '' : 's'}${issues ? ` · ${issues} error${issues === 1 ? '' : 's'}` : ''}`}>
-              <button
-                type="button"
-                disabled={total === 0}
-                onClick={() => onPick(d)}
-                aria-label={`${fmt(d)}: ${total} events`}
-                aria-pressed={active}
-                className={`group flex h-full min-w-0 flex-1 flex-col justify-end rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40 disabled:cursor-default ${active ? 'bg-brand-blue/10' : 'hover:bg-gray-50 dark:hover:bg-slate-800/60'}`}
-              >
-                {total > 0 ? (
-                  <span className="flex w-full flex-col justify-end overflow-hidden rounded-t-sm" style={{ height: `${Math.max(6, (total / max) * 100)}%` }}>
-                    <span className={`w-full flex-1 ${active ? 'bg-brand-blue' : 'bg-brand-blue/60 group-hover:bg-brand-blue/80'}`} />
-                    {issues > 0 && <span className="w-full bg-red-500" style={{ height: `${(issues / total) * 100}%` }} />}
-                  </span>
-                ) : (
-                  <span className="h-px w-full bg-gray-200 dark:bg-slate-700" />
-                )}
-              </button>
-            </Tooltip>
-          );
-        })}
-      </div>
-      )}
-      <div className="mt-1 flex justify-between tf-micro-hint tabular-nums">
-        <span>{fmt(days[0])}</span>
-        {days.length > 4 && <span>{fmt(mid)}</span>}
-        {days.length > 1 && <span>{fmt(days[days.length - 1])}</span>}
-      </div>
-    </div>
-  );
-}
 
 // Phones get the wrapping toolbar; tablets and up keep one line.
 const subscribeSmUp = (cb: () => void) => {
@@ -527,10 +453,6 @@ export default function AuditTrailPage() {
      cards' drill-down popups are faceted by them. Both follow the date range,
      which each card names ("Last N days"). */
   const [cardStats, setCardStats] = useState<AuditStats | null>(null);
-  // First stats read settled (ok or failed) — until then the cards show placeholders.
-  const [statsSettled, setStatsSettled] = useState(false);
-  // Last stats read failed (non-OK / network) — the chart shows a retry instead of vanishing.
-  const [statsFailed, setStatsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -667,8 +589,6 @@ export default function AuditTrailPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const [hiddenCols, setHiddenCols] = useState<string[]>([]);
-  // Events-per-day chart: hidden until asked for.
-  const [showChart, setShowChart] = useState(false);
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(HIDDEN_COLS_KEY) || '[]');
@@ -918,17 +838,11 @@ export default function AuditTrailPage() {
         const cardData = !faceted ? data : cardResponse?.ok ? await cardResponse.json() : null;
         if (isStale()) return;
         setStats(data);
-        setStatsFailed(false);
         // A failed unfiltered read keeps the last totals rather than showing filtered ones.
         if (cardData) setCardStats(cardData);
-      } else if (!isStale()) {
-        setStatsFailed(true);
       }
     } catch (err) {
       console.error('Error fetching stats:', err);
-      if (!isStale()) setStatsFailed(true);
-    } finally {
-      if (!isStale()) setStatsSettled(true);
     }
   }, [dateRange, customFrom, isCustomRange, customRangeReady, actionFilter, entityFilter, userFilter, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, searchQuery, ipFilter]);
 
@@ -1342,33 +1256,6 @@ export default function AuditTrailPage() {
         {pageView === 'list' && (
         <>
 
-        {showChart && !stats && (
-          <div className="mb-4 flex h-[104px] items-center justify-center gap-3 rounded-xl border border-gray-100 bg-white px-4 tf-meta dark:border-slate-700/60 dark:bg-slate-900">
-            {statsFailed || statsSettled ? (
-              <>
-                <span>Couldn’t load the events-per-day chart.</span>
-                <button type="button" onClick={() => fetchStats()} className="font-medium text-brand-blue hover:underline">Retry</button>
-              </>
-            ) : (
-              <span>Loading chart…</span>
-            )}
-          </div>
-        )}
-        {showChart && stats && (
-          <DailyChart
-            data={stats.daily_counts ?? []}
-            from={isCustomRange ? (customFrom || daysAgoLocal(30)) : dateRange === 'today' ? localDay(new Date()) : daysAgoLocal(Math.max(0, Number(dateRange) - 1))}
-            to={isCustomRange ? (customTo || localDay(new Date())) : localDay(new Date())}
-            activeDay={isCustomRange && customFrom && customFrom === customTo ? customFrom : null}
-            onPick={(day) => {
-              setDateRange('custom');
-              setCustomFrom(day);
-              setCustomTo(day);
-              setPage(1);
-            }}
-          />
-        )}
-
         <div className="tf-card-soft overflow-hidden">
 
           {/* Filters — search + More Filters (the dropdowns and dates sit in the
@@ -1383,19 +1270,6 @@ export default function AuditTrailPage() {
               singleLine={isSmUp}
               afterFiltersActions={
                 <>
-                  <Tooltip content={showChart ? 'Hide the events-per-day chart' : 'Show events per day. Click a bar to see only that day.'}>
-                    <button
-                      type="button"
-                      aria-label="Events per day chart"
-                      aria-pressed={showChart}
-                      onClick={() => setShowChart((v) => !v)}
-                      className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${showChart
-                        ? 'border-brand-blue bg-brand-blue/10 text-brand-blue'
-                        : 'border-brand-blue/10 bg-brand-blue/5 text-gray-700 hover:bg-brand-blue/10 hover:text-brand-blue dark:text-slate-300'}`}
-                    >
-                      <BarChart3 className="h-4 w-4" />
-                    </button>
-                  </Tooltip>
                   <DropdownMenu>
                     <Tooltip content="Show or hide table columns. Saved in this browser.">
                       <DropdownMenuTrigger asChild>
