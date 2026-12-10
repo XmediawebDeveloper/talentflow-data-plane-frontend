@@ -2,6 +2,7 @@
 
 import { AlertCircle, RefreshCw, CheckCircle, Clock, Ban } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import CandidateHeader from './CandidateHeader';
 
 interface ErrorScreenProps {
   message: string;
@@ -39,14 +40,17 @@ export function ErrorScreen({ message, onRetry, variant = 'error' }: ErrorScreen
   }[variant];
 
   return (
-    <div className="min-h-[100dvh] bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8 text-center">
+    // The candidate header ("Need help?" included) as on every other step.
+    <div className="min-h-[100dvh] flex flex-col bg-gray-50">
+      <CandidateHeader />
+      <main className="flex-1 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 sm:p-8 text-center">
         <div className={`w-16 h-16 ${config.iconBg} rounded-full flex items-center justify-center mx-auto mb-6`}>
           {config.icon}
         </div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-3">
+        <h1 className="text-2xl font-bold text-gray-900 mb-3">
           {config.title}
-        </h2>
+        </h1>
         <p className="text-gray-600 mb-6">
           {message}
         </p>
@@ -62,6 +66,7 @@ export function ErrorScreen({ message, onRetry, variant = 'error' }: ErrorScreen
           </p>
         )}
       </div>
+      </main>
     </div>
   );
 }

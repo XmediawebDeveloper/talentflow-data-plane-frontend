@@ -10,7 +10,8 @@ import {
   CurrentQuestion,
   StartAssessmentResponse,
   AssessmentResult,
-  SubmitAnswerResponse
+  SubmitAnswerResponse,
+  CompleteAssessmentResponse
 } from '@/lib/services/candidateService';
 import { JobConsentScreen } from './JobConsentScreen';
 import { SystemCheck } from './SystemCheck';
@@ -277,6 +278,9 @@ const HEARTBEAT_INTERVAL_MS = 10000;
 const assessmentTerminatedStorageKey = (token: string) => `tf_as_terminated_${token}`;
 
 const getHRCompletedKey = (token: string) => `assessment_hr_completed_${token}`;
+// HR answers typed so far, so a refresh on the HR step keeps them. Cleared
+// once they are saved.
+const getHRDraftKey = (token: string) => `assessment_hr_draft_${token}`;
 
 const markHRCompleted = (token: string) => {
   if (typeof window === 'undefined') return;
@@ -321,7 +325,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   const [step, setStep] = useState<AssessmentStep>('loading');
   const [error, setError] = useState<string | null>(null);
   const [isExpiredLink, setIsExpiredLink] = useState(false);
-  const [terminatedReason, setTerminatedReason] = useState<{ reason: string; message: string } | null>(null);
+  const [terminatedReason, setTerminatedReason] = useState<{ reason: string; message: string; at?: string } | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const screenRecorderRef = useRef<SegmentedRecorder | null>(null);
   const cameraRecorderRef = useRef<SegmentedRecorder | null>(null);
@@ -353,11 +357,27 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   const [currentQuestion, setCurrentQuestion] = useState<CurrentQuestion | null>(null);
   const [assessmentData, setAssessmentData] = useState<StartAssessmentResponse | null>(null);
   const [results, setResults] = useState<AssessmentResult | null>(null);
+  // The /complete response: submission time and answered count for the
+  // Completed screen.
+  const [completion, setCompletion] = useState<CompleteAssessmentResponse | null>(null);
   const [progress, setProgress] = useState({ answered: 0, total: 0, percent: 0 });
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [completingStuck, setCompletingStuck] = useState(false);
-  const [hrAnswers, setHrAnswers] = useState<Record<string, string>>({});
+  const [hrAnswers, setHrAnswers] = useState<Record<string, string>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = sessionStorage.getItem(getHRDraftKey(token));
+      return saved ? JSON.parse(saved) : {};
+    } catch { return {}; }
+  });
   const [isSavingHRAnswers, setIsSavingHRAnswers] = useState(false);
+  // Saving the HR answers failed: shown on the HR step with a retry, instead
+  // of the error page (which dropped the candidate out of the flow).
+  const [hrSaveFailed, setHrSaveFailed] = useState(false);
+  useEffect(() => {
+    if (Object.keys(hrAnswers).length === 0) return;
+    try { sessionStorage.setItem(getHRDraftKey(token), JSON.stringify(hrAnswers)); } catch { /* storage unavailable */ }
+  }, [hrAnswers, token]);
   // Tracks whether the candidate still owes us a coding-language pick.
   // Set when /prepare responds with status='pending_lang_choice'. Consumed
   // in handleSystemCheckComplete — only after the system check passes do
@@ -1052,8 +1072,9 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
             console.log('[DEBUG] Assessment time expired - completing assessment');
             try {
               // Try to complete the assessment (scoring runs in background)
-              await candidateService.completeAssessment(token);
+              const completed = await candidateService.completeAssessment(token);
               if (!isMountedRef.current) return;
+              setCompletion(completed);
               setStepSafe('completed');
             } catch (completeError) {
               console.log('[DEBUG] Could not complete - trying to get results directly');
@@ -1259,16 +1280,24 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   const handleContinueFromHRQuestions = async () => {
     try {
       setIsSavingHRAnswers(true);
+      setHrSaveFailed(false);
       const hrQuestions = getHRQuestions();
 
-      await candidateService.saveHRAnswers(
-        token,
-        hrQuestions.map((question) => ({
-          question_text: question.text,
-          answer_type: question.type === 'Yes/No' ? 'yes_no' : question.type,
-          answer_text: hrAnswers[question.key] || '',
-        }))
-      );
+      try {
+        await candidateService.saveHRAnswers(
+          token,
+          hrQuestions.map((question) => ({
+            question_text: question.text,
+            answer_type: question.type === 'Yes/No' ? 'yes_no' : question.type,
+            answer_text: hrAnswers[question.key] || '',
+          }))
+        );
+      } catch (saveErr) {
+        console.error('[HR] Failed to save HR answers:', saveErr);
+        setHrSaveFailed(true);
+        return;
+      }
+      try { sessionStorage.removeItem(getHRDraftKey(token)); } catch { /* storage unavailable */ }
 
       markHRCompleted(token);
       await continueToAssessmentStart();
@@ -2241,7 +2270,8 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       const minPopup = new Promise((r) => setTimeout(r, 1500));
 
       try {
-        await Promise.all([candidateService.completeAssessment(token), minPopup]);
+        const [completed] = await Promise.all([candidateService.completeAssessment(token), minPopup]);
+        setCompletion(completed);
         console.log('[DEBUG] completeAssessment API called successfully');
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : String(err);
@@ -2275,8 +2305,9 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   // show the terminated page. The attempt is NOT scored (same as any exit).
   const handleAssessmentTerminated = useCallback((reason: string, message: string) => {
     if (stepRef.current === 'terminated' || stepRef.current === 'completing' || stepRef.current === 'completed') return;
-    setTerminatedReason({ reason, message });
-    try { localStorage.setItem(assessmentTerminatedStorageKey(token), JSON.stringify({ reason, message, at: new Date().toISOString() })); } catch { /* ignore */ }
+    const terminatedAt = new Date().toISOString();
+    setTerminatedReason({ reason, message, at: terminatedAt });
+    try { localStorage.setItem(assessmentTerminatedStorageKey(token), JSON.stringify({ reason, message, at: terminatedAt })); } catch { /* ignore */ }
     try {
       void candidateService.reportProctorEvent(token, {
         event_type: 'assessment_terminated',
@@ -2453,10 +2484,21 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       case 'loading':
         return <LoadingScreen message="Loading assessment..." />;
 
-      case 'terminated':
+      case 'terminated': {
+        // Which job and when — shown when known (the time is stored with the
+        // termination in this browser).
+        const endedAt = terminatedReason?.at ? new Date(terminatedReason.at) : null;
+        const terminatedRows = [
+          assessmentInfo?.jd_title ? { label: 'Job', value: assessmentInfo.jd_title } : null,
+          endedAt && !Number.isNaN(endedAt.getTime())
+            ? { label: 'Ended', value: endedAt.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) }
+            : null,
+        ].filter((r): r is { label: string; value: string } => r !== null);
         return (
-          <div className="min-h-dvh bg-gray-50 flex items-center justify-center p-4">
-            <div className="max-w-xl w-full bg-white rounded-2xl shadow-sm border border-destructive/30 p-8 text-center">
+          <div className="min-h-dvh flex flex-col bg-gray-50">
+            <CandidateHeader />
+            <main className="flex-1 flex items-center justify-center p-4">
+            <div className="max-w-xl w-full bg-white rounded-2xl shadow-sm border border-destructive/30 p-6 sm:p-8 text-center">
               <div className="w-16 h-16 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-5">
                 <AlertCircle className="w-8 h-8 text-destructive" />
               </div>
@@ -2467,12 +2509,24 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
               {terminatedReason?.message && (
                 <p className="text-sm text-destructive font-medium mb-6">Reason: {terminatedReason.message}</p>
               )}
+              {terminatedRows.length > 0 && (
+                <dl className="mb-6 mx-auto max-w-sm rounded-xl border border-gray-100 p-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-left text-sm">
+                  {terminatedRows.map((r) => (
+                    <div key={r.label} className="contents">
+                      <dt className="text-gray-500">{r.label}</dt>
+                      <dd className="font-medium text-gray-900 truncate" title={r.value}>{r.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               <p className="tf-body-muted">
                 This link can no longer be used. Please contact the recruiter if you believe this was a mistake.
               </p>
             </div>
+            </main>
           </div>
         );
+      }
 
       case 'error':
         return (
@@ -2564,6 +2618,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
 
     case 'hr_questions':
       const hrQuestions = getHRQuestions();
+      const hrAnsweredCount = hrQuestions.filter((q) => (hrAnswers[q.key] || '').trim() !== '').length;
       return (
         <div className={CANDIDATE_PAGE}>
           {/* Header + stepper: the shared pair. This step used to draw a bare
@@ -2610,6 +2665,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                               <button
                                 key={option}
                                 type="button"
+                                aria-pressed={selectedAnswer === option}
                                 onClick={() => {
                                   setHrAnswers((prev) => ({
                                     ...prev,
@@ -2619,12 +2675,15 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                                 /* The design system's `sm` button size (h-8, text-xs), not
                                    full-width halves — a two-word answer does not need a
                                    bar across the card. */
-                                className={`h-8 min-w-[4.5rem] px-4 rounded-lg border text-xs font-medium transition-all ${
+                                className={`h-8 min-w-[4.5rem] px-4 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1 transition-all ${
                                   selectedAnswer === option
                                     ? 'border-gray-800 bg-gray-800 text-white'
                                     : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
                                 }`}
-                              >{option}</button>
+                              >
+                                {selectedAnswer === option && <Check className="w-3 h-3 shrink-0" aria-hidden />}
+                                {option}
+                              </button>
                             ))}
                           </div>
                         ) : (
@@ -2649,13 +2708,27 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                 })}
               </div>
 
-            <div className="flex justify-end gap-3 pt-4 mt-5 border-t border-gray-100">
+            {hrSaveFailed && (
+              <div role="alert" className="mt-5 rounded-xl border border-destructive-line bg-destructive-subtle p-3 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" aria-hidden />
+                <p className="text-sm text-destructive-strong min-w-0">
+                  Couldn&apos;t save your answers. Check your connection and try again — nothing you typed is lost.
+                </p>
+              </div>
+            )}
+
+            {/* Count on the left, Continue on the right; stacked on phones,
+                Continue full width. */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 mt-5 border-t border-gray-100">
+              <span className="tf-badge self-start sm:self-auto shrink-0 bg-brand-blue/10 text-brand-blue tabular-nums">
+                {hrAnsweredCount} of {hrQuestions.length} answered
+              </span>
               <Button
                 type="button"
                 variant="primary"
                 onClick={handleContinueFromHRQuestions}
                 disabled={isSavingHRAnswers}
-                className="px-6"
+                className="px-6 max-sm:w-full"
               >
                 {isSavingHRAnswers ? 'Saving Answers...' : 'Continue to Assessment'}
               </Button>
@@ -2809,7 +2882,12 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     case 'completed':
       return (
         <>
-          <CompletedScreen />
+          <CompletedScreen
+            jobTitle={assessmentInfo?.jd_title}
+            submittedAt={completion?.completed_at ?? results?.completed_at}
+            answered={completion?.questions_answered}
+            total={completion?.total_questions}
+          />
           {/* Post-assessment feedback, layered OVER the completion screen so
               dismissing it leaves the candidate on the normal completion view.
               Shown only on genuine completion — never after a termination.
@@ -2854,7 +2932,11 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   return (
     <>
       <CandidateHrStepProvider value={hasHrStep}>
-        {renderContent()}
+        {/* Each step fades in and rises 8px when it takes over. Keyed by the
+            step, so it plays once per step change. */}
+        <div key={step} className="animate-in fade-in slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none">
+          {renderContent()}
+        </div>
       </CandidateHrStepProvider>
       {step === 'assessment' && !useAdaptiveAssessmentMode && fullscreenStateSampled && !isFullscreenActive && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[99] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4">

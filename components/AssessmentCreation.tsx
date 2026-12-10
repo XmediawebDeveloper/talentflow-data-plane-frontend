@@ -67,6 +67,7 @@ import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
+import { ModuleUnitsBadge, ModuleUnitsNotices } from '@/components/ui/module-units';
 
 // Languages that have an executable runtime in the candidate's coding round.
 // Mirrors LANGUAGE_VERSIONS in backend app/routers/candidate.py — anything not
@@ -3695,6 +3696,9 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
               ? 'Update the assessment configuration. Changes will create a new version.'
               : 'Select a job and let AI generate the assessment.'}
             actions={
+              /* Units left, as on the Assessments list's header. */
+              <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
+              <ModuleUnitsBadge code="AS" module="Assessment" />
               <Button
                 variant="primary"
                 onClick={() => {
@@ -3714,8 +3718,10 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 <span className="sm:hidden">New Job</span>
                 <ChevronRight className="w-4 h-4" />
               </Button>
+              </div>
             }
           />
+          <ModuleUnitsNotices code="AS" module="Assessment" paused="Creating and sending assessments" />
 
           {/* Score Resumes' card: Job Eligibility on top, then one row with
               "Select a Job Opening" + count on the left and Search Jobs on the
