@@ -284,7 +284,8 @@ export default function UserManagement() {
   // "Create a role based on <role>" — Role editor (Duplicate) stacked over Add / Edit User.
   const [dupRoleFrom, setDupRoleFrom] = useState<RoleListItem | null>(null);
   const [dupTarget, setDupTarget] = useState<'create' | 'edit'>('create');
-  const canCreateRole = hasPermissionCode('roles:create');
+  // Same codes the server accepts (rbac.py ROLE_CREATE_ANY); the role editor grants 'Manage'.
+  const canCreateRole = hasPermissionCode('roles:create') || hasPermissionCode('settings:permissions_roles');
   const roleLimitReached = availableRoles.length >= roleLimit;
 
 

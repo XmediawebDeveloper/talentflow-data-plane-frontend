@@ -5161,7 +5161,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              job, so there is no single tracked version to fix: the popup
              shows its version cards. A send reloads the tracker. */
           inviteMoreDeniedReason="You do not have permission to invite candidates to an assessment"
-          onInviteMore={canInviteToAssessment && permissions.canCreateAssessments && canInviteJdAssessment ? () => {
+          onInviteMore={canInviteToAssessment && canInviteJdAssessment ? () => {
             // Its Add units leaves the page: the way back reopens this tracker.
             rememberTrackerForResult('assessment');
             setInviteDialog({

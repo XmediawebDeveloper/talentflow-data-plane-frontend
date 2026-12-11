@@ -369,9 +369,9 @@ export default function AssessmentDetailsView({
      permission (`canEdit`). Locked = greyed with a tooltip, never hidden. */
   // Editing is Assessments "Edit" (assessments:update), not "Create" (2026-11-10).
   const canEditAssessment = (isTenantAdmin || hasPermissionCode('assessments:update')) && canEdit;
-  /* The All Assessments table's Unarchive gate (`canDeleteAssessments`), so the
+  /* The All Assessments table's Unarchive gate (Edit — what the server checks), so the
      action is offered here to exactly who it is offered to there. */
-  const canUnarchiveAssessments = isTenantAdmin || (user?.permissions?.canDeleteAssessments ?? false);
+  const canUnarchiveAssessments = isTenantAdmin || hasPermissionCode('assessments:update');
   const isArchivedAssessment = assessment.status === 'Archived';
   const [isUnarchiving, setIsUnarchiving] = useState(false);
   /* The All Assessments table's Unarchive, as is: the dedicated
@@ -2137,7 +2137,8 @@ export default function AssessmentDetailsView({
           : '';
         const disabled = !!blockedReason;
         /* RBAC: no share permission keeps Share visible, greyed, tooltip only. */
-        const shareDenied = !canCreateAssessments || !canShare;
+        // Only the host's Invite permission (what the send needs) — not Create.
+        const shareDenied = !canShare;
         return (
           <div {...draftLockProps} className={draftLockProps.className || 'contents'}>
           <Button

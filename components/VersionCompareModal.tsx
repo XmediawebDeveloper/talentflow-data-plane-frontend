@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X, History, FileText, Check } from 'lucide-react';
-import { buildUnifiedDiff, buildDiffSidePairs, type DiffLine } from '@/lib/utils/textDiff';
+import { buildUnifiedDiff, buildWordDiff, buildWordMatchLines, buildDiffSidePairs, type DiffLine } from '@/lib/utils/textDiff';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
@@ -89,33 +89,6 @@ const isSectionHeader = (trimmed: string) => {
 };
 
 /**
- * Each side's own lines, flagged against the other side's content — for
- * 'matches' mode, where the two documents are unrelated by definition and
- * there is nothing to align line-for-line.
- *
- * `buildDiffSidePairs` is LCS alignment: it pads whichever side has fewer
- * lines in a run with blank spacer rows so an edit lines up beside what it
- * replaced. That is the right read for two versions of one document, but for
- * an upload compared against the record on file it turned into long stretches
- * of empty space — the two résumés rarely have the same number of lines
- * between their matching anchors. Here, each side just renders its own text
- * top to bottom exactly as extracted; only the highlight is informed by the
- * other side.
- */
-const buildMatchOnlyLines = (text: string, otherText: string): DiffLine[] => {
-  const otherLines = new Set(
-    otherText.split('\n').map(l => l.trim()).filter(l => l.length > 0),
-  );
-  return text.split('\n').map(line => {
-    const trimmed = line.trim();
-    return {
-      text: line,
-      type: trimmed && otherLines.has(trimmed) ? 'unchanged' : 'added',
-    };
-  });
-};
-
-/**
  * The résumé version diff — extracted from the resume detail page so the same
  * comparison opens from anywhere a version list is shown (the detail page, and
  * the version history popup on the resume lists).
@@ -168,15 +141,22 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
 
   const olderText = older.text || '';
   const newerText = newer.text || '';
-  const diff = buildUnifiedDiff(olderText, newerText);
+  /* Plain text here is extracted from résumé files, and the same résumé reads
+     with different line breaks and spacing as DOCX vs PDF — so it is compared
+     word by word (textDiff.ts buildWordDiff). Markdown (JDs) is typed text
+     where a line is a real unit: line diff. */
+  const diff = shouldRenderMarkdown ? buildUnifiedDiff(olderText, newerText) : buildWordDiff(olderText, newerText);
   const sidePairs = buildDiffSidePairs(diff.lines);
   const isMatchesMode = highlightMode === 'matches';
-  // Only built in 'matches' mode — buildMatchOnlyLines is an O(n) scan per
-  // side, needless work for the far more common 'changes' comparisons.
-  const olderMatchLines = isMatchesMode ? buildMatchOnlyLines(olderText, newerText) : [];
-  const newerMatchLines = isMatchesMode ? buildMatchOnlyLines(newerText, olderText) : [];
+  /* 'matches' mode (an upload vs the record on file): each side renders its
+     own text top to bottom exactly as extracted — no LCS spacer rows, the two
+     résumés rarely line up — and only the highlight is informed by the other
+     side: a line is matching when all its words appear, in order, there. */
+  const matchLines = isMatchesMode ? buildWordMatchLines(olderText, newerText) : null;
+  const olderMatchLines = matchLines?.older ?? [];
+  const newerMatchLines = matchLines?.newer ?? [];
   const matchedCount = isMatchesMode
-    ? olderMatchLines.filter(l => l.type === 'unchanged').length
+    ? olderMatchLines.filter(l => l.type === 'unchanged' && l.text.trim().length > 0).length
     : diff.unchangedCount;
   const countDiffering = (lines: DiffLine[]) =>
     lines.filter(l => l.type !== 'unchanged' && l.text.trim().length > 0).length;

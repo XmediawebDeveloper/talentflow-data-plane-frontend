@@ -836,7 +836,7 @@ export default function ScoredResumesTable({
   );
   const jobTitle = capitalizeFirst(rawJobTitle);
 
-  const { isTenantAdmin, hasPermissionCode } = useAuth();
+  const { isTenantAdmin, hasPermissionCode, user } = useAuth();
 
   // Download / Assessment / AI Interview gates — shared with View by Job's
   // Actions menu (useScoringActionPermissions above).
@@ -861,7 +861,11 @@ export default function ScoredResumesTable({
   // checked the generic, module-agnostic canExport flag (which defaults true
   // for most roles), so disabling either one here had no effect.
   const canExport = isTenantAdmin || hasPermissionCode('scoring:export');
-  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share');
+  /* Share follows the server's rule per resume: your own upload needs My
+     Resumes → Share, anyone else's needs Shared Database → Share. A scored row
+     doesn't say whose it is, so the button is on with either code and the
+     resume is checked when Share is clicked (2026-12-11). */
+  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share') || hasPermissionCode('internal_db:share');
 
   /* Share Resume — the dialog the resume table and the resume page open, so a
      scored candidate is shared exactly as one from any other list. A scored row
@@ -901,6 +905,21 @@ export default function ScoredResumesTable({
     if (!resumeId) {
       toast.error('This score has no resume attached to share');
       return;
+    }
+
+    if (!isTenantAdmin && !(hasPermissionCode('my_resumes:share') && hasPermissionCode('internal_db:share'))) {
+      try {
+        const rec = (await resumeService.get(resumeId)) as { uploaded_by?: string } | null;
+        const own = !!rec?.uploaded_by && String(rec.uploaded_by) === String(user?.id ?? '');
+        if (!hasPermissionCode(own ? 'my_resumes:share' : 'internal_db:share')) {
+          toast.error(own
+            ? 'You do not have permission to share your own resumes'
+            : 'You do not have permission to share resumes uploaded by others');
+          return;
+        }
+      } catch {
+        // Can't tell whose it is: let the server decide on send.
+      }
     }
 
     const resumeLink =
