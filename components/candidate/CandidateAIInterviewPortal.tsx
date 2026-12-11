@@ -374,6 +374,10 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
 
   const [availableLanguages, setAvailableLanguages] = useState<string[]>(['English']);
   const [selectedLanguage, setSelectedLanguage] = useState<string>('English');
+  // True once the candidate picks a language in this visit (Intro Video or
+  // Language step). Keeps "Language" in the stepper after the pick, so the
+  // step count doesn't drop from 8 to 7 mid-flow.
+  const [languagePickedHere, setLanguagePickedHere] = useState(false);
 
   // Fullscreen state — tracked during interview for exit-detection overlay
   const [isFullscreenActive, setIsFullscreenActive] = useState(false);
@@ -1645,6 +1649,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     }
     // Update local state so hasLanguageSelect recalculates to false, keeping goBack correct
     setInterview(prev => prev ? { ...prev, selected_language: selectedLanguage } : prev);
+    setLanguagePickedHere(true);
     setStep('sample_practice');
   };
 
@@ -1667,6 +1672,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     }
     // Update local state so hasLanguageSelect recalculates to false, keeping goBack correct
     setInterview(prev => prev ? { ...prev, selected_language: selectedLanguage } : prev);
+    setLanguagePickedHere(true);
     setStep('sample_practice');
   };
 
@@ -3934,6 +3940,9 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   const hasIntroVideo = !!interview?.introduction_video_url;
   // language_select is only shown when there are multiple languages AND none has been confirmed yet
   const hasLanguageSelect = availableLanguages.length > 1 && !interview?.selected_language;
+  // The stepper keeps the Language step once picked in this visit; navigation
+  // (PRE_STEPS / goBack) still skips it, so Back from Practice doesn't land on it.
+  const showLanguageStep = hasLanguageSelect || (availableLanguages.length > 1 && languagePickedHere);
 
   const PRE_STEPS: Step[] = [
     'consent', 'identity', 'system_check',
@@ -3946,12 +3955,18 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   const stepLabels = [
     'Job Details & Consent', 'Identity', 'System Check',
     ...(hasIntroVideo ? ['Intro Video'] : []),
-    ...(hasLanguageSelect ? ['Language'] : []),
+    ...(showLanguageStep ? ['Language'] : []),
     'Practice', 'Final setup', 'Interview',
   ];
 
   const totalSteps = stepLabels.length;
-  const currentStepNumber = (PRE_STEPS.indexOf(step as Step) + 1) || 1;
+  const STEPPER_STEPS: Step[] = [
+    'consent', 'identity', 'system_check',
+    ...(hasIntroVideo ? ['intro_video' as Step] : []),
+    ...(showLanguageStep ? ['language_select' as Step] : []),
+    'sample_practice',
+  ];
+  const currentStepNumber = (STEPPER_STEPS.indexOf(step as Step) + 1) || 1;
 
   // Navigation helpers (used by PreInterviewLayout back/next buttons when shown)
   const goBack = () => {
