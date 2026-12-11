@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Eye, Loader2, Search } from 'lucide-react';
 import ListPagination from '@/components/ListPagination';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -505,7 +505,7 @@ export default function InviteReviewStep({
         </>
       )}
 
-      {data && data.total > PAGE_SIZE && (
+      {data && data.total > PAGE_SIZE_OPTIONS[0] && (
         <ListPagination
           currentPage={data.page}
           itemsPerPage={pageSize}
