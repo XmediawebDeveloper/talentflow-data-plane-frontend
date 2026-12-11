@@ -3413,8 +3413,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                           onDeleteDisabledReason={RESUME_DELETE_OWNER_ONLY_REASON}
                           folders={folders.filter(f => f.id !== 'all')}
                           onAssessment={!isArchivedContext ? handleAssessment : undefined}
-                          onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment')))}
-                          onAssessmentDisabledReason={!(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
+                          onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('my_resumes:assessment')))}
+                          onAssessmentDisabledReason={!(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('my_resumes:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
                           onArchive={!isArchivedContext ? () => setIsArchiveModalOpen(true) : undefined}
                           onArchiveDisabled={!canArchiveMyResumes}
                           onArchiveDisabledReason="You do not have permission to archive resumes"

@@ -535,7 +535,8 @@ export default function ResumeViewPage() {
     !isTenantUserEmailResume &&
     !contextJobLock &&
     (isTenantAdmin || (
-      hasPermission('canCreateAssessments') && hasPermissionCode(
+      // Invite Candidates (what the send needs), as AI Interview below uses its Invite.
+      hasPermissionCode('assessments:invite') && hasPermissionCode(
         fromAiMatch ? 'ai_match:invite_assessment' : viewSource === 'resume-database' ? 'internal_db:assessment' : 'my_resumes:assessment'
       )
     ));

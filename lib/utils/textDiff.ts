@@ -125,3 +125,178 @@ export function buildDiffSidePairs(lines: DiffLine[]): DiffSidePair[] {
 
   return pairs;
 }
+
+/* ── Word-level comparison ────────────────────────────────────────────────
+ *
+ * The line diff above treats a line break as content. That is right for text
+ * people type (JDs), but wrong for text extracted from a file: the same résumé
+ * saved as DOCX extracts one line per paragraph, while as PDF it extracts one
+ * line per printed line, with spacing that differs around separators like "|".
+ * Compared line by line, a DOCX and a PDF of the same unedited résumé came out
+ * with 17+ "different" lines.
+ *
+ * Here each side becomes one stream of words (lowercase, edge punctuation and
+ * bullets dropped), the two streams are aligned with an LCS, and a line counts
+ * as the same only when every one of its words is part of that alignment.
+ * Line breaks and spacing stop mattering; a word that was added, removed or
+ * changed still flags its line, and it must match in order, so a short line
+ * like "AWS" doesn't pass just because the word appears somewhere else.
+ */
+
+const EDGE_PUNCT = /^[|•·▪●○◦■□►▸➢✓*,;:.!?()[\]{}"'“”‘’\-–—]+|[|•·▪●○◦■□►▸➢✓*,;:.!?()[\]{}"'“”‘’\-–—]+$/g;
+
+/** The comparable words of one line. Exported for tests. */
+export function wordTokens(line: string): string[] {
+  return line
+    .normalize('NFKC')
+    .toLowerCase()
+    .split(/\s+/)
+    .map(w => w.replace(EDGE_PUNCT, ''))
+    .filter(w => w.length > 0);
+}
+
+interface TokenizedText {
+  lines: string[];
+  tokens: string[];
+  /** Index into `tokens` of each line's first word; a line's words are
+   *  tokens[start[i] .. start[i + 1]). */
+  start: number[];
+}
+
+const tokenizeText = (text: string): TokenizedText => {
+  const lines = (text || '').split('\n');
+  const tokens: string[] = [];
+  const start: number[] = [];
+  for (const line of lines) {
+    start.push(tokens.length);
+    tokens.push(...wordTokens(line));
+  }
+  start.push(tokens.length);
+  return { lines, tokens, start };
+};
+
+/* Above this many DP cells (~8 MB as Uint16) fall back to order-free
+   matching rather than stall the browser on a very long document. */
+const MAX_LCS_CELLS = 4_000_000;
+
+/** For each token, the index of its partner on the other side, or -1. */
+const alignTokens = (a: string[], b: string[]): { aToB: Int32Array; bToA: Int32Array } => {
+  const aToB = new Int32Array(a.length).fill(-1);
+  const bToA = new Int32Array(b.length).fill(-1);
+  const pair = (i: number, j: number) => { aToB[i] = j; bToA[j] = i; };
+
+  // Common head and tail first — usually most of the document.
+  let s = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) { pair(s, s); s++; }
+  let ea = a.length, eb = b.length;
+  while (ea > s && eb > s && a[ea - 1] === b[eb - 1]) { ea--; eb--; pair(ea, eb); }
+
+  const n = ea - s, m = eb - s;
+  if (n === 0 || m === 0) return { aToB, bToA };
+
+  if (n * m > MAX_LCS_CELLS) {
+    const pending = new Map<string, number[]>();
+    for (let j = s; j < eb; j++) {
+      const q = pending.get(b[j]);
+      if (q) q.push(j); else pending.set(b[j], [j]);
+    }
+    for (let i = s; i < ea; i++) {
+      const j = pending.get(a[i])?.shift();
+      if (j !== undefined) pair(i, j);
+    }
+    return { aToB, bToA };
+  }
+
+  // dp[i][j] = LCS length of a[s+i..ea) and b[s+j..eb).
+  const w = m + 1;
+  const dp = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i * w + j] = a[s + i] === b[s + j]
+        ? dp[(i + 1) * w + j + 1] + 1
+        : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+    }
+  }
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[s + i] === b[s + j]) { pair(s + i, s + j); i++; j++; }
+    else if (dp[(i + 1) * w + j] >= dp[i * w + j + 1]) i++;
+    else j++;
+  }
+  return { aToB, bToA };
+};
+
+/** True when every word of line `li` has a partner. Lines with no words
+ *  (blank, or only a bullet / separator) count as matching. */
+const lineFullyMatched = (t: TokenizedText, li: number, partner: Int32Array) => {
+  for (let k = t.start[li]; k < t.start[li + 1]; k++) if (partner[k] < 0) return false;
+  return true;
+};
+
+/**
+ * Each side's own lines, in their own order and wrapping, flagged
+ * 'unchanged' when all their words appear (in order) on the other side and
+ * 'added' otherwise. For the duplicate-upload comparison ('matches' mode).
+ */
+export function buildWordMatchLines(olderText: string, newerText: string): { older: DiffLine[]; newer: DiffLine[] } {
+  const o = tokenizeText(olderText);
+  const n = tokenizeText(newerText);
+  const { aToB, bToA } = alignTokens(o.tokens, n.tokens);
+  const mark = (t: TokenizedText, partner: Int32Array): DiffLine[] =>
+    t.lines.map((text, li) => ({ text, type: lineFullyMatched(t, li, partner) ? 'unchanged' : 'added' }));
+  return { older: mark(o, aToB), newer: mark(n, bToA) };
+}
+
+/**
+ * A unified diff like `buildUnifiedDiff`, but blind to line wrapping and
+ * spacing: for résumé versions whose text was extracted from files that may
+ * differ in format (v1 DOCX, v2 PDF).
+ *
+ * Reads in the newer version's lines. A newer line is 'unchanged' when all its
+ * words match the older text, else 'added'. An older line with any unmatched
+ * word is 'removed', placed just before the newer text that follows the last
+ * word it shares with it. Older lines that matched in full are not repeated —
+ * the newer lines already carry that text.
+ */
+export function buildWordDiff(olderText: string, newerText: string): UnifiedDiff {
+  if (!olderText && !newerText) {
+    return { lines: [], addedCount: 0, removedCount: 0, unchangedCount: 0 };
+  }
+  const o = tokenizeText(olderText);
+  const n = tokenizeText(newerText);
+  const { aToB, bToA } = alignTokens(o.tokens, n.tokens);
+
+  // Removed older lines, each with the newer-token position it belongs before.
+  const removed: { text: string; anchor: number }[] = [];
+  let lastPartner = -1;
+  for (let li = 0; li < o.lines.length; li++) {
+    const text = o.lines[li].trim();
+    if (text && !lineFullyMatched(o, li, aToB)) {
+      removed.push({ text, anchor: lastPartner + 1 });
+    }
+    for (let k = o.start[li]; k < o.start[li + 1]; k++) {
+      if (aToB[k] >= 0) lastPartner = aToB[k];
+    }
+  }
+
+  const result: DiffLine[] = [];
+  let r = 0;
+  for (let li = 0; li < n.lines.length; li++) {
+    const text = n.lines[li].trim();
+    if (!text) continue;
+    const pos = n.start[li];
+    while (r < removed.length && removed[r].anchor <= pos) {
+      result.push({ text: removed[r].text, type: 'removed' });
+      r++;
+    }
+    result.push({ text, type: lineFullyMatched(n, li, bToA) ? 'unchanged' : 'added' });
+  }
+  while (r < removed.length) result.push({ text: removed[r++].text, type: 'removed' });
+
+  return {
+    lines: result,
+    addedCount: result.filter(l => l.type === 'added').length,
+    removedCount: result.filter(l => l.type === 'removed').length,
+    unchangedCount: result.filter(l => l.type === 'unchanged').length,
+  };
+}

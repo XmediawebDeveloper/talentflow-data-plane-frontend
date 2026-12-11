@@ -437,6 +437,9 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   const router = useRouter();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
   const canUpdateAssessment = isTenantAdmin || (user?.permissions?.canUpdateAssessments ?? false);
+  // Archive / Unarchive = Assessments Edit (the server: archive → assessments:archive,
+  // which falls back to the Edit column; unarchive → assessments:update).
+  const canArchiveAssessment = isTenantAdmin || hasPermissionCode('assessments:update');
   const canDeleteAssessment = isTenantAdmin || (user?.permissions?.canDeleteAssessments ?? false);
   // `assessments:export` by permission code — not the legacy `canExport` flag,
   // which is shared with internal_db:export.
@@ -919,7 +922,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
 
   const archiveRow = async (row: AssessmentRow) => {
     // Locked menu item is greyed with a tooltip; this is only a backstop.
-    if (!canDeleteAssessment) return;
+    if (!canArchiveAssessment) return;
     const jobLock = await checkAssessmentJobLock(row.jdId);
     if (jobLock) {
       toast.error(jobLock);
@@ -936,7 +939,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   /* The dedicated /{id}/unarchive endpoint — restores the status the
      assessment held right before it was archived, rather than hardcoding one. */
   const unarchiveRow = async (row: AssessmentRow) => {
-    if (!canDeleteAssessment) return;
+    if (!canArchiveAssessment) return;
     const jobLock = await checkAssessmentJobLock(row.jdId);
     if (jobLock) {
       toast.error(jobLock);
@@ -977,7 +980,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
      eligible row gets the row action's own call, four at a time. */
   type BulkVerb = 'archive' | 'unarchive' | 'delete';
   const bulkSkipReason = (row: AssessmentRow, verb: BulkVerb): string => {
-    if (!canDeleteAssessment) return `You do not have permission to ${verb} assessments`;
+    if (!(verb === 'delete' ? canDeleteAssessment : canArchiveAssessment)) return `You do not have permission to ${verb} assessments`;
     const jobLock = assessmentJobLockMessage(jobVersionStatusById[row.jdId]);
     if (jobLock) return jobLock;
     if (verb === 'archive') {
@@ -1157,7 +1160,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
             const reason = n === 0 ? [...skipped.keys()].join(' · ') : undefined;
             /* Why some (or all) ticked rows are skipped — the Job Openings ⓘ.
                Permission-locked: the hover text alone, as there. */
-            const info = canDeleteAssessment ? bulkSkipInfo({ eligible: n, total, noun: 'assessments', reason: skipped }) : null;
+            const info = (verb === 'delete' ? canDeleteAssessment : canArchiveAssessment) ? bulkSkipInfo({ eligible: n, total, noun: 'assessments', reason: skipped }) : null;
             const Icon = verb === 'archive' ? Archive : verb === 'unarchive' ? ArchiveRestore : Trash2;
             return (
               <DropdownMenuItem
@@ -1251,14 +1254,14 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
     if (extra) {
       const archive: RowAction = {
         key: 'archive', label: 'Archive', icon: Archive, iconClassName: 'text-menu-icon-archive',
-        disabled: !canDeleteAssessment || !!jobLock,
-        title: !canDeleteAssessment ? 'You do not have permission to archive assessments' : jobLock ?? undefined,
+        disabled: !canArchiveAssessment || !!jobLock,
+        title: !canArchiveAssessment ? 'You do not have permission to archive assessments' : jobLock ?? undefined,
         run: () => void archiveRow(row),
       };
       const unarchive: RowAction = {
         key: 'unarchive', label: 'Unarchive', icon: ArchiveRestore, iconClassName: 'text-menu-icon-archive',
-        disabled: !canDeleteAssessment || !!jobLock,
-        title: !canDeleteAssessment ? 'You do not have permission to unarchive assessments' : jobLock ?? undefined,
+        disabled: !canArchiveAssessment || !!jobLock,
+        title: !canArchiveAssessment ? 'You do not have permission to unarchive assessments' : jobLock ?? undefined,
         run: () => void unarchiveRow(row),
       };
       const deleteReason = !canDeleteAssessment
@@ -1293,8 +1296,8 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
       case 'published': {
         const archive: RowAction = {
           key: 'archive', label: 'Archive', icon: Archive, iconClassName: 'text-menu-icon-archive',
-          disabled: !canDeleteAssessment || !!jobLock,
-          title: !canDeleteAssessment
+          disabled: !canArchiveAssessment || !!jobLock,
+          title: !canArchiveAssessment
             ? 'You do not have permission to archive assessments'
             : jobLock ?? undefined,
           run: () => void archiveRow(row),
@@ -1328,8 +1331,8 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
         actions.push(
           {
             key: 'unarchive', label: 'Unarchive', icon: ArchiveRestore, iconClassName: 'text-menu-icon-archive',
-            disabled: !canDeleteAssessment || !!jobLock,
-            title: !canDeleteAssessment ? 'You do not have permission to unarchive assessments' : jobLock ?? undefined,
+            disabled: !canArchiveAssessment || !!jobLock,
+            title: !canArchiveAssessment ? 'You do not have permission to unarchive assessments' : jobLock ?? undefined,
             run: () => void unarchiveRow(row),
           },
           view,

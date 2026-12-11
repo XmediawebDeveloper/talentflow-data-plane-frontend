@@ -608,6 +608,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   // Permission checks for CRUD operations (bypass for tenant admin)
   const canCreateAssessment = isTenantAdmin || (user?.permissions?.canCreateAssessments ?? false);
   const canUpdateAssessment = isTenantAdmin || (user?.permissions?.canUpdateAssessments ?? false);
+  // Archive / Unarchive = Edit (what the server checks).
+  const canArchiveAssessment = isTenantAdmin || hasPermissionCode('assessments:update');
   const canDeleteAssessment = isTenantAdmin || (user?.permissions?.canDeleteAssessments ?? false);
   const canDownloadAssessmentPDF = isTenantAdmin || hasPermissionCode('assessments:download_report');
   const canBatchDownloadAssessmentPDF = isTenantAdmin || hasPermissionCode('assessments:batch_download');
@@ -4889,7 +4891,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      assessment held right before it was archived, gated on the Archive
      permission, same toast. Archived rows get this instead of Activate. */
   const handleUnarchiveAssessment = async (assessmentId: string) => {
-    if (!canDeleteAssessment) {
+    if (!canArchiveAssessment) {
       toast.error('You do not have permission to unarchive assessments');
       return;
     }
@@ -5437,7 +5439,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             // Keep details view open; THE invite popup overlays it.
             void openAssessmentInvite(selectedAssessmentForDetails);
           }}
-          canShare={isTenantAdmin || hasPermissionCode('assessments:share')}
+          canShare={isTenantAdmin || hasPermissionCode('assessments:invite')}
           canEdit={canUpdateAssessment}
           onViewResults={() => {
             setShowDetailsView(false);
@@ -6967,7 +6969,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 table's and details page's action. */}
             {assessment.status === 'Archived' && (() => {
               const unarchiveJobLocked = jobLockReason(assessment);
-              const unarchiveOff = !canDeleteAssessment || !!unarchiveJobLocked;
+              const unarchiveOff = !canArchiveAssessment || !!unarchiveJobLocked;
               return (
               <button
                 onClick={() => {
@@ -6975,7 +6977,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   handleUnarchiveAssessment(assessment.id);
                 }}
                 aria-disabled={unarchiveOff}
-                title={!canDeleteAssessment ? 'You do not have permission to unarchive assessments' : (unarchiveJobLocked ?? '')}
+                title={!canArchiveAssessment ? 'You do not have permission to unarchive assessments' : (unarchiveJobLocked ?? '')}
                 className={`group w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 transition-colors ${
                   unarchiveOff ? 'text-gray-400 cursor-not-allowed opacity-60' : 'text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800'
                 }`}
@@ -7003,7 +7005,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             )}
             {assessment.status !== 'Archived' && assessment.status !== 'Draft' && (() => {
             const archiveJobLocked = jobLockReason(assessment);
-            const archiveOff = !canDeleteAssessment || !!archiveJobLocked;
+            const archiveOff = !canArchiveAssessment || !!archiveJobLocked;
             return (
             <button
               onClick={() => {
@@ -7011,7 +7013,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 handleArchiveAssessment(assessment.id);
               }}
               aria-disabled={archiveOff}
-              title={!canDeleteAssessment ? 'You do not have permission to archive assessments' : (archiveJobLocked ?? '')}
+              title={!canArchiveAssessment ? 'You do not have permission to archive assessments' : (archiveJobLocked ?? '')}
               className={`group w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 ${
                 archiveOff
                   ? 'text-gray-400 cursor-not-allowed opacity-60'
@@ -7100,7 +7102,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         : '';
     // Share/Invite — a Draft has nothing published to send, an Archived one is
     // out of circulation, and revoked invites seal it until duplicated.
-    const canShare = isTenantAdmin || hasPermissionCode('assessments:share');
+    // Share opens the invite popup; the server checks Invite Candidates
+    // (assessments:invite) — nothing server-side checks assessments:share.
+    const canShare = isTenantAdmin || hasPermissionCode('assessments:invite');
     const shareReason = !canShare
       ? 'You do not have permission to share assessments'
       : jobLockReason(assessment)
@@ -7194,7 +7198,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     const iconClass = (disabled: boolean, enabledColor: string) =>
       `w-4 h-4 flex-shrink-0 ${disabled ? 'text-gray-300' : enabledColor}`;
 
-    const canShare = isTenantAdmin || hasPermissionCode('assessments:share');
+    const canShare = isTenantAdmin || hasPermissionCode('assessments:invite');
     const shareBlockedReason =
       jobLockReason(assessment) ? jobLockReason(assessment)! :
       assessment.status === 'Draft' ? 'Publish assessment first to share' :
@@ -11282,7 +11286,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           resolved when Track was clicked. */}
       {showTrackInvitesModal && selectedAssessmentForTracking && (() => {
         const target = selectedAssessmentForTracking;
-        const canShare = isTenantAdmin || hasPermissionCode('assessments:share');
+        const canShare = isTenantAdmin || hasPermissionCode('assessments:invite');
         const status = String(target?.status ?? '').toLowerCase();
         const inviteBlockedReason = !canShare ? 'You do not have permission to invite candidates'
           : jobLockReason(target) ? jobLockReason(target)!

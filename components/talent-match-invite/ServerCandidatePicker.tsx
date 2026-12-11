@@ -435,7 +435,9 @@ export default function ServerCandidatePicker({
     // AI Talent Match's own Invite permission for this kind, which the server
     // also enforces for talent-match candidates (2026-11-10).
     'talent-match': !!(isTenantAdmin || hasPermissionCode(kind === 'interview' ? 'ai_match:invite_ai_interview' : 'ai_match:invite_assessment')),
-    'score-resume': true,
+    // Resume Scoring View + its own Invite permission for this kind — what the
+    // send checks (it was always open, so a send could fail at the end).
+    'score-resume': !!(isTenantAdmin || (hasPermissionCode('scoring:read') && hasPermissionCode(kind === 'interview' ? 'scoring:invite_ai_interview' : 'scoring:invite_assessment'))),
     // Tenant admin sees everything — same rule as usePermissions' menu
     // visibility — so it never depends on the per-flag values being loaded.
     'my-resumes': !!(isTenantAdmin || perms?.canUploadResumes || perms?.canViewResumes || perms?.canUpdateResumes || perms?.canDeleteResumes),
@@ -447,7 +449,7 @@ export default function ServerCandidatePicker({
     const next = (['talent-match', 'score-resume', 'my-resumes', 'internal-db'] as InviteCandidateSourceTab[]).find((t) => tabAccess[t]);
     if (next && next !== source) setSource(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissionsVerified, source, tabAccess['talent-match'], tabAccess['my-resumes'], tabAccess['internal-db']]);
+  }, [permissionsVerified, source, tabAccess['talent-match'], tabAccess['score-resume'], tabAccess['my-resumes'], tabAccess['internal-db']]);
   /* My Resumes' folders, read once the tab is first opened. */
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const flatFolders = useMemo(() => flattenTree(folders ?? []), [folders]);

@@ -217,8 +217,8 @@ export default function VersionInviteDialog({
         canCreate: can('canCreateAssessments'),
         canUpdate: can('canUpdateAssessments'),
         canPublish: can('canUpdateAssessments') || can('canCreateAssessments'),
-        // The Assessments page gates Archive / Unarchive on the delete permission.
-        canArchive: can('canDeleteAssessments'),
+        // Same as the Assessments page: Archive / Unarchive = Edit.
+        canArchive: isTenantAdmin || hasPermissionCode('assessments:update'),
         // What the server checks on send: Assessment → Invite Candidates.
         canInvite: isTenantAdmin || hasPermissionCode('assessments:invite'),
         // A never-sent version's Delete — the Assessments page's delete permission.

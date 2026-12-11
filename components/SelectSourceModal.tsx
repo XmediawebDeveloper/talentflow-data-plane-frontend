@@ -214,7 +214,7 @@ export default function SelectSourceModal({
   /* Row-action permissions — the same expressions the My Resumes page uses to
      gate its ⋮ menu, so the popup offers a user exactly the actions that page
      would. */
-  const canUpdateMyResumes = isTenantAdmin || hasPermissionCode('my_resumes:update');
+  const canUpdateMyResumes = isTenantAdmin || hasPermissionCode('my_resumes:update') || hasPermissionCode('my_resumes:upload');
   const canDeleteMyResumes = canDeleteResumes(isTenantAdmin);
   const canArchiveMyResumes = isTenantAdmin || hasPermissionCode('my_resumes:archive');
   const canDownloadMine = canDownloadResume({ isTenantAdmin, hasPermissionCode, own: true });
