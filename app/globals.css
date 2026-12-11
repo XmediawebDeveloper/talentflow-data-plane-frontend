@@ -201,6 +201,64 @@
   .tf-call-ring::after { animation: none; opacity: 0; }
 }
 
+/* Invite popup step bar: two rings expand out from behind the current step's
+   circle (separate elements under it, so the number never changes). Stops for
+   reduced motion. */
+@keyframes tf-invite-step-ripple {
+  0%   { transform: scale(1);   opacity: 0.5; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+.tf-invite-step-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--brand-blue);
+  pointer-events: none;
+  animation: tf-invite-step-ripple 2s ease-out infinite;
+}
+.tf-invite-step-ripple--late { animation-delay: 1s; }
+@media (prefers-reduced-motion: reduce) {
+  .tf-invite-step-ripple { animation: none; opacity: 0; }
+}
+
+/* Hide-the-share-bar gate: the eye-off icon loops slowly (6s). The eye eases
+   up a touch and blinks once; the slash is drawn in, held, then wiped out and
+   drawn again. */
+@keyframes tf-eyeoff-eye {
+  0%, 100% { transform: scale(1, 1); }
+  30%, 44% { transform: scale(1.06, 1.06); }
+  50%      { transform: scale(1.06, 0.12); }
+  56%      { transform: scale(1.06, 1.06); }
+  72%      { transform: scale(1, 1); }
+}
+@keyframes tf-eyeoff-slash {
+  0%   { stroke-dashoffset: 1; }
+  18%  { stroke-dashoffset: 0; }
+  72%  { stroke-dashoffset: 0; }
+  90%  { stroke-dashoffset: -1; }
+  100% { stroke-dashoffset: -1; }
+}
+.tf-eyeoff-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tf-eyeoff-eye 6s ease-in-out infinite;
+}
+.tf-eyeoff-slash {
+  stroke-dasharray: 1;
+  animation: tf-eyeoff-slash 6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tf-eyeoff-eye,
+  .tf-eyeoff-slash { animation: none; }
+  .tf-eyeoff-slash { stroke-dasharray: none; }
+}
+
+/* Continue button's arrow: a small push to the right while hovered. */
+@keyframes tf-arrow-nudge {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
 /* Candidate Completed screen: the tick's circle, then its check, draw
    themselves once. The SVG parts use pathLength="1". Stops for reduced motion. */
 @keyframes tf-draw-stroke {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { loadDotlottieWc, loadLottieData, usePrefersReducedMotion } from '@/components/ui/success-animation';
 
 interface LoadingScreenProps {
@@ -77,6 +77,65 @@ function LoadingAnimation() {
   );
 }
 
+const SCRAMBLE_CHARS = 'abcdefghijklmnopqrstuvwxyz';
+/* Slow and calm: the whole swap takes 1.1s, and the unsettled letters change
+   about 12 times a second rather than every frame. */
+const SCRAMBLE_MS = 1100;
+const SCRAMBLE_STEP_MS = 80;
+
+/** Shows `text`; when it changes, the letters flicker through random ones and
+ *  settle left to right into the new text. Reduced motion swaps it at once. */
+function ScrambleText({ text }: { text: string }) {
+  const reducedMotion = usePrefersReducedMotion();
+  const [display, setDisplay] = useState(text);
+  const current = useRef(text);
+
+  useEffect(() => {
+    if (current.current === text) return;
+    const from = current.current;
+    current.current = text;
+    if (reducedMotion) {
+      setDisplay(text);
+      return;
+    }
+    const len = Math.max(from.length, text.length);
+    const start = performance.now();
+    let frame = 0;
+    let lastStep = -1;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / SCRAMBLE_MS);
+      const progress = 1 - Math.pow(1 - t, 2); // eases out: letters settle gently at the end
+      const step = Math.floor((now - start) / SCRAMBLE_STEP_MS);
+      if (t >= 1) {
+        setDisplay(text);
+        return;
+      }
+      if (step !== lastStep) {
+        lastStep = step;
+        // Letters settle one after another; the ones still waiting flicker.
+        const settled = Math.floor(progress * len);
+        let out = '';
+        for (let i = 0; i < len; i++) {
+          const target = text[i] ?? '';
+          if (i < settled || target === ' ') out += target;
+          else if (i < text.length) out += SCRAMBLE_CHARS[Math.floor(Math.random() * SCRAMBLE_CHARS.length)];
+        }
+        setDisplay(out);
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [text, reducedMotion]);
+
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden>{display}</span>
+    </>
+  );
+}
+
 function LoadingSteps({ steps }: { steps: string[] }) {
   const [active, setActive] = useState(0);
 
@@ -87,44 +146,51 @@ function LoadingSteps({ steps }: { steps: string[] }) {
   }, [active, steps.length]);
 
   return (
-    <ol className="mt-8 flex items-start justify-center max-w-full overflow-x-auto" aria-label="Progress">
-      {steps.map((label, i) => {
-        const done = i < active;
-        const current = i === active;
-        return (
-          <li key={label} className="flex items-start">
-            {i > 0 && (
-              <span
-                aria-hidden
-                className={`mt-[11px] h-px w-10 sm:w-16 transition-colors duration-500 ${
-                  i <= active ? 'bg-brand-blue/40' : 'bg-gray-200'
-                }`}
-              />
-            )}
-            <div className="flex flex-col items-center w-20 sm:w-24" aria-current={current ? 'step' : undefined}>
-              <span className="w-6 h-6 flex items-center justify-center">
+    <div className="mt-8 flex flex-col items-center" role="group" aria-label="Progress">
+      <ol className="flex items-center justify-center max-w-full">
+        {steps.map((label, i) => {
+          const done = i < active;
+          const current = i === active;
+          return (
+            <li key={label} className="flex items-center" aria-current={current ? 'step' : undefined}>
+              {i > 0 && (
                 <span
-                  className={`rounded-full transition-all duration-500 ${
+                  aria-hidden
+                  className={`h-px w-10 sm:w-16 transition-colors duration-500 ${
+                    i <= active ? 'bg-brand-blue/40' : 'bg-gray-200'
+                  }`}
+                />
+              )}
+              <span className="relative w-6 h-6 flex items-center justify-center">
+                <span
+                  className={`relative rounded-full transition-all duration-500 ${
                     current
-                      ? 'w-3 h-3 bg-brand-blue ring-[6px] ring-brand-blue/15'
+                      ? 'w-3 h-3 bg-brand-blue'
                       : done
                         ? 'w-2.5 h-2.5 bg-brand-blue'
                         : 'w-2.5 h-2.5 bg-gray-300'
                   }`}
-                />
+                >
+                  {current && (
+                    <>
+                      <span aria-hidden className="tf-invite-step-ripple" />
+                      <span aria-hidden className="tf-invite-step-ripple tf-invite-step-ripple--late" />
+                    </>
+                  )}
+                </span>
+
+                <span className="sr-only">{label}</span>
               </span>
-              <span
-                className={`mt-2 text-sm transition-colors duration-500 ${
-                  current ? 'font-medium text-gray-900' : 'text-gray-500'
-                }`}
-              >
-                {label}
-              </span>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+            </li>
+          );
+        })}
+      </ol>
+      {/* One label, centred under the dots; when the stage changes the old
+          text scrambles into the new one. */}
+      <p className="mt-3 h-6 w-48 text-center text-sm font-medium text-gray-900" aria-live="off">
+        <ScrambleText text={steps[active]} />
+      </p>
+    </div>
   );
 }
 
