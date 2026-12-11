@@ -74,9 +74,12 @@ export default function AssessmentsRoute() {
     }
   }, [assessmentIdFromUrl, router]);
 
-  // Clear query params after reading (to prevent re-triggering on refresh)
+  /* Clear the list-tab params after reading (to prevent re-triggering on
+     refresh). `?create=true` (with its jd_id / jd_title) is NOT cleared: the
+     create flow opened inline from it is what a refresh should reopen — the
+     Assessments component takes it off the URL when that flow closes. */
   useEffect(() => {
-    if (autoCreate || listTabFromUrl) {
+    if (listTabFromUrl && !autoCreate) {
       router.replace('/recruitment/assessments', { scroll: false });
     }
   }, [autoCreate, listTabFromUrl, router]);

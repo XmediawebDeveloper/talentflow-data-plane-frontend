@@ -15,6 +15,7 @@ import { useResumeActivityTrail, readScoringOrigin, clearScoringOrigin, type Tra
 import ScoredResumesTable, { candidateGroupKey } from './ScoredResumesTable';
 import { VersionScopeStrip, VersionScopeSwitch } from '@/components/resume-scoring/VersionScope';
 import ListPagination from './ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import SelectSourceModal, { type SelectSourceUnitsPayload } from './SelectSourceModal';
 import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import JobOpeningPickerList, { JobSelection } from './jobs/JobOpeningPickerList';
@@ -48,7 +49,6 @@ import { DateField } from '@/components/ui/date-field';
 import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
-import { HelpHint } from '@/components/ui/help-hint';
 import { EmptyState } from '@/components/ui/empty-state';
 import { UnitsBadge, UNITS_BADGE_AS_BUTTON, UnitsNotice, unitState, noUnitsReason } from '@/components/ui/units';
 import { useModuleQuota } from '@/contexts/QuotaContext';
@@ -1241,6 +1241,27 @@ export default function ResumeScoringPage({
       if (url.searchParams.has('jd_id') || url.searchParams.has('score_id') || url.searchParams.has('view') || url.searchParams.has('mode')) {
         ['jd_id', 'score_id', 'view', 'mode'].forEach(k => url.searchParams.delete(k));
         router.replace(url.pathname + url.search, { scroll: false });
+      }
+    }
+    /* And on Score Resumes (the configure view): `?mode=new`, which reopens it,
+       so a refresh stays here instead of falling back to the view before it.
+       A job's `jd_id` from the JD-first landing stays (`mode=new&jd_id`
+       pre-selects that job); one left over from a drill-in goes. Only the
+       address changes — the route reads its params once, on load. */
+    if (viewMode === 'new' && previous !== 'new' && typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('mode') !== 'new') {
+        ['jd_id', 'score_id', 'view'].forEach(k => url.searchParams.delete(k));
+        url.searchParams.set('mode', 'new');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search);
+      }
+    }
+    // Left for a job / candidate view: `mode=new` must not outlive the view it names.
+    if (previous === 'new' && viewMode !== 'new' && viewMode !== 'history' && typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('mode') === 'new') {
+        url.searchParams.delete('mode');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5392,6 +5413,7 @@ export default function ResumeScoringPage({
             });
           return (
             <>
+            <KeepHeight settled={!historyLoading} resetKey={`${historyItemsPerPage}-${serverPaged ? historyPage!.total : displayHistory.length}`} className={historyLoading ? 'tf-table-refreshing' : undefined} aria-busy={historyLoading || undefined}>
             {/* Below lg: the table can't fit without horizontal scrolling
                 (which clipped data), so stack rich cards instead — every
                 field stays visible. Same responsive approach the candidates
@@ -5431,6 +5453,7 @@ export default function ResumeScoringPage({
                 </div>
               )}
             </div>
+            </KeepHeight>
             <ListPagination
               currentPage={historyCurrentPage}
               itemsPerPage={historyItemsPerPage}
@@ -6341,8 +6364,20 @@ export default function ResumeScoringPage({
       <PageHeader
         icon={<ClipboardList className="h-5 w-5" />}
         title="Score Resumes"
-        description={<>Select a job and let AI score candidates.{' '}<HelpHint topic="Resume Scoring" article="resume-scoring" text="Pick a job, then the resumes to score against it. Scoring uses 1 Resume Scoring unit per resume, charged only when scoring succeeds." /></>}
+        description="Select a job and let AI score candidates."
         actions={
+          /* Units left, as on the scoring list's header — the badge at its own
+             width, Create New Job taking the rest of the line on phones. */
+          <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
+          {rsState !== null && (
+            <UnitsBadge
+              module="Resume Scoring"
+              available={rsQuota.availableUnits}
+              total={rsQuota.totalUnits}
+              unlimited={rsQuota.isUnlimited}
+              className={UNITS_BADGE_AS_BUTTON}
+            />
+          )}
           <Button
             variant="primary"
             onClick={() => {
@@ -6350,17 +6385,33 @@ export default function ResumeScoringPage({
                 toast.error('You do not have permission to create job descriptions');
                 return;
               }
-              router.push('/recruitment/jd-creation?from=resume-scoring');
+              /* Back here, not to the history list or the old job picker
+                 page: the Score Resumes view is in-page state, so it goes on
+                 the URL (`?mode=new` reopens it) — for the browser's Back on
+                 this entry, and as JD creation's breadcrumb / after-publish
+                 return. */
+              const here = '/recruitment/resume-scoring?mode=new';
+              window.history.replaceState(window.history.state, '', here);
+              router.push(`/recruitment/jd-creation?from=resume-scoring&returnUrl=${encodeURIComponent(here)}`);
             }}
             aria-disabled={!canCreateJD}
-            className={`w-full sm:w-auto${!canCreateJD ? ' opacity-60 cursor-not-allowed' : ''}`}
+            className={`flex-1 min-w-0 sm:flex-none${!canCreateJD ? ' opacity-60 cursor-not-allowed' : ''}`}
             title={!canCreateJD ? 'You do not have permission to create job descriptions' : undefined}
             icon={<Plus className="w-4 h-4" />}
           >
             Create New Job
           </Button>
+          </div>
         }
       />
+
+      {/* Running low (90%+ used): a reminder; none left: what is paused — as on the list. */}
+      {rsQuota.isActivePlan && rsState === 'low' && (
+        <UnitsNotice kind="low" module="Resume Scoring" available={rsQuota.availableUnits ?? 0} total={rsQuota.totalUnits} className="mb-4" />
+      )}
+      {rsQuota.isActivePlan && rsOut && (
+        <UnitsNotice kind="out" module="Resume Scoring" paused="Scoring resumes" className="mb-4" />
+      )}
 
       {/* Job Selection — static on the page: the same search, job cards and
           Version History the Apply to Job popup uses (via the shared

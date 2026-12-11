@@ -31,6 +31,7 @@ import { cachedList, listCacheKey, listReadOptions, type ListReadOptions } from 
 import { FolderIconIllustration, IconTileIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import { ModuleUnitsBadge, ModuleUnitsNotices } from '@/components/ui/module-units';
 
 const JD_RADIO_GROUP = 'ai-interview-jd-version-selection';
 
@@ -323,6 +324,9 @@ export default function AIInterviewJDSelection() {
               title="Create New AI Interview"
               description="Select a job and let AI interview the candidates."
               actions={
+                /* Units left, as on the AI Interviews list's header. */
+                <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
+                <ModuleUnitsBadge code="AIU" module="AI Interview" />
                 <Button
                   variant="primary"
                   size="md"
@@ -343,8 +347,10 @@ export default function AIInterviewJDSelection() {
                   <span className="sm:hidden">New Job</span>
                   <ChevronRight className="w-4 h-4" />
                 </Button>
+                </div>
               }
             />
+            <ModuleUnitsNotices code="AIU" module="AI Interview" paused="Sending AI interview invites" />
 
 
             {/* Score Resumes' card: Job Eligibility on top, then one row with

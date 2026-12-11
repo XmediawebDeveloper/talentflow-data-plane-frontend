@@ -2380,12 +2380,12 @@ export default function AITalentMatchPage({
 
     if (!preselectedJobId) {
       handledUrlKeyRef.current = '';
-      // `?view=new` opens the job picker directly (JD creation's "Select Job
-      // Description" crumb / back link). Strip it once applied, so later
-      // re-runs of this effect can't pull the recruiter back to the picker.
+      // `?view=new` opens the job picker directly (JD creation's "Select Job"
+      // crumb / back link, and a refresh of the picker). It stays on the URL
+      // while the picker is open and comes off when the picker is left (the
+      // effect below), so a later re-run can't pull the recruiter back to it.
       if (urlView === 'new') {
         setViewMode('new');
-        router.replace('/recruitment/ai-talent-match', { scroll: false });
       }
       return;
     }
@@ -2467,6 +2467,26 @@ export default function AITalentMatchPage({
   useEffect(() => {
     if (viewMode !== 'history' && !jobsLoaded) onRequestJobs?.();
   }, [viewMode, jobsLoaded, onRequestJobs]);
+
+  /* The job picker (viewMode 'new') is in-page state: `?view=new` names it on
+     the URL, so a refresh reopens it instead of the view before it — and comes
+     off when the picker is left, so it can't reopen it later. A job's own URL
+     (`jdId`) is left alone. Only the address changes (no navigation). */
+  const prevViewForUrlRef = useRef(viewMode);
+  useEffect(() => {
+    const previous = prevViewForUrlRef.current;
+    prevViewForUrlRef.current = viewMode;
+    if (typeof window === 'undefined' || previous === viewMode) return;
+    const url = new URL(window.location.href);
+    if (url.pathname !== '/recruitment/ai-talent-match') return;
+    if (viewMode === 'new' && !url.searchParams.has('jdId') && url.searchParams.get('view') !== 'new') {
+      url.searchParams.set('view', 'new');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    } else if (previous === 'new' && viewMode !== 'new' && url.searchParams.get('view') === 'new') {
+      url.searchParams.delete('view');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    }
+  }, [viewMode]);
 
   const publishedJobs = jobs.filter(j => j.status === 'Published' || j.status === 'Active');
   const selectedJobData = jobs.find(j => j.id === selectedJob);
@@ -3061,7 +3081,6 @@ export default function AITalentMatchPage({
 
   const handlePageChange = (page: number) => {
     setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleItemsPerPageChange = (newItemsPerPage: number) => {
@@ -4238,7 +4257,7 @@ export default function AITalentMatchPage({
                   setViewMode('new');
                   setSelectedJob('');
                   setSelectedCandidates([]);
-                  router.push('/recruitment/ai-talent-match', { scroll: false });
+                  router.push('/recruitment/ai-talent-match?view=new', { scroll: false });
                 }}
                 aria-disabled={!canRunAiMatch}
                 title={!canRunAiMatch ? 'You do not have permission to run AI Talent Match' : ''}
@@ -4667,7 +4686,7 @@ export default function AITalentMatchPage({
                       }
                       setViewMode('new');
                       setSelectedJob('');
-                      router.push('/recruitment/ai-talent-match', { scroll: false });
+                      router.push('/recruitment/ai-talent-match?view=new', { scroll: false });
                     }}
                   >
                     Run AI Match Now
@@ -7664,7 +7683,7 @@ export default function AITalentMatchPage({
                 }
                 setViewMode('new');
                 setSelectedJob('');
-                router.push('/recruitment/ai-talent-match', { scroll: false });
+                router.push('/recruitment/ai-talent-match?view=new', { scroll: false });
               }}
             >
               Run AI Match Now
@@ -8803,7 +8822,7 @@ export default function AITalentMatchPage({
                     setSelectedHistoryItem(null);
                     setShowMatchingPanel(false);
                     setMatchError(null);
-                    router.push('/recruitment/ai-talent-match', { scroll: false });
+                    router.push('/recruitment/ai-talent-match?view=new', { scroll: false });
                   }}
                   className="tf-btn tf-btn-primary min-w-0 flex-1 whitespace-nowrap sm:flex-none h-10 px-4 bg-brand-blue hover:bg-brand-blue-2 shadow-md shadow-brand-blue/25 ring-1 ring-white/10 flex text-sm"
                 >

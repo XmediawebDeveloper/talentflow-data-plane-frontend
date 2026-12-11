@@ -201,6 +201,21 @@
   .tf-call-ring::after { animation: none; opacity: 0; }
 }
 
+/* Candidate Completed screen: the tick's circle, then its check, draw
+   themselves once. The SVG parts use pathLength="1". Stops for reduced motion. */
+@keyframes tf-draw-stroke {
+  from { stroke-dashoffset: 1; }
+  to   { stroke-dashoffset: 0; }
+}
+.tf-draw-stroke {
+  stroke-dasharray: 1;
+  animation: tf-draw-stroke 450ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.tf-draw-stroke-late { animation-duration: 300ms; animation-delay: 350ms; }
+@media (prefers-reduced-motion: reduce) {
+  .tf-draw-stroke { animation: none; }
+}
+
 /* ── App-shell scroll lock ──────────────────────────────────────────────
    Set on <html> by the (dashboard) layout while it is mounted. The dashboard
    shell is 100dvh tall with its own scroll container, so the document has
@@ -3070,6 +3085,16 @@ html:has([data-mobile-action-bar]):has([data-activity-dock]) .tf-page-scroll {
     @variant short { padding-bottom: 8.25rem; }
   }
 }
+/* A page that scrolls in its own container (marked data-own-scroll, e.g. Job
+   create): the room for My Activities goes inside that container, where it
+   takes the page's own background. On the outer scroller it was a bare strip
+   under the page that looked like a stray box. */
+html:has([data-activity-dock]) .tf-page-scroll:has([data-own-scroll]) {
+  padding-bottom: 0;
+}
+html:has([data-activity-dock]) [data-own-scroll] {
+  padding-bottom: 4.5rem;
+}
 html:has([data-mobile-action-bar]) [data-activity-layer] {
   @variant max-lg {
     translate: 0 -4.5rem;
@@ -4966,6 +4991,19 @@ html { @variant short { font-size: 14px; } }
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
 }
+
+/* A table that is loading its next page keeps its rows: they dim and a light bar
+   sweeps along the top, so only the table area moves (no full-page skeleton). */
+.tf-table-refreshing { position: relative; pointer-events: none; }
+.tf-table-refreshing > * { opacity: 0.55; transition: opacity 0.15s ease; }
+.tf-table-refreshing::before {
+  content: ''; position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: 2px;
+  background-image: linear-gradient(90deg, transparent 0%, var(--brand-blue) 50%, transparent 100%);
+  background-size: 40% 100%; background-repeat: no-repeat;
+  animation: tf-table-sweep 1.1s ease-in-out infinite;
+}
+@keyframes tf-table-sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+@media (prefers-reduced-motion: reduce) { .tf-table-refreshing::before { animation: none; background-position: 0 0; background-size: 100% 100%; opacity: 0.5; } }
 
 /* pop: a badge whose value changed. shake: a field that just became invalid.
    (The control plane's table row-in is left out: rows here are often re-mounted

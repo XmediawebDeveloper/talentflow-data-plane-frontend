@@ -12,6 +12,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import ListPagination from '@/components/ListPagination';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
@@ -493,7 +494,7 @@ export default function DisputeHistoryPage() {
         )}
 
         {/* Loading State — mirrors the disputes table columns (Dispute #, Date, Original Invoice, Reason, Amount, Status, Actions) */}
-        {loading && (
+        {loading && disputes.length === 0 && (
           <div className="overflow-hidden tf-card-soft">
             <div className="border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-3.5 sm:px-6">
               <Skeleton className="h-4 w-20" />
@@ -570,8 +571,8 @@ export default function DisputeHistoryPage() {
           </IllustratedEmptyState>
         )}
 
-        {!loading && !error && filteredDisputes.length > 0 && (
-          <div className="overflow-hidden tf-card">
+        {!error && filteredDisputes.length > 0 && (
+          <KeepHeight settled={!loading} resetKey={`${itemsPerPage}-${filteredDisputes.length}`} className={`overflow-hidden tf-card${loading ? ' tf-table-refreshing' : ''}`} aria-busy={loading || undefined}>
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-3.5 sm:px-6">
               <div>
                 <h2 className="tf-row-title">Disputes</h2>
@@ -681,10 +682,10 @@ export default function DisputeHistoryPage() {
                 />
               ))}
             </MobileRecordList>
-          </div>
+          </KeepHeight>
         )}
 
-        {!loading && !error && filteredDisputes.length > 0 && (
+        {!error && filteredDisputes.length > 0 && (
           <ListPagination
             currentPage={currentPage}
             itemsPerPage={itemsPerPage}

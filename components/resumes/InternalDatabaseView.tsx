@@ -53,6 +53,7 @@ import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/r
 import { NoMatchingResumesState, NoResumesYetState } from '@/components/resumes/ResumeEmptyStates';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import KeepHeight from '@/components/ui/keep-height';
 
 interface SearchFilters {
   skills?: string[];
@@ -1290,6 +1291,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           </div>
         )}
 
+        <KeepHeight settled={!loading} resetKey={`${pageSize}-${totalResumes}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
         <ResumeTable
           flushCards
           showTeamMemberBadge
@@ -1326,6 +1328,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             )
           }
         />
+        </KeepHeight>
 
         {/* The Job Descriptions pager (shared ListPagination). This list
             pages a fixed 10 at a time, so 10 is its only size. */}

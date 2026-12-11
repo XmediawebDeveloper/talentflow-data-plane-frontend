@@ -27,6 +27,7 @@ import {
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import ListPagination from '@/components/ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import SearchableSelect, { type SearchableSelectOption } from '@/components/ui/searchable-select';
@@ -1488,6 +1489,8 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
   );
 
   const hasBodyRows = isLoading || (!error && pageRows.length > 0);
+  /* A page / sort / filter refetch with rows on screen: keep them, dimmed. */
+  const isRefreshing = paged.refreshing && !isLoading && pageRows.length > 0;
   /* No assessments at all (nothing narrowing) → no toolbar or Select all:
      nothing to search. Embedded, the host's module-wide flag decides, so every
      tab agrees and the pills don't move; standalone, the All list's own count.
@@ -1760,7 +1763,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           {/* ── Card view ── the Candidate Results tab's card grid: one card
               per row, carrying the same fields the table shows. */}
           {displayMode === 'grid' ? (
-          <div className="tf-card overflow-hidden">
+          <KeepHeight settled={!paged.refreshing} resetKey={`${pageSize}-${totalMatching}`} className={`tf-card overflow-hidden${isRefreshing ? ' tf-table-refreshing' : ''}`} aria-busy={isRefreshing || undefined}>
             {isLoading ? (
               <div className="tf-grid-4 p-4">
                 {Array.from({ length: 8 }).map((_, i) => (
@@ -1845,10 +1848,10 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                 })}
               </div>
             )}
-          </div>
+          </KeepHeight>
           ) : (
           <>
-          <div className={`${DESKTOP_TABLE_ONLY} tf-card overflow-hidden`}>
+          <KeepHeight settled={!paged.refreshing} resetKey={`${pageSize}-${totalMatching}`} className={`${DESKTOP_TABLE_ONLY} tf-card overflow-hidden${isRefreshing ? ' tf-table-refreshing' : ''}`} aria-busy={isRefreshing || undefined}>
             <div ref={scrollRef} className="tf-table-shell">
               <table className="w-full text-sm border-collapse">
                 {hasBodyRows && (
@@ -2068,7 +2071,7 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
                 </tbody>
               </table>
             </div>
-          </div>
+          </KeepHeight>
           <MobileRecordList
             empty={
               isLoading ? (

@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import ListPagination from '@/components/ListPagination';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
@@ -455,7 +456,7 @@ export default function RefundHistoryPage() {
         )}
 
         {/* Loading State — mirrors the refunds table columns (Refund #, Date, Original Invoice, Reason, Amount, Status, Actions) */}
-        {loading && (
+        {loading && refunds.length === 0 && (
           <div className="overflow-hidden tf-card-soft">
             <div className="border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-3.5 sm:px-6">
               <Skeleton className="h-4 w-20" />
@@ -520,8 +521,8 @@ export default function RefundHistoryPage() {
           />
         )}
 
-        {!loading && !error && filteredRefunds.length > 0 && (
-          <div className="overflow-hidden tf-card">
+        {!error && filteredRefunds.length > 0 && (
+          <KeepHeight settled={!loading} resetKey={`${itemsPerPage}-${filteredRefunds.length}`} className={`overflow-hidden tf-card${loading ? ' tf-table-refreshing' : ''}`} aria-busy={loading || undefined}>
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-3.5 sm:px-6">
               <div>
                 <h2 className="tf-row-title">Refunds</h2>
@@ -626,10 +627,10 @@ export default function RefundHistoryPage() {
                 />
               ))}
             </MobileRecordList>
-          </div>
+          </KeepHeight>
         )}
 
-        {!loading && !error && filteredRefunds.length > 0 && (
+        {!error && filteredRefunds.length > 0 && (
           <ListPagination
             currentPage={currentPage}
             itemsPerPage={itemsPerPage}

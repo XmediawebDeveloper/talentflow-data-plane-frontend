@@ -499,7 +499,7 @@ export default function SecurityPage() {
           description="Manage your password, two-factor authentication, alert emails and signed-in devices."
         />
 
-        <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
+        <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
           <div className="flex items-center gap-2 sm:gap-3 mb-4">
             <SettingsIconTile icon={KeyRound} />
             <div className="min-w-0">
@@ -508,6 +508,10 @@ export default function SecurityPage() {
             </div>
           </div>
           <div className="space-y-3 sm:space-y-4">
+            {/* Gives the browser's password manager its username field. Without one it
+                pairs the saved email with the nearest text box, the header search. */}
+            <input type="text" name="username" autoComplete="username" tabIndex={-1} aria-hidden="true"
+              className="absolute h-0 w-0 overflow-hidden opacity-0 pointer-events-none" />
             <div>
               <label htmlFor="security-current-password" className="block tf-label mb-1">Current Password</label>
               <div className="relative">
@@ -526,7 +530,7 @@ export default function SecurityPage() {
                 <IconButton bare label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
                   type="button"
                   onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                  className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-500 hover:text-gray-600"
+                  className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-500 hover:text-gray-600 before:absolute before:content-[''] before:-inset-2"
                 >
                   {showCurrentPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                 </IconButton>
@@ -562,7 +566,7 @@ export default function SecurityPage() {
                 <IconButton bare label={showNewPassword ? 'Hide new password' : 'Show new password'}
                   type="button"
                   onClick={() => setShowNewPassword(!showNewPassword)}
-                  className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-500 hover:text-gray-600"
+                  className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-500 hover:text-gray-600 before:absolute before:content-[''] before:-inset-2"
                 >
                   {showNewPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                 </IconButton>
@@ -596,7 +600,7 @@ export default function SecurityPage() {
                 <IconButton bare label={showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'}
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-500 hover:text-gray-600"
+                  className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-slate-500 hover:text-gray-600 before:absolute before:content-[''] before:-inset-2"
                 >
                   {showConfirmPassword ? <EyeOff className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
                 </IconButton>
@@ -649,7 +653,7 @@ export default function SecurityPage() {
             {/* While a password is being typed the bar sticks to the bottom of the
                 screen (same look as My Profile's unsaved-changes bar). */}
             <div className={isPasswordDirty
-              ? 'sticky bottom-3 z-20 flex flex-col-reverse sm:flex-row items-center justify-between gap-3 sm:gap-4 rounded-xl border border-brand-orange/25 bg-white dark:bg-[var(--surface)] px-4 py-3 shadow-lg shadow-brand-blue/10 ring-1 ring-black/[0.03] animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none'
+              ? 'sticky bottom-3 z-20 mt-3 sm:mt-0 flex flex-col-reverse sm:flex-row items-center justify-between gap-3 sm:gap-4 rounded-xl border border-brand-orange/25 bg-white dark:bg-[var(--surface)] px-4 py-3 shadow-lg shadow-brand-blue/10 ring-1 ring-black/[0.03] animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none'
               : 'flex justify-end'}>
               {isPasswordDirty && (
                 <span className="flex items-center gap-2 tf-body-secondary !text-brand-orange-deep font-medium">
@@ -684,20 +688,20 @@ export default function SecurityPage() {
         </div>
 
         <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6 overflow-hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 mb-4">
-            <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <SettingsIconTile icon={Smartphone} />
               <div className="min-w-0">
                 {/* Hovering the ⓘ shows the guide (same pattern as My Profile → Time Zone).
                     Hover/focus opens it; a tap toggles it on touch screens. */}
                 <HoverCard open={twoFAInfoOpen} onOpenChange={setTwoFAInfoOpen} openDelay={100} closeDelay={150}>
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="tf-section-title">Two-Factor Authentication</h2>
+                  <div>
+                    <h2 className="tf-section-title inline">Two-Factor Authentication</h2>
                     <HoverCardTrigger asChild>
                       <IconButton bare label="How does two-factor authentication work?"
                         type="button"
                         onClick={() => setTwoFAInfoOpen(open => !open)}
-                        className="rounded-full p-0.5 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
+                        className="ml-1.5 inline-flex align-middle relative before:absolute before:content-[''] before:-inset-1 rounded-full p-1 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
                       >
                         <Info className="h-4 w-4" />
                       </IconButton>
@@ -754,7 +758,7 @@ export default function SecurityPage() {
                 role="switch"
                 aria-checked={!!settings.two_factor_enabled}
                 aria-label="Two-factor authentication"
-                className={`relative w-12 h-6 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
+                className={`relative w-12 h-6 before:absolute before:content-[''] before:-inset-y-1 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
                   settings.two_factor_enabled ? 'bg-success' : 'bg-gray-300'
                 } ${is2FALoading ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
@@ -1020,7 +1024,7 @@ export default function SecurityPage() {
                     <IconButton bare label="How does session timeout work?"
                       type="button"
                       onClick={() => setTimeoutInfoOpen(open => !open)}
-                      className="rounded-full p-0.5 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
+                      className="relative before:absolute before:content-[''] before:-inset-1 rounded-full p-1 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
                     >
                       <Info className="h-4 w-4" />
                     </IconButton>
@@ -1132,7 +1136,7 @@ export default function SecurityPage() {
                     aria-label={alert.title}
                     disabled={saving}
                     onClick={() => handleAlertToggle(alert.key)}
-                    className={`relative mt-0.5 w-12 h-6 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
+                    className={`relative mt-0.5 w-12 h-6 before:absolute before:content-[''] before:-inset-y-1 shrink-0 rounded-full transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
                       on ? 'bg-success' : 'bg-gray-300'
                     } ${saving ? 'opacity-50 cursor-not-allowed' : ''}`}
                   >
@@ -1177,7 +1181,7 @@ export default function SecurityPage() {
                       <IconButton bare label="How does single sign-on work?"
                         type="button"
                         onClick={() => setSsoInfoOpen(open => !open)}
-                        className="rounded-full p-0.5 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
+                        className="relative before:absolute before:content-[''] before:-inset-1 rounded-full p-1 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
                       >
                         <Info className="h-4 w-4" />
                       </IconButton>
@@ -1251,7 +1255,7 @@ export default function SecurityPage() {
                   <IconButton bare label="What are active sessions?"
                     type="button"
                     onClick={() => setSessionsInfoOpen(open => !open)}
-                    className="rounded-full p-0.5 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
+                    className="relative before:absolute before:content-[''] before:-inset-1 rounded-full p-1 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
                   >
                     <Info className="h-4 w-4" />
                   </IconButton>
@@ -1298,7 +1302,7 @@ export default function SecurityPage() {
             {sessions.filter(s => !s.is_current).length > 0 && (
               <button
                 onClick={handleRevokeAllOtherSessions}
-                className="text-sm self-start sm:self-auto text-destructive hover:underline"
+                className="relative before:absolute before:content-[''] before:-inset-y-1.5 text-sm self-start sm:self-auto text-destructive hover:underline"
               >
                 Revoke All Other Sessions
               </button>
@@ -1372,7 +1376,7 @@ export default function SecurityPage() {
                           setConfirmRevokeSession(session);
                         }}
                         disabled={revokingSessionId === session.id}
-                        className="text-sm whitespace-nowrap text-destructive hover:underline"
+                        className="relative before:absolute before:content-[''] before:-inset-y-1.5 text-sm whitespace-nowrap text-destructive hover:underline"
                       >
                         {revokingSessionId === session.id ? 'Revoking…' : 'Revoke'}
                       </button>

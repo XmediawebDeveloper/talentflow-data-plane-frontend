@@ -30,6 +30,7 @@ import { FilterChipsHover, FilterChipsPanelLine, type FilterChip } from '@/compo
 import { DateField } from '@/components/ui/date-field';
 import { aiInterviewService, isJdDisabled, jdActionLockReason, JD_DISABLED_ACTION_MESSAGE, JD_ARCHIVED_ACTION_MESSAGE, cleanAIConfigParams, type AIInterviewResponse, type AIConfigListQuery, type AIConfigFilterOptions } from '@/lib/services/aiInterviewService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
+import KeepHeight from '@/components/ui/keep-height';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { toast } from 'sonner';
@@ -1083,6 +1084,8 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
      exists only to reach it. Nothing to label means nothing to be wide for.
      See `TABLE_EMPTY_PANEL_CLASS`. */
   const hasBodyRows = isLoading || (!error && pageRows.length > 0);
+  /* A page / sort / filter refetch with rows on screen: keep them, dimmed. */
+  const isRefreshing = paged.refreshing && !isLoading && pageRows.length > 0;
   /* No interviews at all (All Interviews, loaded, nothing narrowing) → no
      toolbar or Select all: nothing to search. A status tab with no rows of its
      own keeps them, as does a search or filter that matched nothing. */
@@ -1446,7 +1449,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
       {/* ── Card view ── the Candidate Results tab's card grid: one card per
           row, carrying the same fields the table shows. */}
       {displayMode === 'grid' ? (
-      <div className="tf-card-soft overflow-hidden">
+      <KeepHeight settled={!paged.refreshing} resetKey={`${pageSize}-${total}`} className={`tf-card-soft overflow-hidden${isRefreshing ? ' tf-table-refreshing' : ''}`} aria-busy={isRefreshing || undefined}>
         {isLoading ? (
           <div className="tf-grid-4 p-4">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -1532,11 +1535,11 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
             })}
           </div>
         )}
-      </div>
+      </KeepHeight>
       ) : (
       <>
       {/* ── The table ── */}
-      <div className={`tf-card overflow-hidden ${DESKTOP_TABLE_ONLY}`}>
+      <KeepHeight settled={!paged.refreshing} resetKey={`${pageSize}-${total}`} className={`tf-card overflow-hidden ${DESKTOP_TABLE_ONLY}${isRefreshing ? ' tf-table-refreshing' : ''}`} aria-busy={isRefreshing || undefined}>
         <div ref={scrollRef} className="tf-table-shell">
           <table className="w-full text-sm border-collapse">
             {hasBodyRows && (
@@ -1721,7 +1724,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
             </tbody>
           </table>
         </div>
-      </div>
+      </KeepHeight>
       <MobileRecordList
         empty={
           isLoading ? (

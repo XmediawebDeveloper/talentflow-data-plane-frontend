@@ -32,6 +32,7 @@ export default function FilterSelect({
   name,
   className,
   contentClassName,
+  onCloseAutoFocus,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -48,6 +49,8 @@ export default function FilterSelect({
   className?: string;
   /** Extra popup classes. */
   contentClassName?: string;
+  /** Called as the list closes and focus is about to return to the trigger; preventDefault() keeps focus where it is. */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   // In the More Filters panel: list as wide as the field, long options cut with "…".
   const inPanel = useInFiltersPanel();
@@ -94,7 +97,7 @@ export default function FilterSelect({
           <span className="truncate"><SelectValue placeholder={placeholder} /></span>
         </span>
       </SelectTrigger>
-      <SelectContent className={`${inPanel ? 'w-[var(--radix-select-trigger-width)] min-w-0 ' : ''}max-h-[min(18rem,var(--radix-select-content-available-height))] rounded-xl border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/10 ${contentClassName ?? ''}`}>
+      <SelectContent onCloseAutoFocus={onCloseAutoFocus} className={`${inPanel ? 'w-[var(--radix-select-trigger-width)] min-w-0 ' : ''}max-h-[min(18rem,var(--radix-select-content-available-height))] rounded-xl border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/10 ${contentClassName ?? ''}`}>
         {runs.map((run, i) =>
           run.group ? (
             <SelectGroup key={`${run.group}-${i}`}>

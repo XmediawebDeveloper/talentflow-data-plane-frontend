@@ -31,6 +31,7 @@ import { resumeService } from '@/lib/services/resumeService';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import ScoreTableModal from './ScoreTableModal';
 import ListPagination from './ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { MobileRecordCard, MobileStatChip, type MobileStatTone } from '@/components/ui/mobile-record-card';
@@ -3283,6 +3284,7 @@ Best regards`);
         return toolbarPortal ? createPortal(toolbarBlock, toolbarPortal) : toolbarBlock;
       })()}
 
+      <KeepHeight settled={!loading} resetKey={`${itemsPerPage}-${filteredResumes.length}`}>
       {loading ? (
         renderLoadingSkeleton()
       ) : displayMode === 'grid' ? (
@@ -4387,6 +4389,7 @@ Best regards`);
 
         </>
       )}
+      </KeepHeight>
 
       {/* Shared between the grouped and ungrouped renders above (only one is
           ever mounted at a time) — one control regardless of which is
