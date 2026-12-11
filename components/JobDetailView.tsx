@@ -5477,7 +5477,6 @@ function AIMatchTabContent({
       if (typeof s.filterExperienceMin === 'number' || s.filterExperienceMin === '') setFilterExperienceMin(s.filterExperienceMin);
       if (typeof s.filterExperienceMax === 'number' || s.filterExperienceMax === '') setFilterExperienceMax(s.filterExperienceMax);
       if (typeof s.filterResumeVersion === 'string') setFilterResumeVersion(s.filterResumeVersion);
-      if (typeof s.filterScored === 'string') setFilterScored(s.filterScored);
       if (typeof s.filterUploadedBy === 'string') setFilterUploadedBy(s.filterUploadedBy);
       if (typeof s.filterUploadedFrom === 'string') setFilterUploadedFrom(s.filterUploadedFrom);
       if (typeof s.filterUploadedTo === 'string') setFilterUploadedTo(s.filterUploadedTo);
@@ -6032,22 +6031,6 @@ function AIMatchTabContent({
                   placeholder="All Versions"
                   searchPlaceholder="Search version..."
                   ariaLabel="Resume Version"
-                />
-              </div>
-              <div>
-                <label className="block tf-label mb-1.5">Scored Status</label>
-                <SearchableSelect
-                  className="w-full"
-                  value={moreDraft.scored}
-                  onChange={(val) => setMoreDraft((d) => ({ ...d, scored: val }))}
-                  options={[
-                    { value: 'scored', label: 'Scored' },
-                    { value: 'not_scored', label: 'Not Scored' },
-                  ]}
-                  allLabel="All Statuses"
-                  placeholder="All Statuses"
-                  searchPlaceholder="Search status..."
-                  ariaLabel="Scored Status"
                 />
               </div>
               <FilterRangeRow>

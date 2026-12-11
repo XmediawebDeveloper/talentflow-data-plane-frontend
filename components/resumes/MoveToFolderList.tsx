@@ -149,14 +149,11 @@ export default function MoveToFolderList({
                 <span className="shrink-0 text-xs text-muted-foreground">({f.count})</span>
               </button>
               {subOk && (
-                /* Shown on the row's hover or keyboard focus with a mouse;
-                   always on touch screens, which have no hover. */
+                /* Always visible, so a subfolder can be found without hovering the row. */
                 <IconButton bare label={`New subfolder in ${f.name}`}
                   type="button"
                   onClick={() => open(f.id)}
-                  className={`mr-1.5 h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md text-brand-blue hover:bg-brand-blue/10 transition-opacity motion-reduce:transition-none ${
-                    boxHere ? '' : 'pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100'
-                  }`}
+                  className="mr-1.5 h-7 w-7 shrink-0 inline-flex items-center justify-center rounded-md text-brand-blue hover:bg-brand-blue/10 transition-colors motion-reduce:transition-none"
                 >
                   <Plus className="w-4 h-4" />
                 </IconButton>

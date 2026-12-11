@@ -2204,7 +2204,6 @@ export default function AITalentMatchPage({
       if (s.candidateSortOrder === 'asc' || s.candidateSortOrder === 'desc') setCandidateSortOrder(s.candidateSortOrder);
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
       if (s.filterRatingBand === 'all' || s.filterRatingBand === 'exact' || s.filterRatingBand === 'partial' || s.filterRatingBand === 'no_match') setFilterRatingBand(s.filterRatingBand);
-      if (s.filterScored === 'all' || s.filterScored === 'scored' || s.filterScored === 'not_scored') setFilterScored(s.filterScored);
       if (typeof s.filterExperienceMin === 'number' || s.filterExperienceMin === '') setFilterExperienceMin(s.filterExperienceMin as number | '');
       if (typeof s.filterExperienceMax === 'number' || s.filterExperienceMax === '') setFilterExperienceMax(s.filterExperienceMax as number | '');
       if (s.sortBy === 'rank' || s.sortBy === 'name' || s.sortBy === 'score' || s.sortBy === 'experience') setSortBy(s.sortBy);
@@ -8856,13 +8855,10 @@ export default function AITalentMatchPage({
             {(() => {
               const live = matchedCandidates.filter(c => !c.resumeDeleted);
               const bandCount = (band: string) => live.filter(c => matchBandForRating(toMatchRating(c.matchScore)) === band).length;
-              const scoredCount = live.filter(c => !!c.resumeId && scoredResumeIds.has(c.resumeId)).length;
               const chips: { key: string; label: string; count: number; active: boolean; dot: string; onClick: () => void }[] = [
                 { key: 'exact', label: 'Rating 10', count: bandCount('exact'), active: filterRatingBand === 'exact', dot: 'bg-success', onClick: () => setFilterRatingBand(filterRatingBand === 'exact' ? 'all' : 'exact') },
                 { key: 'partial', label: 'Rating 9 – 7', count: bandCount('partial'), active: filterRatingBand === 'partial', dot: 'bg-brand-orange-deep', onClick: () => setFilterRatingBand(filterRatingBand === 'partial' ? 'all' : 'partial') },
                 { key: 'no_match', label: 'Below 7', count: bandCount('no_match'), active: filterRatingBand === 'no_match', dot: 'bg-destructive', onClick: () => setFilterRatingBand(filterRatingBand === 'no_match' ? 'all' : 'no_match') },
-                { key: 'scored', label: 'Scored', count: scoredCount, active: filterScored === 'scored', dot: 'bg-brand-blue', onClick: () => setFilterScored(filterScored === 'scored' ? 'all' : 'scored') },
-                { key: 'not_scored', label: 'Not scored', count: live.length - scoredCount, active: filterScored === 'not_scored', dot: 'bg-gray-400', onClick: () => setFilterScored(filterScored === 'not_scored' ? 'all' : 'not_scored') },
               ];
               return (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Match result quick filters">
@@ -8928,20 +8924,6 @@ export default function AITalentMatchPage({
                           { value: 'exact', label: 'Rating 10' },
                           { value: 'partial', label: 'Rating 9 – 7' },
                           { value: 'no_match', label: 'Below 7' },
-                        ]}
-                        className={RESULTS_FILTER_SELECT_CLASS}
-                      />
-                    </div>
-                    <div>
-                      <label className={RESULTS_FILTER_LABEL_CLASS}>Scored Status</label>
-                      <FilterSelect
-                        value={resultsFilterDraft.filterScored}
-                        onChange={(v) => updateResultsFilterDraft({ filterScored: v as 'all' | 'scored' | 'not_scored' })}
-                        ariaLabel="Scored Status"
-                        options={[
-                          { value: 'all', label: 'All Statuses' },
-                          { value: 'scored', label: 'Scored' },
-                          { value: 'not_scored', label: 'Not Scored' },
                         ]}
                         className={RESULTS_FILTER_SELECT_CLASS}
                       />

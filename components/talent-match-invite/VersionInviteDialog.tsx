@@ -263,6 +263,8 @@ export default function VersionInviteDialog({
      once its versions are in. */
   const [choosingJob, setChoosingJob] = useState(false);
   const [jobToCreate, setJobToCreate] = useState<Job | null>(null);
+  /* The no-job popup's second view: every published job, to open its versions. */
+  const [jobsMode, setJobsMode] = useState(false);
   const [aiPick, setAiPick] = useState<AIInterviewPickerSelection | null>(null);
   const [asPick, setAsPick] = useState<AssessmentResponse | null>(null);
   /* The job's Disabled / Archived / Draft badge beside its name — the
@@ -752,6 +754,17 @@ export default function VersionInviteDialog({
       setJob({ jdId: cfg.jd_id, jdCode: (cfg as { jd_short_id?: string }).jd_short_id, jdTitle: cfg.jd_title || cfg.position || '', jobVersionNumber: cfg.jd_version });
       setPickedVersionId(cfg.id);
     }
+    preselected.current = false;
+    fromListPick.current = true;
+    setStep(null);
+    setLoading(true);
+    bodyRef.current?.scrollTo({ top: 0 });
+  };
+  /* Picking a published job: its versions open, to send one or create one. */
+  const chooseJobToBrowse = () => {
+    if (!jobToCreate) return;
+    userActed.current = true;
+    setJob({ jdId: jobToCreate.id, jdCode: jobToCreate.job_id, jdTitle: jobToCreate.title, jobVersionNumber: jobToCreate.versionNumber });
     preselected.current = false;
     fromListPick.current = true;
     setStep(null);
@@ -1367,6 +1380,8 @@ export default function VersionInviteDialog({
     ? ''
     : !job && choosingJob
       ? (jobToCreate ? 'Job picked — press Continue' : 'Select a job to continue')
+    : !job && jobsMode
+      ? (jobToCreate ? 'Job picked — press Continue' : 'Select a job to continue')
     : !job
       // The list's pick named, once there is one: Continue is the next move.
       ? ((kind === 'assessment' ? asPick : aiPick) ? `${label.singular} picked — press Continue` : `Select ${article} to continue`)
@@ -1652,16 +1667,44 @@ export default function VersionInviteDialog({
               /* No job given: every published one, any job — the pick names
                  the job and the version. */
               <>
-              {offerCreate && perms.canCreate && (
+              {offerCreate && (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-dashed border-brand-blue/30 bg-brand-blue/[0.03] px-3 sm:px-4 py-3">
                   <p className="tf-body-secondary min-w-0 flex-1 basis-60">Need a new one? Create {article} for a job, or choose an existing one below.</p>
-                  <button type="button" onClick={() => setChoosingJob(true)} className="tf-btn tf-btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-sm max-sm:w-full max-sm:justify-center">
+                  {/* Greyed out with the reason, never hidden, when the role can't create. */}
+                  <button
+                    type="button"
+                    onClick={() => { if (perms.canCreate) setChoosingJob(true); }}
+                    disabled={!perms.canCreate}
+                    title={perms.canCreate ? undefined : `You don't have permission to create ${article}. Ask your administrator for access.`}
+                    className="tf-btn tf-btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-sm max-sm:w-full max-sm:justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
                     <Plus className="w-4 h-4" aria-hidden="true" />
                     Create new {kindInText}
                   </button>
                 </div>
               )}
-              {jobPickList === null ? (
+              {/* Two views of the same step: what already exists, or every published job. */}
+              <div role="group" aria-label="What to show" className="mb-4 inline-flex rounded-lg border border-gray-200 dark:border-slate-700 p-0.5">
+                {([
+                  { jobs: false, text: `Existing ${kind === 'assessment' ? 'assessments' : 'AI interviews'}` },
+                  { jobs: true, text: 'Published jobs' },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.text}
+                    type="button"
+                    aria-pressed={jobsMode === tab.jobs}
+                    onClick={() => { setJobsMode(tab.jobs); setJobToCreate(null); }}
+                    className={`h-8 px-3 rounded-md text-xs font-medium transition-colors motion-reduce:transition-none ${
+                      jobsMode === tab.jobs ? 'bg-brand-blue text-white shadow-sm' : 'text-gray-700 dark:text-slate-300 hover:bg-brand-blue/5'
+                    }`}
+                  >
+                    {tab.text}
+                  </button>
+                ))}
+              </div>
+              {jobsMode ? (
+                <InviteJobChooser kind={kind} browse selectedId={jobToCreate?.id ?? null} onSelect={setJobToCreate} scrollContainerRef={bodyRef} />
+              ) : jobPickList === null ? (
                 <div className="space-y-3" aria-busy="true" aria-label={`Loading ${kind === 'assessment' ? 'assessments' : 'AI interviews'}`}>
                   <Skeleton className="h-10 w-full rounded-lg" />
                   {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
@@ -1988,8 +2031,8 @@ export default function VersionInviteDialog({
                   )}
                   {!job && !off ? (
                     <button
-                      onClick={choosingJob ? chooseJobToCreate : chooseFromList}
-                      disabled={choosingJob ? !jobToCreate : !listPicked}
+                      onClick={choosingJob ? chooseJobToCreate : jobsMode ? chooseJobToBrowse : chooseFromList}
+                      disabled={choosingJob || jobsMode ? !jobToCreate : !listPicked}
                       className="tf-btn tf-btn-primary flex-1 sm:flex-none min-w-0 max-sm:basis-full flex px-4 py-2 text-sm bg-brand-blue hover:bg-brand-blue-2 transition-colors shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal font-normal"
                     >
                       Continue

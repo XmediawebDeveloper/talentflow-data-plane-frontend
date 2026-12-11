@@ -1032,7 +1032,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           // that hides why the upload actually failed.
           const detail = error?.response?.data?.detail;
           const backendMessage = typeof detail === 'string' ? detail : detail?.message;
-          return { success: false, error: backendMessage || `Failed to upload ${files[0].name}` };
+          const httpStatus = error?.response?.status;
+          return {
+            success: false,
+            error: backendMessage || `Failed to upload ${files[0].name} (${httpStatus ? `server error ${httpStatus}` : 'could not reach the server'}). Please try again.`,
+          };
         }
       }
     }
