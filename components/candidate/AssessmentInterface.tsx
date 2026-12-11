@@ -2248,8 +2248,13 @@ export function AssessmentInterface({
 
                       {savedLabel && (
                         <p className="mt-2.5 flex items-center gap-1.5 tf-meta">
-                          <Cloud className="w-3.5 h-3.5 shrink-0 text-success" aria-hidden />
-                          <span className="min-w-0 truncate">All changes saved · {savedLabel}</span>
+                          {/* Each finished save pops a tiny tick on the cloud and
+                              fades the line in again (keyed on the save). */}
+                          <span className="relative inline-flex w-3.5 h-3.5 shrink-0 items-center justify-center">
+                            <Cloud className="w-3.5 h-3.5 text-success" aria-hidden />
+                            <Check key={savedAtRemaining} className="absolute w-2 h-2 text-success animate-in zoom-in-50 fade-in duration-300 motion-reduce:animate-none" strokeWidth={3.5} aria-hidden />
+                          </span>
+                          <span key={savedAtRemaining} className="min-w-0 truncate animate-in fade-in duration-200 motion-reduce:animate-none">All changes saved · {savedLabel}</span>
                         </p>
                       )}
 
@@ -2258,12 +2263,12 @@ export function AssessmentInterface({
                       <div className="flex items-center justify-between gap-2">
                         <p className={HEADING}>Question Progress</p>
                         <span className="tf-body tabular-nums whitespace-nowrap">
-                          {currentQuestion.question_number} of {currentQuestion.total_questions}
+                          <span key={currentQuestion.question_number} className="inline-block animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">{currentQuestion.question_number}</span> of {currentQuestion.total_questions}
                         </span>
                       </div>
                       <div className="mt-2.5 h-2 bg-gray-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-brand-blue rounded-full transition-all duration-300"
+                          className="h-full bg-brand-blue rounded-full transition-[width] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
                           style={{ width: `${(currentQuestion.question_number / currentQuestion.total_questions) * 100}%` }}
                         />
                       </div>

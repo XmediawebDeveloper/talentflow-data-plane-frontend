@@ -101,7 +101,9 @@ export default function PreInterviewLayout({
       </div>
 
       <main className="flex flex-1 flex-col">
-        <div className={`${CANDIDATE_CONTAINER} flex-1 py-5 sm:py-8`}>
+        {/* Keyed by step: each step's content fades in and rises 8px when it
+            takes over (as in the assessment). Header and stepper stay still. */}
+        <div key={currentStep} className={`${CANDIDATE_CONTAINER} flex-1 py-5 sm:py-8 animate-in fade-in slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none`}>
           {children}
         </div>
       </main>

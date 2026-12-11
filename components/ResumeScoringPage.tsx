@@ -1061,6 +1061,7 @@ export default function ResumeScoringPage({
       resumeId: item.resumeId || '',
       scoreId: item.scoreId,
       candidateName: item.candidateName || 'Unknown',
+      resumeVersion: item.resumeVersion,
       jobTitle: jobTitle,
       jobId: jobId,
       source: source,
@@ -1163,6 +1164,7 @@ export default function ResumeScoringPage({
       const items = job.items.map(i => ({
         resumeId: i.resumeId,
         candidateName: i.candidateName,
+        resumeVersion: i.resumeVersion,
         status: i.status === 'Scored successfully' ? ('completed' as const)
           : i.status === 'Failed' ? ('failed' as const)
           : i.status === 'Scoring in progress' ? ('processing' as const)
@@ -2069,6 +2071,7 @@ export default function ResumeScoringPage({
               resumeId: r.resumeId || r.resume_id || '',
               scoreId: r.id,
               candidateName: r.candidateName || r.candidate_name || 'Unknown',
+              resumeVersion: r.resumeVersion ?? r.version,
               status: 'completed' as const,
               score: r.overallScore ?? r.overall_score ?? 0,
               matchStatus: r.matchStatus,
@@ -2161,6 +2164,94 @@ export default function ResumeScoringPage({
     }
   }, [isWaitingForInitialJd, initialJdId, initialNewScoring, initialScoreId, initialOpenedFrom, router]);
 
+  /* Browser Back / Forward, and a link to this page followed while it is open
+     (the scoring toast, My Activities): the URL changes but the page stays
+     mounted, and the first-load effect above reads it only once. So when the
+     URL changes after that first load, show what it names — the list, a job,
+     or a candidate. The page's own buttons set the screen before they push,
+     so for them the screen already matches and nothing happens here. Only a
+     change of the URL counts: a landing the first load left on the overview
+     on purpose (a blocked `?mode=new`) keeps its URL without being undone. */
+  const urlKey = urlSearchParams.toString();
+  const [seenUrlKey, setSeenUrlKey] = useState(urlKey);
+  const [urlTarget, setUrlTarget] = useState<{ jd: string | null; score: string | null; view: string | null; mode: string | null } | null>(null);
+  if (urlKey !== seenUrlKey) {
+    setSeenUrlKey(urlKey);
+    if (initialJdHandled || (!initialJdId && !initialNewScoring)) {
+      setUrlTarget({
+        jd: urlSearchParams.get('jd_id'),
+        score: urlSearchParams.get('score_id'),
+        view: urlSearchParams.get('view'),
+        mode: urlSearchParams.get('mode'),
+      });
+    }
+  }
+  const urlTargetScoresRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!urlTarget) return;
+    const { jd, score, view, mode } = urlTarget;
+    const candidateId = (c: { id?: string; resumeId?: string } | null | undefined) => c?.id ?? c?.resumeId;
+    const apply = (): boolean => {
+      if (mode === 'new') {
+        if (viewMode !== 'new' && !scoringBlockedReason) {
+          setViewMode('new');
+          setSelectedJob(jd && jobs.some(j => j.id === jd) ? jd : '');
+          setResumeSource(null);
+          setSelectedResumes([]);
+        }
+        return true;
+      }
+      if (!jd) {
+        if (viewMode !== 'history') {
+          setSelectedCandidateForView(null);
+          setSelectedHistoryItem(null);
+          setViewMode('history');
+        }
+        return true;
+      }
+      // A candidate opened from View by Candidates / View by Job.
+      if (score && (view === 'candidates' || view === 'job')) {
+        if (viewMode === 'candidateView' && !selectedHistoryItem && candidateId(selectedCandidateForView) === score) return true;
+        if (!globalSettled) { ensureGlobalScoredResumes(); return false; }
+        const row = globalScoredResumes.find(r => r.id === score);
+        if (row) {
+          setIsGlobalView(view === 'candidates');
+          setSelectedHistoryItem(null);
+          setSelectedCandidateForView(row);
+          setViewMode('candidateView');
+        }
+        return true;
+      }
+      // A job, or one of its candidates.
+      if (selectedHistoryItem?.jobId === jd
+        && viewMode === (score ? 'candidateView' : 'details')
+        && (!score || candidateId(selectedCandidateForView) === score)) return true;
+      const item = scoredHistory.find(h => h.jobId === jd);
+      if (!item) {
+        if (!historyJdSettled(jd)) { requestHistoryJd(jd); return false; }
+        return true; // not a scored job: stay where we are
+      }
+      const candidate = score ? item.scoredResumes?.find(r => r.id === score) : undefined;
+      if (score && !candidate && !item.scoresLoaded) {
+        if (urlTargetScoresRef.current !== jd) {
+          urlTargetScoresRef.current = jd;
+          onLoadJdScores?.(item.jobId, item.jobTitle);
+        }
+        return false;
+      }
+      if (!item.scoresLoaded && urlTargetScoresRef.current !== jd) onLoadJdScores?.(item.jobId, item.jobTitle);
+      setSelectedHistoryItem(item);
+      setSelectedCandidateForView(candidate ?? null);
+      setViewMode(candidate ? 'candidateView' : 'details');
+      return true;
+    };
+    if (apply()) {
+      urlTargetScoresRef.current = null;
+      setUrlTarget(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlTarget, scoredHistory, ensuredHistoryJds, globalSettled, globalScoredResumes]);
+
   // Track completed job IDs to prevent flickering from stale polling data
   const completedJobsRef = useRef<Set<string>>(new Set());
 
@@ -2206,10 +2297,14 @@ export default function ResumeScoringPage({
     // Source is tracked per-job in the persistent context (survives refresh);
     // fall back to Internal DB only if the job predates source tracking.
     const batchSource = getJobProgress(batchProgress.jobId)?.items?.[0]?.source ?? 'Internal DB';
+    /* The batch status carries no resume version; the run's own rows in the
+       shared context do (set when it was started), so take it from there. */
+    const versionByResume = new Map((getJobProgress(batchProgress.jobId)?.items || []).map(i => [i.resumeId, i.resumeVersion]));
 
     const progressItems: ScoringProgressItem[] = items.map((item: any) => ({
       id: item.resumeId || '',
       resumeId: item.resumeId || '',
+      resumeVersion: versionByResume.get(item.resumeId),
       candidateName: item.candidateName || 'Unknown',
       jobTitle: batchProgress.jobTitle,
       jobId: batchProgress.jobId,
@@ -2271,6 +2366,8 @@ export default function ResumeScoringPage({
         matchResult: item.matchResult,
         score: item.score,
         overallRating10: item.overallRating10,
+        // Kept, or every tick would wipe the versions the run was started with.
+        resumeVersion: item.resumeVersion,
       })),
     });
 

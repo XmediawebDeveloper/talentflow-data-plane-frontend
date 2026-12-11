@@ -226,7 +226,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   const [libraryTotal, setLibraryTotal] = useState<number | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(10);
 
   /* Server-paged: one GET /resumes page (10 rows) for the current search,
      filters, sort and page. Search/sort/filter all run on the server (it
@@ -1330,16 +1330,16 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         />
         </KeepHeight>
 
-        {/* The Job Descriptions pager (shared ListPagination). This list
-            pages a fixed 10 at a time, so 10 is its only size. */}
+        {/* The Job Descriptions pager (shared ListPagination), with the same
+            sizes as My Resumes. */}
         <ListPagination
           currentPage={currentPage}
           itemsPerPage={pageSize}
           totalItems={totalResumes}
           onPageChange={handlePageChange}
-          onItemsPerPageChange={() => {}}
+          onItemsPerPageChange={setPageSize}
           itemLabel="resumes"
-          pageSizeOptions={[pageSize]}
+          pageSizeOptions={[10, 25, 50, 100]}
         />
       </div>
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useRef, useState } from 'react';
 import { Eye, Loader2, Search } from 'lucide-react';
 import ListPagination from '@/components/ListPagination';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -33,7 +33,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'left_out', label: 'Not selected' },
   { value: 'skipped', label: 'Needs attention' },
 ];
-const PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 /* The white pill behind the current view slides to the next one instead of
    jumping. Measured from the pressed button, so it follows a wrapped row too. */
@@ -122,6 +122,7 @@ export default function InviteReviewStep({
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [data, setData] = useState<BulkInviteReviewPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   /* The request the shown page answers; anything newer is still loading. */
@@ -130,12 +131,34 @@ export default function InviteReviewStep({
   const [previewing, setPreviewing] = useState<BulkInviteReviewRow | null>(null);
   const closePreview = () => { setPreviewing(null); onOverlayChange?.(null); };
 
+  /* From sm up the search + view row stays pinned to the top of the popup's
+     scrolling body, so it is in reach after scrolling a 20/50/100-row page.
+     Not on phones: there the whole popup scrolls under its own pinned steps
+     bar, and a second pinned row would slide beneath it. */
+  const rootRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  /* A new search / view / source / page size while the row is pinned (the
+     list scrolled up under it): bring the list's top back to just under the
+     row, so the new results start in view rather than part-way down. */
+  useEffect(() => {
+    const root = rootRef.current;
+    const bar = toolbarRef.current;
+    if (!root || !bar) return;
+    const rootTop = root.getBoundingClientRect().top;
+    if (rootTop >= bar.getBoundingClientRect().top - 1) return; // not pinned
+    let scroller = root.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    if (!scroller) return;
+    // 8px: the row's own top padding (sm:pt-2 / sm:-mt-2 below).
+    scroller.scrollTop += rootTop - scroller.getBoundingClientRect().top - 8;
+  }, [search, view, group, pageSize]);
+
   useEffect(() => {
     const t = setTimeout(() => { setSearch(searchInput.trim()); setPage(1); }, 300);
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const requestKey = JSON.stringify({ request, leftOut: Object.keys(leftOut).sort(), view, group, search, page });
+  const requestKey = JSON.stringify({ request, leftOut: Object.keys(leftOut).sort(), view, group, search, page, pageSize });
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
@@ -146,7 +169,7 @@ export default function InviteReviewStep({
       group: group || undefined,
       search: search || undefined,
       page,
-      page_size: PAGE_SIZE,
+      page_size: pageSize,
     }, controller.signal)
       .then((res) => {
         if (cancelled) return;
@@ -240,8 +263,18 @@ export default function InviteReviewStep({
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
+    // scroll-mt: a row reached with Tab stops below the pinned row (up to
+    // two lines tall at sm), not under it.
+    <div ref={rootRef} className="space-y-3 sm:[&_*]:scroll-mt-24">
+      {/* Pinned from sm up (see above). Its background is the popup body's
+          own (slate-50 at 70% over the white panel; slate-950 at 30% over
+          the dark surface) mixed solid, so rows pass under it unseen and
+          the row looks no different while it is not pinned. A sticky box
+          stops at the scroller's padding edge, so -top-6 cancels the popup
+          body's sm:p-6 and the row meets the body's top edge with no gap
+          for rows to show through; -mx-6/px-6 spread it over the side
+          padding too, where a selected card's ring would peek out. */}
+      <div ref={toolbarRef} className="flex flex-wrap items-center gap-2 sm:sticky sm:-top-6 sm:z-[3] sm:-mt-2 sm:py-2 sm:-mx-6 sm:px-6 sm:bg-[color-mix(in_srgb,var(--color-slate-50)_70%,var(--color-white))] sm:dark:bg-[color-mix(in_srgb,var(--color-slate-950)_30%,var(--surface))]">
         <label className="relative flex-1 min-w-[12rem]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-500" aria-hidden="true" />
           <input
@@ -475,11 +508,11 @@ export default function InviteReviewStep({
       {data && data.total > PAGE_SIZE && (
         <ListPagination
           currentPage={data.page}
-          itemsPerPage={PAGE_SIZE}
+          itemsPerPage={pageSize}
           totalItems={data.total}
           onPageChange={setPage}
-          onItemsPerPageChange={() => setPage(1)}
-          pageSizeOptions={[PAGE_SIZE]}
+          onItemsPerPageChange={setPageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           itemLabel="candidates"
           compact
           attached

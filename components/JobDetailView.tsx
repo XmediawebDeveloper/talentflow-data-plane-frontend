@@ -2189,6 +2189,10 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      `?resume=` and cannot bounce straight back in: `pendingResumeId` is already
      null by then, so the restore above has nothing left to act on. */
   useEffect(() => {
+    /* The URL already names another job (Back / Forward, Previous / Next, a
+       version switch): the page is swapping this view out. Writing this view's
+       tab now would overwrite that history entry's own tab. */
+    if (searchParams.get('id') !== job.id) return;
     const openResume = viewingScoredResume
       ? scoredResumeId(viewingScoredResume)
       : pendingResumeId;
@@ -2205,7 +2209,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     else next.delete('resume');
     const query = next.toString();
     router.replace(`${pathname}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [activeTab, viewingScoredResume, pendingResumeId, searchParams, pathname, router]);
+  }, [activeTab, viewingScoredResume, pendingResumeId, searchParams, pathname, router, job.id]);
+  /* Another job's page, opened on the tab shown here (Previous / Next and the
+     version switch keep the tab). */
+  const jobHref = (id: string) =>
+    `/recruitment/job-details?id=${id}${activeTab === 'overview' ? '' : `&tab=${activeTab}`}`;
   const overviewSectionRef = useRef<HTMLDivElement | null>(null);
   const scoredResumesSectionRef = useRef<HTMLDivElement | null>(null);
   const aiInterviewResultsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -2249,7 +2257,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     setShowVersionMenu(false);
     if (version.id === job.id) return;
 
-    router.push(`/recruitment/job-details?id=${version.id}`);
+    router.push(jobHref(version.id));
   };
 
   const handleShowOverview = () => {
@@ -2963,8 +2971,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           <RecordPager
             currentIndex={currentIndex}
             totalCount={totalCount}
-            onPrev={prevId ? () => router.push(`/recruitment/job-details?id=${prevId}`) : undefined}
-            onNext={nextId ? () => router.push(`/recruitment/job-details?id=${nextId}`) : undefined}
+            onPrev={prevId ? () => router.push(jobHref(prevId)) : undefined}
+            onNext={nextId ? () => router.push(jobHref(nextId)) : undefined}
           />
         }
       />

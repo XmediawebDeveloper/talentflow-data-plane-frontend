@@ -121,7 +121,9 @@ const INTERVIEW_VOCABULARY: VersionHistoryVocabulary = {
 
 /* Rows (Ungrouped) or job cards (Grouped) a page — the assessment picker's
    five, so a page fits the invite popup without a scrollbar. */
-const PAGE_SIZE = 5;
+/* Five a page by default, so the list fits the dialog without a scrollbar;
+   larger sizes are there for anyone who wants to see more at once. */
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 /* Header cell — the AI Talent Match results table's, class for class (its
    background and rule come from the <thead>), as in the assessment picker. */
@@ -143,7 +145,7 @@ export default function AIInterviewPicker({
   const [viewMode, setViewMode] = useState<'grouped' | 'ungrouped'>('ungrouped');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const pageSize = PAGE_SIZE;
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [configurePreviewId, setConfigurePreviewId] = useState<string | null>(null);
   const jdLineage = useJobVersionLineage();
 
@@ -800,8 +802,8 @@ export default function AIInterviewPicker({
           itemsPerPage={pageSize}
           totalItems={total}
           onPageChange={setPage}
-          onItemsPerPageChange={() => setPage(1)}
-          pageSizeOptions={[PAGE_SIZE]}
+          onItemsPerPageChange={setPageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           minimalOnMobile
           itemLabel={viewMode === 'ungrouped' ? 'interviews' : 'jobs'}
           scrollContainerRef={scrollContainerRef}

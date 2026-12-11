@@ -66,7 +66,9 @@ interface AssessmentPickerProps {
 
 /* Rows (Ungrouped) or job cards (Grouped) a page — few enough that a page fits
    the Send Invite dialog without a scrollbar. */
-const PAGE_SIZE = 5;
+/* Five a page by default, so the list fits the dialog without a scrollbar;
+   larger sizes are there for anyone who wants to see more at once. */
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 /* The rounds an assessment runs, as the Round Weightage column names them. */
 const ROUND_CHIPS: { key: 'hr' | 'technical' | 'coding'; short: string; label: string }[] = [
@@ -113,8 +115,7 @@ export default function AssessmentPicker({
   const [viewMode, setViewMode] = useState<'grouped' | 'ungrouped'>('ungrouped');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  /* Five a page, fixed: the list has to fit the dialog without a scrollbar. */
-  const pageSize = PAGE_SIZE;
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [previewAssessment, setPreviewAssessment] = useState<PickerAssessment | null>(null);
   const jdLineage = useJobVersionLineage();
   /* Each job's Disabled / Archived / Draft badge beside its name — the
@@ -811,8 +812,8 @@ export default function AssessmentPicker({
           itemsPerPage={pageSize}
           totalItems={total}
           onPageChange={setPage}
-          onItemsPerPageChange={() => setPage(1)}
-          pageSizeOptions={[PAGE_SIZE]}
+          onItemsPerPageChange={setPageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           minimalOnMobile
           itemLabel={viewMode === 'ungrouped' ? 'assessments' : 'jobs'}
           scrollContainerRef={scrollContainerRef}
