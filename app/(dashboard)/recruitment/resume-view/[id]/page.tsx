@@ -241,10 +241,13 @@ import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permiss
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { ResumeScoringIcon } from '@/components/icons/nav-icons';
+import { useUrlTab } from '@/lib/hooks/useUrlTab';
 
 /** Create / Send button when the user lacks the permission: shown, greyed, hover explains. */
 const PERMISSION_LOCKED_BUTTON_CLASS =
   'flex items-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm font-medium whitespace-nowrap bg-gray-50 border border-gray-200 text-gray-400 cursor-not-allowed opacity-60';
+
+const DETAILS_TABS = ['resume', 'activity'] as const;
 
 export default function ResumeViewPage() {
   const params = useParams();
@@ -560,8 +563,10 @@ export default function ResumeViewPage() {
   const aiInterviewPlanLocked = isPlanLocked('ai_interview');
 
   const [showFileProperties, setShowFileProperties] = useState(false);
-  /* Resume Details (the resume's sections) | Candidate Activity. */
-  const [detailsTab, setDetailsTab] = useState<'resume' | 'activity'>('resume');
+  /* Resume Details (the resume's sections) | Candidate Activity. On the URL
+     (`?tab=activity`), so coming back from a result opened in Candidate
+     Activity — its breadcrumb or the browser's Back — lands on that tab. */
+  const [detailsTab, setDetailsTab] = useUrlTab('tab', DETAILS_TABS, 'resume');
   /* Candidate Activity's record count, for its tab title ("Candidate Activity (3)"). */
   const [activityTotal, setActivityTotal] = useState<number | null>(null);
   useEffect(() => {
