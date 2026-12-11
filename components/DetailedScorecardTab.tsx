@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, Calendar, User, BarChart3, CheckSquare, CheckCircle, XCircle, Briefcase, Award, Target, GraduationCap, MapPin, Building2, MessageSquare, TrendingUp, Info, Copy, Check, ChevronsUpDown, ChevronsDownUp, ChevronDown } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { formatIST } from '@/lib/utils/dateUtils';
@@ -800,9 +801,7 @@ export default function DetailedScorecardTab({ resume, jobTitle, aiReasoning, ge
                         onClick={() => copyReasoning(index, criteria.aiReasoning)}
                         className="p-1 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-colors flex-shrink-0"
                       >
-                        {copiedReasoningIndex === index
-                          ? <Check className="w-3.5 h-3.5 text-success" />
-                          : <Copy className="w-3.5 h-3.5" />}
+                        <CopyIcon copied={copiedReasoningIndex === index} className="w-3.5 h-3.5" checkClassName="text-success" />
                       </IconButton>
                     </div>
                     <p className="tf-body leading-relaxed whitespace-pre-line break-words">

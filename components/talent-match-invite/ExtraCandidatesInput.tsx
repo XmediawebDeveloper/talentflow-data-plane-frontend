@@ -950,7 +950,7 @@ export default function ExtraCandidatesInput({
               </tbody>
             </table>
           </div>
-          {shown.length > 0 && (
+          {shown.length > PAGE_SIZE_OPTIONS[0] && (
             <ListPagination
               currentPage={curPage}
               itemsPerPage={pageSize}
