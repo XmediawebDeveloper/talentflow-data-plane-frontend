@@ -371,6 +371,10 @@ export default function VersionInviteDialog({
   };
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  /* Every way out of the confirm. "+ Create new" keeps the panel hidden while
+     its "Create vN?" is up (see chooseJobToCreate); backing out of it shows
+     the panel again, on the picked job's versions. */
+  const cancelConfirm = () => { setConfirm(null); setOpeningEditor(false); };
   const [creating, setCreating] = useState(false);
   /* The job's first assessment, being configured in the Configure popup. */
   /* "+ Create new" → Continue: from the press until the Configure popup /
@@ -651,7 +655,7 @@ export default function VersionInviteDialog({
     if (viewingInterviewId) { setViewingInterviewId(null); pushGuard(); return; }
     // An editor over the popup keeps its unsaved work: Back is held.
     if (editing || creatingFirst || wizardHref) { pushGuard(); return; }
-    if (confirm) { if (!confirmBusy) setConfirm(null); pushGuard(); return; }
+    if (confirm) { if (!confirmBusy) cancelConfirm(); pushGuard(); return; }
     if (!bulkJob && addedCount > 0) { pushGuard(); askDiscard(); return; }
     onClose();
   });
@@ -705,7 +709,7 @@ export default function VersionInviteDialog({
     if (viewing) { setViewing(null); return; }
     if (viewingInterviewId) return;
     if (editing || creatingFirst || wizardHref) return;
-    if (confirm && !confirmBusy) setConfirm(null);
+    if (confirm && !confirmBusy) cancelConfirm();
     else requestClose();
   });
   useEffect(() => {
@@ -833,9 +837,12 @@ export default function VersionInviteDialog({
         const why = createBlockedReason(list, perms, kind);
         if (why) toast.info(why);
         else handleCreate(list, picked);
-        // Only the first assessment waits for its topics (handleCreate clears
-        // it then); the wizard opens now, a new version asks here first.
-        if (why || list.length > 0 || kind !== 'assessment') setOpeningEditor(false);
+        // Stays hidden until the editor opens: the first assessment clears it
+        // once its topics are in (handleCreate), the first interview's wizard
+        // opens now, and a new version's "Create vN?" shows on its own over
+        // the dimmed page — the version step and its "Next: Add candidates"
+        // used to flash up behind it. Its Cancel / run clear it.
+        if (why || (list.length === 0 && kind !== 'assessment')) setOpeningEditor(false);
       }, (err) => {
         setOpeningEditor(false);
         showErrorToast(err, `Couldn't start a new ${kindInText}`);
@@ -907,6 +914,9 @@ export default function VersionInviteDialog({
       showErrorToast(err, `Couldn't ${confirm.confirmText.toLowerCase()}`);
     } finally {
       setConfirmBusy(false);
+      // "+ Create new": the panel stayed hidden through the run. An editor it
+      // opened keeps it hidden (editorOpen); a failed / blocked run shows it.
+      setOpeningEditor(false);
     }
   };
 
@@ -2001,8 +2011,12 @@ export default function VersionInviteDialog({
                absolute overlay would sit at the top of the scrolled content
                (popup clipped, half the page undimmed). Fixed covers the screen
                the user is actually looking at; sm+ keeps the in-panel overlay.
-               Phones show the confirm as a bottom sheet, like every AlertDialog. */
-            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-end justify-center overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6 max-sm:p-0">
+               Phones show the confirm as a bottom sheet, like every AlertDialog.
+               While "+ Create new" keeps the panel hidden, the confirm shows by
+               itself (visible overrides the panel's invisible), fixed over the
+               popup's own dimmed backdrop, without the white veil that would
+               draw an empty panel around it. */
+            <div className={`${openingEditor ? 'visible fixed z-[60] max-sm:bg-gray-900/40 max-sm:dark:bg-black/60' : 'absolute max-sm:fixed z-20 max-sm:z-[60] bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px]'} inset-0 flex items-center max-sm:items-end justify-center overscroll-contain p-4 sm:p-6 max-sm:p-0`}>
               {confirm.discard ? (
                 /* Discard: no corner X — Cancel keeps editing, the red button
                    discards and closes. */
@@ -2026,7 +2040,7 @@ export default function VersionInviteDialog({
                     </p>
                   </div>
                   <div className="mt-5 grid grid-cols-2 gap-3 max-sm:flex max-sm:flex-col-reverse">
-                    <Button variant="secondary" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">
+                    <Button variant="secondary" onClick={cancelConfirm} disabled={confirmBusy} className="w-full">
                       {confirm.cancelText ?? 'Cancel'}
                     </Button>
                     <Button
@@ -2046,7 +2060,7 @@ export default function VersionInviteDialog({
                 <h3 id="version-invite-confirm" className="tf-section-title">{confirm.title}</h3>
                 <p className="mt-1.5 tf-body-secondary">{confirm.message}</p>
                 <div className="mt-4 grid grid-cols-2 gap-2 max-sm:flex max-sm:flex-col-reverse">
-                  <Button variant="secondary" size="sm" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
+                  <Button variant="secondary" size="sm" onClick={cancelConfirm} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
                   <Button
                     variant={confirm.destructive ? 'destructive' : 'primary'}
                     size="sm"
