@@ -722,6 +722,15 @@ export default function AITalentMatchPage({
      recruiter went back to the list must not pull them into that job's
      results again when the effect re-runs (job list / lookup settling). */
   const handledUrlKeyRef = useRef<string>('');
+  /* Set by the browser's Back / Forward (popstate; in-app pushes never fire
+     it). The URL effect then shows the screen the URL names, past the one-shot
+     guards above, which exist for in-app moves only. */
+  const popNavRef = useRef(false);
+  useEffect(() => {
+    const onPop = () => { popNavRef.current = true; };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   // Helper function to format uploaded by name (avoid showing UUIDs)
   const formatUploadedBy = (name?: string, id?: string) => {
@@ -2363,7 +2372,19 @@ export default function AITalentMatchPage({
 
   useEffect(() => {
     // Skip if we're in an active matching session
-    if (isMatchingInProgress.current) return;
+    if (isMatchingInProgress.current) { popNavRef.current = false; return; }
+    if (popNavRef.current) {
+      popNavRef.current = false;
+      userChangedView.current = false;
+      handledUrlKeyRef.current = '';
+      // Back / Forward to the plain address: the matched-jobs list.
+      if (!searchParams.get('jdId') && searchParams.get('view') !== 'new') {
+        setShowMatchingPanel(false);
+        setMatchError(null);
+        setViewMode('history');
+        return;
+      }
+    }
     // Skip if user manually changed the view (prevents resetting after clicking View Details)
     if (userChangedView.current) {
       userChangedView.current = false; // Reset for next time
@@ -2468,25 +2489,10 @@ export default function AITalentMatchPage({
     if (viewMode !== 'history' && !jobsLoaded) onRequestJobs?.();
   }, [viewMode, jobsLoaded, onRequestJobs]);
 
-  /* The job picker (viewMode 'new') is in-page state: `?view=new` names it on
-     the URL, so a refresh reopens it instead of the view before it — and comes
-     off when the picker is left, so it can't reopen it later. A job's own URL
-     (`jdId`) is left alone. Only the address changes (no navigation). */
-  const prevViewForUrlRef = useRef(viewMode);
-  useEffect(() => {
-    const previous = prevViewForUrlRef.current;
-    prevViewForUrlRef.current = viewMode;
-    if (typeof window === 'undefined' || previous === viewMode) return;
-    const url = new URL(window.location.href);
-    if (url.pathname !== '/recruitment/ai-talent-match') return;
-    if (viewMode === 'new' && !url.searchParams.has('jdId') && url.searchParams.get('view') !== 'new') {
-      url.searchParams.set('view', 'new');
-      window.history.replaceState(window.history.state, '', url.pathname + url.search);
-    } else if (previous === 'new' && viewMode !== 'new' && url.searchParams.get('view') === 'new') {
-      url.searchParams.delete('view');
-      window.history.replaceState(window.history.state, '', url.pathname + url.search);
-    }
-  }, [viewMode]);
+  /* The job picker (viewMode 'new') is named on the URL by `?view=new`: every
+     way into it pushes that address and every way out pushes another, so
+     Back / Forward and a refresh land on it. (It used to be patched in with
+     replaceState, which raced the push and left a stray history entry.) */
 
   const publishedJobs = jobs.filter(j => j.status === 'Published' || j.status === 'Active');
   const selectedJobData = jobs.find(j => j.id === selectedJob);
@@ -2538,7 +2544,9 @@ export default function AITalentMatchPage({
     setMatchError(null);
     setViewMode('results');
 
-    updateUrlParams({ jdId: selectedJob, view: 'results' });
+    // Replaces the `view=matching` entry: Back from the results returns to
+    // where the run started instead of starting the match again.
+    updateUrlParams({ jdId: selectedJob, view: 'results' }, { replace: true });
 
     // Clear matching flag after a longer delay to allow state and URL to fully settle
     // This prevents the URL effect from interfering with the just-set matchedCandidates
@@ -9897,7 +9905,7 @@ export default function AITalentMatchPage({
         onSelectJob={(jobId) => {
           handleRunAIMatch(jobId);
         }}
-        onViewHistory={() => setViewMode('history')}
+        onViewHistory={backToMatchList}
         onBack={onBack}
       />
       

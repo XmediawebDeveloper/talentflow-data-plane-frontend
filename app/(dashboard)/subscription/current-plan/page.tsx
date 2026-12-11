@@ -787,10 +787,19 @@ function CurrentPlanContent() {
      exists. The card mounts only after the embedded Usage & Quotas page loads
      its data, so a one-shot scrollIntoView would fire into nothing — poll
      briefly for the element instead, and give up quietly after ~10s. */
+  /* The `?section=` the URL last had. Back / Forward from a `?section=` entry
+     to the plain address takes the tab back to Plans; only a change of the
+     param does, so the plan-link clean-up (replaceState) and tab clicks,
+     which leave it as it was, never reset the tab. */
+  const urlSectionRef = useRef(searchParams.get('section'));
   useEffect(() => {
     const section = searchParams.get('section');
+    const sectionChanged = section !== urlSectionRef.current;
+    urlSectionRef.current = section;
     if (section && section !== activeSection && billingLinks.some(link => link.id === section && link.visible)) {
       setActiveSection(section as typeof activeSection);
+    } else if (!section && sectionChanged) {
+      setActiveSection('current-plan');
     }
     if (searchParams.get('focus') !== 'quota-overview') return;
     let tries = 0;

@@ -58,10 +58,18 @@ export default function ResumeDatabasePage() {
      page refresh on every tab click. Switching a tab is an in-page state
      change, so it is held here and the URL is rewritten with history.replaceState
      — the address bar still carries `?tab=` for sharing and reloads, but
-     nothing navigates. Seeded from the URL once, on mount. */
-  const [requestedTab, setRequestedTab] = useState<ResumeTab>(() =>
-    searchParams.get('tab') === 'internal-db' ? 'internal-db' : 'my-resumes',
-  );
+     nothing navigates. Seeded from the URL on mount, and followed again when
+     the URL's tab changes underneath it: browser Back / Forward, or a link
+     into the other tab (Upload Resumes, a folder, the upload tracker) pushed
+     while this page is open. Tab clicks keep the URL equal to the state, so
+     they never trip it. */
+  const urlTab: ResumeTab = searchParams.get('tab') === 'internal-db' ? 'internal-db' : 'my-resumes';
+  const [requestedTab, setRequestedTab] = useState<ResumeTab>(urlTab);
+  const [seenUrlTab, setSeenUrlTab] = useState<ResumeTab>(urlTab);
+  if (urlTab !== seenUrlTab) {
+    setSeenUrlTab(urlTab);
+    setRequestedTab(urlTab);
+  }
 
   /* Both views pin their search bar as a second sticky layer under this
      page's sticky breadcrumb. Its real height (it can wrap on a phone) is

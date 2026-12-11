@@ -144,7 +144,9 @@ export default function InternalTicketAdmin() {
      The mount fetch runs with default filters before the saved ones are
      restored, then again with them; whichever landed last used to win. */
   const fetchSeqRef = useRef(0);
-  const hasHandledUrlTicket = useRef(false);
+  /* The `?ticket=` last opened. An id rather than a flag, so a second ticket
+     link while this page is open (a notification) opens too. */
+  const hasHandledUrlTicket = useRef<string | null>(null);
 
   // Persist scroll + view state so returning from a ticket detail lands the user
   // where they left off. Re-detect the scroll container when the view flips
@@ -174,8 +176,9 @@ export default function InternalTicketAdmin() {
   }, []);
 
   useEffect(() => {
-    if (ticketIdFromUrl && !hasHandledUrlTicket.current) {
-      hasHandledUrlTicket.current = true;
+    if (!ticketIdFromUrl) { hasHandledUrlTicket.current = null; return; }
+    if (hasHandledUrlTicket.current !== ticketIdFromUrl) {
+      hasHandledUrlTicket.current = ticketIdFromUrl;
       const openTicketFromUrl = async () => {
         try {
           const ticket = await internalTicketService.getTicket(ticketIdFromUrl);
