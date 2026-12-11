@@ -1630,7 +1630,7 @@ export default function HelpCenterPage() {
         {showTop && (
           <IconButton label="Back to top"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="fixed bottom-5 right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg hover:bg-gray-50 dark:hover:bg-slate-800"
+            className="fixed bottom-5 right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg hover:bg-gray-50 dark:hover:bg-slate-800 max-md:bottom-0 max-md:right-1/2 max-md:translate-x-1/2 max-md:h-8 max-md:w-16 max-md:items-end max-md:rounded-b-none max-md:rounded-t-full max-md:border-b-0 max-md:pb-1"
           >
             <ArrowUp className="w-4 h-4" />
           </IconButton>

@@ -9,11 +9,12 @@ const reducedMotion = () =>
  * Eases a number from the value it showed last to `target` (about half a
  * second) — a stat that loads as 0 and then arrives counts up to it. The first
  * value shows as it is. Returns `target` itself under reduced motion and for
- * values that aren't finite numbers.
+ * values that aren't finite numbers. With `from` (e.g. 0) it also counts up
+ * on its first appearance, instead of showing the final value at once.
  */
-export function useCountUp(target: number, duration = 600): number {
-  const [shown, setShown] = useState(target);
-  const live = useRef(target); // the value on screen right now
+export function useCountUp(target: number, duration = 600, from?: number): number {
+  const [shown, setShown] = useState(from ?? target);
+  const live = useRef(from ?? target); // the value on screen right now
 
   useEffect(() => {
     const origin = live.current;

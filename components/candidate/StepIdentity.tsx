@@ -4,7 +4,7 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   Shield, Camera, Lock, AlertCircle, Mail, User,
   CheckCircle, RefreshCw, Loader2, ArrowRight, KeyRound, Check,
-  Lightbulb, Sun, Info,
+  Lightbulb, Sun, Info, Send,
 } from 'lucide-react';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
@@ -103,6 +103,10 @@ export default function StepIdentity({
   const [phase, setPhase] = useState<'form' | 'photo_ready' | 'countdown' | 'verifying' | 'captured'>('form');
   const [name, setName] = useState(candidateName);
   const [email, setEmail] = useState(candidateEmail);
+  // The server sends the address masked with `*`, which sits high and uneven in a proportional
+  // font. Shown as `∗` (U+2217, the centred asterisk: same star, even size and height); the value
+  // itself is unchanged.
+  const emailShown = email.replace(/\*/g, '\u2217');
   const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(CAPTURE_COUNTDOWN_SECONDS);
@@ -906,7 +910,7 @@ export default function StepIdentity({
               </label>
               <div className="flex flex-col xs:flex-row gap-2">
                 <input
-                  id="identity-email" type="email" value={email}
+                  id="identity-email" type="email" value={emailShown}
                   readOnly
                   className={`flex-1 min-w-0 px-4 h-9 border rounded-lg text-sm bg-gray-50 cursor-not-allowed transition-colors ${
                     otpVerified ? 'border-success-line bg-success-subtle' : 'border-gray-200'
@@ -918,11 +922,18 @@ export default function StepIdentity({
                     variant="primary"
                     onClick={handleSendOtp}
                     disabled={!isEmailValid || otpSending || otpLockSeconds > 0}
-                    className="flex-shrink-0 whitespace-nowrap w-full xs:w-auto h-9"
+                    className="group relative flex-shrink-0 whitespace-nowrap w-full xs:w-auto h-9 overflow-hidden"
                   >
                     {otpSending
                       ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Sending…</>
-                      : 'Send OTP'
+                      : <>
+                          {/* On hover the label lifts away and the Telegram-style paper plane flies in over it, in the middle of the button. */}
+                          <span className="will-change-[transform,opacity] transition-[opacity,translate] duration-200 ease-out group-hover:opacity-0 group-hover:-translate-y-2 group-disabled:opacity-100 group-disabled:translate-y-0 motion-reduce:transition-none">Send OTP</span>
+                          <Send
+                            className="absolute inset-0 m-auto w-5 h-5 opacity-0 translate-y-4 -translate-x-2 scale-75 will-change-[transform,opacity] transition-[opacity,translate,scale] duration-500 delay-100 ease-[cubic-bezier(.22,1,.36,1)] group-hover:opacity-100 group-hover:translate-y-0 group-hover:translate-x-0 group-hover:scale-125 group-disabled:opacity-0 motion-reduce:transition-none"
+                            aria-hidden="true"
+                          />
+                        </>
                     }
                   </Button>
                 )}
@@ -934,7 +945,7 @@ export default function StepIdentity({
               </div>
 
               {!otpSent && !otpVerified && (
-                <p className="tf-meta">We&apos;ll send a code to <span className="font-semibold break-all">{email}</span></p>
+                <p className="tf-meta">We&apos;ll send a code to <span className="font-semibold break-all">{emailShown}</span></p>
               )}
 
               {/* OTP input — shown after OTP sent, hidden once verified. Six
@@ -1018,7 +1029,7 @@ export default function StepIdentity({
                             </span>
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-base font-medium text-gray-900">OTP sent to <span className="font-semibold break-all">{email}</span></p>
+                            <p className="text-base font-medium text-gray-900">OTP sent to <span className="font-semibold break-all">{emailShown}</span></p>
                             <p className="text-sm text-brand-blue">Resend available in {resendCooldown}s</p>
                           </div>
                         </>

@@ -259,6 +259,70 @@
   50% { transform: translateX(4px); }
 }
 
+/* AI interview, pre-interview screens only (never the live session): small
+   motion on the little things. Scoped by `.tf-pre-motion` (PreInterviewLayout
+   and the pre-start screens in CandidateAIInterviewPortal); `.tf-pre-rise`
+   fades a card up on arrival. All of it is off for reduced motion. */
+@keyframes tf-pre-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes tf-pre-pop {
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+@keyframes tf-pre-alert {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Arrival: each block of the step rises in, one after another. */
+  .tf-pre-motion main > div > *,
+  .tf-pre-rise { animation: tf-pre-rise 0.5s cubic-bezier(.22, 1, .36, 1) both; }
+  .tf-pre-motion main > div > :nth-child(2) { animation-delay: 0.06s; }
+  .tf-pre-motion main > div > :nth-child(3) { animation-delay: 0.12s; }
+  .tf-pre-motion main > div > :nth-child(4) { animation-delay: 0.18s; }
+  /* Tiles in a grid arrive in a short stagger. */
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > * { animation: tf-pre-rise 0.5s cubic-bezier(.22, 1, .36, 1) both; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(1) { animation-delay: 0.08s; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(2) { animation-delay: 0.14s; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(3) { animation-delay: 0.20s; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(4) { animation-delay: 0.26s; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(5) { animation-delay: 0.32s; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(6) { animation-delay: 0.38s; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(7) { animation-delay: 0.44s; }
+  .tf-pre-motion :is(.tf-grid-2, .tf-grid-4) > :nth-child(8) { animation-delay: 0.50s; }
+
+  /* The icon in a small tile bounces on hover (the tile itself stays still). */
+  .tf-pre-motion .tf-card-soft svg { transition: transform 0.35s cubic-bezier(.34, 1.56, .64, 1); }
+  @media (hover: hover) {
+    .tf-pre-motion .tf-card-soft:hover svg { transform: scale(1.15) rotate(-4deg); }
+  }
+
+  /* Buttons press in. */
+  .tf-pre-motion button:not(:disabled):active,
+  .tf-pre-motion .tf-btn:not(:disabled):active { transform: scale(0.97); }
+
+  /* Fields ease their border and glow when focused. */
+  .tf-pre-motion :is(input, textarea, select):not([type='checkbox'], [type='radio']) {
+    transition: border-color 0.2s ease, box-shadow 0.25s ease, background-color 0.2s ease;
+  }
+  .tf-pre-motion :is(input, textarea, select):not([type='checkbox'], [type='radio']):focus-visible {
+    box-shadow: 0 0 0 4px rgb(15 60 153 / 0.1);
+  }
+
+  /* A ticked box pops. */
+  .tf-pre-motion input[type='checkbox']:checked { animation: tf-pre-pop 0.3s ease-out; }
+
+  /* Errors and notices slide in. */
+  .tf-pre-motion [role='alert'] { animation: tf-pre-alert 0.3s ease-out both; }
+
+  /* Links and bars. */
+  .tf-pre-motion a { transition: color 0.15s ease; }
+  .tf-pre-motion [role='progressbar'] > * { transition: width 0.6s cubic-bezier(.22, 1, .36, 1); }
+}
+
 /* Candidate Completed screen: the tick's circle, then its check, draw
    themselves once. The SVG parts use pathLength="1". Stops for reduced motion. */
 @keyframes tf-draw-stroke {
@@ -3153,6 +3217,14 @@ html:has([data-activity-dock]) .tf-page-scroll:has([data-own-scroll]) {
 html:has([data-activity-dock]) [data-own-scroll] {
   padding-bottom: 4.5rem;
 }
+/* Back to top (components/BackToTop.tsx) is docked on the screen's bottom edge on phones;
+   a pinned MobileActionBar is in that spot, so it sits on top of the bar instead. */
+html:has([data-mobile-action-bar]) .tf-back-to-top {
+  @variant max-md {
+    bottom: 4.5rem;
+    @variant short { bottom: 3.25rem; }
+  }
+}
 html:has([data-mobile-action-bar]) [data-activity-layer] {
   @variant max-lg {
     translate: 0 -4.5rem;
@@ -5050,6 +5122,17 @@ html { @variant short { font-size: 14px; } }
   to { background-position: -200% 0; }
 }
 
+/* Hand-made loading placeholders (a grey block with Tailwind's animate-pulse; there
+   are 160+ of them) get the same light sweep, so every loading state moves the same
+   way. Only grey / slate fills are matched, so a live pulsing dot keeps its pulse. */
+@media (prefers-reduced-motion: no-preference) {
+  .animate-pulse:is([class*='bg-gray-100'], [class*='bg-gray-200'], [class*='bg-gray-300'], [class*='bg-slate-100'], [class*='bg-slate-200'], [class*='bg-slate-300'], [class*='bg-slate-700'], [class*='bg-slate-800']):not([class*='bg-gradient']) {
+    animation: tf-shimmer 1.6s ease-in-out infinite;
+    background-image: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--foreground) 7%, transparent) 50%, transparent 100%);
+    background-size: 200% 100%;
+  }
+}
+
 /* A table that is loading its next page keeps its rows: they dim and a light bar
    sweeps along the top, so only the table area moves (no full-page skeleton). */
 .tf-table-refreshing { position: relative; pointer-events: none; }
@@ -5063,12 +5146,64 @@ html { @variant short { font-size: 14px; } }
 @keyframes tf-table-sweep { from { background-position: -40% 0; } to { background-position: 140% 0; } }
 @media (prefers-reduced-motion: reduce) { .tf-table-refreshing::before { animation: none; background-position: 0 0; background-size: 100% 100%; opacity: 0.5; } }
 
+/* Table row motion (components/TableMotion.tsx): an added row flashes a soft blue, a removed
+   one fades out where it was, a swapped list (sort / filter / next page) fades in. The new
+   row's flash has no `to`, so it settles on whatever fill the cell already has. */
+@keyframes tf-row-new { from { background-color: color-mix(in srgb, var(--brand-blue) 14%, transparent); } }
+@keyframes tf-row-ghost { to { opacity: 0; translate: -10px 0; } }
+@keyframes tf-rows-swap { from { opacity: 0.35; } }
+@media (prefers-reduced-motion: no-preference) {
+  .tf-row-new > td { animation: tf-row-new 1.7s ease-out; }
+  .tf-row-ghost { pointer-events: none; animation: tf-row-ghost 0.26s ease-in forwards; }
+  .tf-rows-swap { animation: tf-rows-swap 0.26s ease-out; }
+}
+
 /* pop: a badge whose value changed. shake: a field that just became invalid.
    (The control plane's table row-in is left out: rows here are often re-mounted
    by polling and paging, where it reads as flicker.) */
 @keyframes tf-pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
 @keyframes tf-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
 :where(input, textarea, select, button)[aria-invalid='true'] { animation: tf-shake 0.25s ease-in-out 1; }
+
+/* Toasts (sonner), iPhone style: a toast pops in with a small springy overshoot
+   and shrinks away; a thin bar under it runs down for the time left (its length
+   comes from --tf-toast-ms, set per toast in components/ui/app-toaster.tsx), and
+   pauses while the toasts are hovered, like sonner's own timer. */
+@keyframes tf-toast-pop { from { scale: 0.9; } to { scale: 1; } }
+@keyframes tf-toast-timer { from { background-size: 100% 3px; } to { background-size: 0 3px; } }
+[data-sonner-toaster] [data-sonner-toast][data-styled='true']:not([data-type='loading']):not(.tf-toast-persist) {
+  /* !important: rich-colour toasts set the `background` shorthand later, which would wipe the bar. */
+  background-image: linear-gradient(color-mix(in srgb, currentColor 32%, transparent), color-mix(in srgb, currentColor 32%, transparent)) !important;
+  background-repeat: no-repeat !important;
+  background-position: left bottom !important;
+  background-size: 0 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-sonner-toaster] [data-sonner-toast] {
+    transition: transform 0.55s cubic-bezier(0.34, 1.5, 0.5, 1), opacity 0.25s ease, height 0.4s ease, box-shadow 0.2s ease;
+  }
+  /* The toast box itself is never scaled on the way in: sonner measures its height at
+     mount, and a scaled box measured short (the toast then shrank when hovered). The
+     scale is on its contents instead. */
+  [data-sonner-toaster] [data-sonner-toast][data-mounted='false'][data-y-position='top'] { --y: translateY(-18px); }
+  [data-sonner-toaster] [data-sonner-toast][data-mounted='false'][data-y-position='bottom'] { --y: translateY(18px); }
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true'] > * { animation: tf-toast-pop 0.5s cubic-bezier(0.34, 1.5, 0.5, 1) both; }
+  [data-sonner-toaster] [data-sonner-toast][data-removed='true'][data-front='true'][data-swipe-out='false'] {
+    --y: translateY(-6px) scale(0.9);
+    opacity: 0;
+    transition: transform 0.2s ease-in, opacity 0.2s ease-in, height 0.2s ease;
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true']:not([data-type='loading']):not(.tf-toast-persist) {
+    animation: tf-toast-timer var(--tf-toast-ms, 4500ms) linear forwards;
+  }
+  /* Same selector as the animation above, plus the hover state, so it wins: the bar holds
+     still exactly while sonner holds the toast open. */
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true']:not([data-type='loading']):not(.tf-toast-persist)[data-expanded='true'] { animation-play-state: paused; }
+}
+/* Reduced motion: no pop, and the bar sits still (not animated). */
+@media (prefers-reduced-motion: reduce) {
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true']:not([data-type='loading']):not(.tf-toast-persist) { background-size: 0 0; }
+}
 
 /* Reduced motion, app-wide: Tailwind's looping animations (spinners, pulsing
    placeholders, ping rings, bounces) stop even where a class list has no

@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 
 /** lucide's eye-off, animated in a loop: the eye blinks and the slash redraws
  *  itself. Keyframes: `.tf-eyeoff-*` in app/globals.css (still for reduced motion). */
-function EyeOffAnimatedIcon({ className = '' }: { className?: string }) {
+export function EyeOffAnimatedIcon({ className = '' }: { className?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

@@ -11,7 +11,9 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Copy, Search, Shield, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Search, Shield, X } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import { toast } from 'sonner';
 import AppModal from '@/components/ui/app-modal';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -173,6 +175,7 @@ export default function FileDisputeModal({
   const [step, setStep] = useState<1 | 2 | 'sent'>(1);
   /** The sent dispute's id (for its reference), when the API returned one. */
   const [sentId, setSentId] = useState<string | null>(null);
+  const [refCopied, flashRef] = useCopiedFlag();
   /* Search: the API has no search, so a query scans the latest charges
      (SCAN_PAGES × SCAN_PAGE_SIZE of the chosen type) and filters them here.
      `searchResults` null = no search; the list pages as usual. */
@@ -681,11 +684,11 @@ export default function FileDisputeModal({
           <IconButton bare label="Copy reference" type="button"
             onClick={() => {
               navigator.clipboard.writeText(shortRef(sentId))
-                .then(() => toast.success('Reference copied'))
+                .then(() => { flashRef(); toast.success('Reference copied'); })
                 .catch(err => showErrorToast(err, "Couldn't copy the reference"));
             }}
             className="inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-500 hover:text-brand-blue">
-            <Copy className="h-3.5 w-3.5" />
+            <CopyIcon copied={refCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
           </IconButton>
         </div>
       )}

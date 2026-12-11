@@ -15,9 +15,10 @@ import {
   ArrowLeft, Download, Mail, Phone, MapPin, Briefcase, Calendar, Award,
   Languages, Star, Edit2, Trash2, Send, Building2, GraduationCap, Code,
   ChevronRight, ExternalLink, Globe, FileText, Clock, History,
-  User, File, HardDrive, Loader2, Share2, Copy, Check, ChevronDown, ChevronUp,
+  User, File, HardDrive, Loader2, Share2, ChevronDown, ChevronUp,
   AlignLeft, Hash, X, Eye, Sparkles, Paperclip, ClipboardList, Video, Archive, UserX, RefreshCw
 } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function FullResumeContent({ text }: { text: string }) {
@@ -81,7 +82,7 @@ function FullResumeContent({ text }: { text: string }) {
   const handleCopy = async () => {
     await navigator.clipboard.writeText(text);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   const maxHeight = isExpanded ? 'max-h-[2000px]' : 'max-h-96';
@@ -132,7 +133,7 @@ function FullResumeContent({ text }: { text: string }) {
             onClick={handleCopy}
             className="flex items-center gap-1 px-3 py-1.5 text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors"
           >
-            {copied ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3" />}
+            <CopyIcon copied={copied} className="w-3 h-3" checkClassName="text-green-600" />
             {copied ? 'Copied!' : 'Copy'}
           </button>
         </div>
