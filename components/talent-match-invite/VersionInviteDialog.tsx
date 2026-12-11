@@ -36,9 +36,20 @@ import dynamic from 'next/dynamic';
    that click: statically they were ~570 KB gzipped of the ~920 KB this popup
    warms on every dashboard page (ConfigurePreviewDialog alone pulls the AI
    interview details + evaluation report + recharts). */
-const AssessmentConfigureModal = dynamic(() => import('@/components/AssessmentConfigureModal'), { ssr: false, loading: () => null });
+/* While an editor's code loads: the invite popup's own dimmed backdrop and a
+   spinner. The popup and its backdrop hide the moment an editor is set to
+   open, so with nothing here the page behind flashed undimmed until the
+   editor drew its own backdrop. */
+function EditorLoading() {
+  return (
+    <div role="status" aria-label="Loading" className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm">
+      <Loader2 className="w-6 h-6 text-white animate-spin motion-reduce:animate-none" aria-hidden="true" />
+    </div>
+  );
+}
+const AssessmentConfigureModal = dynamic(() => import('@/components/AssessmentConfigureModal'), { ssr: false, loading: () => <EditorLoading /> });
 const ConfigurePreviewDialog = dynamic(() => import('@/components/ai-interview/ConfigurePreviewDialog'), { ssr: false, loading: () => null });
-const AIInterviewWizardDialog = dynamic(() => import('@/components/ai-interview/AIInterviewWizardDialog'), { ssr: false, loading: () => null });
+const AIInterviewWizardDialog = dynamic(() => import('@/components/ai-interview/AIInterviewWizardDialog'), { ssr: false, loading: () => <EditorLoading /> });
 import { AssessmentJobStatusBadge, VersionPill } from '@/components/assessments/AllAssessmentsTable';
 import { formatJobVersionExperience } from '@/components/assessments/AssessmentVersionHistoryPanel';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
@@ -371,6 +382,10 @@ export default function VersionInviteDialog({
   };
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  /* Every way out of the confirm. "+ Create new" keeps the panel hidden while
+     its "Create vN?" is up (see chooseJobToCreate); backing out of it shows
+     the panel again, on the picked job's versions. */
+  const cancelConfirm = () => { setConfirm(null); setOpeningEditor(false); };
   const [creating, setCreating] = useState(false);
   /* The job's first assessment, being configured in the Configure popup. */
   /* "+ Create new" → Continue: from the press until the Configure popup /
@@ -464,16 +479,20 @@ export default function VersionInviteDialog({
     setError((err as Error)?.message || `Could not load ${label.singular.toLowerCase()} versions.`);
     return null;
   };
-  const fetchVersions = (): Promise<InviteVersion[] | null> => {
-    if (!job) return Promise.resolve(null);
-    if (!spansJob) return loadVersions(kind, job.jdId).then((own) => applyVersions(own), applyLoadError);
-    return Promise.all([loadVersions(kind, job.jdId), loadJobAssessmentVersions(job.jdId).catch(() => null)])
+  /* `forJob`: for a caller holding a closure older than the job — "+ Create
+     new" builds its "Create vN?" before the picked job has rendered, so its
+     `job` is still null and a plain reload() read nothing (the draft was
+     made but its editor never opened). */
+  const fetchVersions = (forJob: InviteJob | null = job): Promise<InviteVersion[] | null> => {
+    if (!forJob) return Promise.resolve(null);
+    if (!spansJob) return loadVersions(kind, forJob.jdId).then((own) => applyVersions(own), applyLoadError);
+    return Promise.all([loadVersions(kind, forJob.jdId), loadJobAssessmentVersions(forJob.jdId).catch(() => null)])
       .then(([own, wide]) => applyVersions(own, wide), applyLoadError);
   };
-  const reload = () => {
+  const reload = (forJob: InviteJob | null = job) => {
     setLoading(true);
     setError(null);
-    return fetchVersions();
+    return fetchVersions(forJob);
   };
 
   // State is written in the reply's callbacks; `loading` is set where the job is set.
@@ -651,7 +670,7 @@ export default function VersionInviteDialog({
     if (viewingInterviewId) { setViewingInterviewId(null); pushGuard(); return; }
     // An editor over the popup keeps its unsaved work: Back is held.
     if (editing || creatingFirst || wizardHref) { pushGuard(); return; }
-    if (confirm) { if (!confirmBusy) setConfirm(null); pushGuard(); return; }
+    if (confirm) { if (!confirmBusy) cancelConfirm(); pushGuard(); return; }
     if (!bulkJob && addedCount > 0) { pushGuard(); askDiscard(); return; }
     onClose();
   });
@@ -705,7 +724,7 @@ export default function VersionInviteDialog({
     if (viewing) { setViewing(null); return; }
     if (viewingInterviewId) return;
     if (editing || creatingFirst || wizardHref) return;
-    if (confirm && !confirmBusy) setConfirm(null);
+    if (confirm && !confirmBusy) cancelConfirm();
     else requestClose();
   });
   useEffect(() => {
@@ -788,12 +807,12 @@ export default function VersionInviteDialog({
       run: async () => {
         setCreating(true);
         try {
-          const fresh = (await reload()) ?? list;
+          const fresh = (await reload(forJob)) ?? list;
           const why = createBlockedReason(fresh, perms, kind);
           if (why) { toast.error(why); return; }
           const draftId = await duplicateVersion(fresh[0]);
           toast.success(`v${nextVersionNumber(fresh)} created as a draft.`);
-          const listed = await reload();
+          const listed = await reload(forJob);
           const draft = listed?.find((v) => v.id === draftId);
           if (kind === 'assessment' && draft) {
             try {
@@ -833,9 +852,12 @@ export default function VersionInviteDialog({
         const why = createBlockedReason(list, perms, kind);
         if (why) toast.info(why);
         else handleCreate(list, picked);
-        // Only the first assessment waits for its topics (handleCreate clears
-        // it then); the wizard opens now, a new version asks here first.
-        if (why || list.length > 0 || kind !== 'assessment') setOpeningEditor(false);
+        // Stays hidden until the editor opens: the first assessment clears it
+        // once its topics are in (handleCreate), the first interview's wizard
+        // opens now, and a new version's "Create vN?" shows on its own over
+        // the dimmed page — the version step and its "Next: Add candidates"
+        // used to flash up behind it. Its Cancel / run clear it.
+        if (why || (list.length === 0 && kind !== 'assessment')) setOpeningEditor(false);
       }, (err) => {
         setOpeningEditor(false);
         showErrorToast(err, `Couldn't start a new ${kindInText}`);
@@ -907,6 +929,9 @@ export default function VersionInviteDialog({
       showErrorToast(err, `Couldn't ${confirm.confirmText.toLowerCase()}`);
     } finally {
       setConfirmBusy(false);
+      // "+ Create new": the panel stayed hidden through the run. An editor it
+      // opened keeps it hidden (editorOpen); a failed / blocked run shows it.
+      setOpeningEditor(false);
     }
   };
 
@@ -1438,9 +1463,16 @@ export default function VersionInviteDialog({
     <>
       {/* The Configure Assessment popup / AI Interview wizard (create / edit)
           opens over this one: hidden meanwhile, so the two never show through
-          each other. */}
+          each other. transition-none on the backdrop and the panel: their
+          duration-200 (for the opening animation) also sets a 200ms
+          transition on `all`, visibility included, so `invisible` took 200ms
+          to apply and the version step / "Next: Add candidates" flashed. */}
       <div
-        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200'} ${editorOpen ? 'invisible' : ''}`}
+        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200 transition-none'} ${editorOpen ? 'invisible' : ''}`}
+        // The editor opening over the popup takes over this dimmed backdrop:
+        // it skips its own backdrop fade (see modal-motion.ts), so the page
+        // is never shown undimmed between the two.
+        data-backdrop-handoff={editorOpen ? '' : undefined}
         onClick={minimizing ? undefined : requestClose}
       />
       <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''} ${editorOpen || openingEditor ? 'invisible' : ''}`}>
@@ -1449,7 +1481,7 @@ export default function VersionInviteDialog({
           role="dialog"
           aria-modal="true"
           aria-labelledby="version-invite-title"
-          className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 ${inSteps ? 'max-sm:overflow-y-auto max-sm:overscroll-contain' : ''} relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[70rem] 2xl:max-w-[75rem] h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] 2xl:h-[min(50rem,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}
+          className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 ${inSteps ? 'max-sm:overflow-y-auto max-sm:overscroll-contain' : ''} relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[70rem] 2xl:max-w-[75rem] h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] 2xl:h-[min(50rem,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200 transition-none'}`}
         >
           {/* Header: what this is, and the units it spends. No X — the
               footer's Cancel closes (the popup standard). While a send runs,
@@ -1528,10 +1560,18 @@ export default function VersionInviteDialog({
                               here ? 'font-semibold text-gray-900 dark:text-slate-50' : open ? 'font-medium text-brand-blue hover:underline underline-offset-2' : 'font-medium text-gray-500 dark:text-slate-500'
                             }`}
                           >
-                            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                              here || done ? 'bg-brand-blue text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'
-                            }`}>
-                              {done ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
+                            <span className="relative flex h-6 w-6 shrink-0">
+                              {here && (
+                                <>
+                                  <span aria-hidden className="tf-invite-step-ripple" />
+                                  <span aria-hidden className="tf-invite-step-ripple tf-invite-step-ripple--late" />
+                                </>
+                              )}
+                              <span className={`relative flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                                here || done ? 'bg-brand-blue text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'
+                              }`}>
+                                {done ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
+                              </span>
                             </span>
                             <span className={here ? 'min-w-0 truncate max-sm:hidden' : 'max-lg:hidden'}>{stepLabel(s, label.singular)}</span>
                           </button>
@@ -2001,8 +2041,12 @@ export default function VersionInviteDialog({
                absolute overlay would sit at the top of the scrolled content
                (popup clipped, half the page undimmed). Fixed covers the screen
                the user is actually looking at; sm+ keeps the in-panel overlay.
-               Phones show the confirm as a bottom sheet, like every AlertDialog. */
-            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-end justify-center overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6 max-sm:p-0">
+               Phones show the confirm as a bottom sheet, like every AlertDialog.
+               While "+ Create new" keeps the panel hidden, the confirm shows by
+               itself (visible overrides the panel's invisible), fixed over the
+               popup's own dimmed backdrop, without the white veil that would
+               draw an empty panel around it. */
+            <div className={`${openingEditor ? 'visible fixed z-[60] max-sm:bg-gray-900/40 max-sm:dark:bg-black/60' : 'absolute max-sm:fixed z-20 max-sm:z-[60] bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px]'} inset-0 flex items-center max-sm:items-end justify-center overscroll-contain p-4 sm:p-6 max-sm:p-0`}>
               {confirm.discard ? (
                 /* Discard: no corner X — Cancel keeps editing, the red button
                    discards and closes. */
@@ -2026,7 +2070,7 @@ export default function VersionInviteDialog({
                     </p>
                   </div>
                   <div className="mt-5 grid grid-cols-2 gap-3 max-sm:flex max-sm:flex-col-reverse">
-                    <Button variant="secondary" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">
+                    <Button variant="secondary" onClick={cancelConfirm} disabled={confirmBusy} className="w-full">
                       {confirm.cancelText ?? 'Cancel'}
                     </Button>
                     <Button
@@ -2046,7 +2090,7 @@ export default function VersionInviteDialog({
                 <h3 id="version-invite-confirm" className="tf-section-title">{confirm.title}</h3>
                 <p className="mt-1.5 tf-body-secondary">{confirm.message}</p>
                 <div className="mt-4 grid grid-cols-2 gap-2 max-sm:flex max-sm:flex-col-reverse">
-                  <Button variant="secondary" size="sm" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
+                  <Button variant="secondary" size="sm" onClick={cancelConfirm} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
                   <Button
                     variant={confirm.destructive ? 'destructive' : 'primary'}
                     size="sm"

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ArrowUpRight, CheckCheck, Hash, Loader2, Lock, Reply, Send } from 'lucide-react';
 import { ChatAnimatedIcon } from '@/components/icons/HeaderAnimatedIcons';
 import { toast } from 'sonner';
@@ -63,6 +63,7 @@ interface HeaderChatMenuProps {
 
 export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, currentUserId }: HeaderChatMenuProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -187,7 +188,11 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
 
   const openConversation = (conv?: Channel) => {
     close();
-    router.push(chatHref(conv?.id));
+    /* Already on Chat: the page opens `?channel=` and then takes it off the
+       address, so a push would leave a second `/chat` entry that Back seems
+       to ignore. Replace in place there. */
+    if (pathname === '/chat') router.replace(chatHref(conv?.id));
+    else router.push(chatHref(conv?.id));
   };
 
   const partnerOf = (conv: Channel) =>

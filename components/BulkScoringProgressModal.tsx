@@ -602,20 +602,33 @@ export default function BulkScoringProgressModal({
   const jobVersionOptions = Array.from(
     new Set(progressData.map(item => item.jobVersion).filter((v): v is number => v !== undefined))
   ).filter(isAllowedVersion).sort((a, b) => b - a);
-  const matchStatusOptions = (['Exact Match', 'Partial Match', 'No Match'] as const)
-    .filter(status => progressData.some(item => item.matchResult === status));
+  /* Every match status and every resume version (a resume keeps up to five,
+     as the duplicate-upload limit says), not only those in the rows so far:
+     a live run fills them in as it goes, and the choices shouldn't grow under
+     the recruiter. A choice with no rows yet simply shows an empty list. */
+  const matchStatusOptions = ['Exact Match', 'Partial Match', 'No Match'] as const;
   // The version the Resume Version column prints (v1 when absent).
   const resumeVersionOptions = Array.from(
-    new Set(progressData.map(item => item.resumeVersion ?? 1))
+    new Set([1, 2, 3, 4, 5, ...progressData.map(item => item.resumeVersion ?? 1)])
   ).sort((a, b) => a - b);
   const jobTitleOptions = Array.from(
     new Set(progressData.map(item => item.jobTitle).filter(Boolean))
   ).sort((a, b) => a.localeCompare(b));
+  /* Scored From / To only when the rows were scored on more than one day (in
+     IST, as the Scored column prints them) — a job's View Progress over time.
+     A single run is scored within one day, where a range has nothing to
+     narrow and would only hide the rows still waiting. While hidden, a range
+     saved from an earlier view is ignored, not erased. */
+  const showScoredDateRange = new Set(
+    progressData.flatMap(item => (item.scoredDateTime ? [formatDateTimeIST(item.scoredDateTime).date] : [])),
+  ).size > 1;
+  const activeScoredFrom = showScoredDateRange ? scoredFrom : '';
+  const activeScoredTo = showScoredDateRange ? scoredTo : '';
   const activeExtraFilterCount =
     (scoredByFilter !== 'all' ? 1 : 0) +
     (jobVersionFilter !== 'all' ? 1 : 0) +
-    (scoredFrom !== '' ? 1 : 0) +
-    (scoredTo !== '' ? 1 : 0) +
+    (activeScoredFrom !== '' ? 1 : 0) +
+    (activeScoredTo !== '' ? 1 : 0) +
     (matchStatusFilter !== 'all' ? 1 : 0) +
     (resumeVersionFilter !== 'all' ? 1 : 0) +
     (jobCodeFilter.trim() !== '' ? 1 : 0) +
@@ -639,8 +652,8 @@ export default function BulkScoringProgressModal({
     sourceFilter !== 'all' && { key: 'source', label: 'Source', value: SOURCE_CHIP_LABELS[sourceFilter] ?? sourceFilter, onRemove: () => setSourceFilter('all') },
     scoredByFilter !== 'all' && { key: 'scoredBy', label: 'Scored By', value: scoredByFilter, onRemove: () => setScoredByFilter('all') },
     jobVersionFilter !== 'all' && { key: 'jobVersion', label: 'Job Version', value: `v${jobVersionFilter}`, onRemove: () => setJobVersionFilter('all') },
-    scoredFrom !== '' && { key: 'scoredFrom', label: 'Scored From', value: formatChipDate(scoredFrom), onRemove: () => setScoredFrom('') },
-    scoredTo !== '' && { key: 'scoredTo', label: 'Scored To', value: formatChipDate(scoredTo), onRemove: () => setScoredTo('') },
+    activeScoredFrom !== '' && { key: 'scoredFrom', label: 'Scored From', value: formatChipDate(activeScoredFrom), onRemove: () => setScoredFrom('') },
+    activeScoredTo !== '' && { key: 'scoredTo', label: 'Scored To', value: formatChipDate(activeScoredTo), onRemove: () => setScoredTo('') },
     matchStatusFilter !== 'all' && { key: 'matchStatus', label: 'Match Status', value: matchStatusFilter, onRemove: () => setMatchStatusFilter('all') },
     resumeVersionFilter !== 'all' && { key: 'resumeVersion', label: 'Resume Version', value: `v${resumeVersionFilter}`, onRemove: () => setResumeVersionFilter('all') },
     jobCodeFilter.trim() !== '' && { key: 'jobCode', label: 'Job ID', value: jobCodeFilter.trim(), onRemove: () => setJobCodeFilter('') },
@@ -690,8 +703,8 @@ export default function BulkScoringProgressModal({
        hasn't been scored yet has no date, so it drops out once a range is
        set. */
     const scoredAt = item.scoredDateTime ? item.scoredDateTime.getTime() : null;
-    const fromTime = scoredFrom ? new Date(scoredFrom + 'T00:00:00').getTime() : null;
-    const toTime = scoredTo ? new Date(scoredTo + 'T23:59:59.999').getTime() : null;
+    const fromTime = activeScoredFrom ? new Date(activeScoredFrom + 'T00:00:00').getTime() : null;
+    const toTime = activeScoredTo ? new Date(activeScoredTo + 'T23:59:59.999').getTime() : null;
     const matchesScoredDate =
       (fromTime === null && toTime === null) ||
       (scoredAt !== null &&
@@ -1311,12 +1324,13 @@ export default function BulkScoringProgressModal({
                closing without Apply drops it. Each select appears only when
                the rows carry that field. */
             onFiltersOpenChange={(open) => {
-              if (open) setMoreDraft({ scoredBy: scoredByFilter, jobVersion: jobVersionFilter, scoredFrom, scoredTo, matchStatus: matchStatusFilter, resumeVersion: resumeVersionFilter, jobCode: jobCodeFilter, jobTitle: jobTitleFilter });
+              if (open) setMoreDraft({ scoredBy: scoredByFilter, jobVersion: jobVersionFilter, scoredFrom: activeScoredFrom, scoredTo: activeScoredTo, matchStatus: matchStatusFilter, resumeVersion: resumeVersionFilter, jobCode: jobCodeFilter, jobTitle: jobTitleFilter });
               setShowMoreFilters(open);
             }}
             filtersPopover={
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  {showScoredDateRange && (
                   <FilterRangeRow>
                   <div>
                     <label className="block tf-label mb-1.5">Scored From</label>
@@ -1327,6 +1341,7 @@ export default function BulkScoringProgressModal({
                     <DateField value={moreDraft.scoredTo} min={moreDraft.scoredFrom || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredTo: v }))} />
                   </div>
                   </FilterRangeRow>
+                  )}
                   {/* Job ID / Job Title — only with their columns (rows spanning several jobs). */}
                   {showJobIdTitleColumns && (
                     <div>

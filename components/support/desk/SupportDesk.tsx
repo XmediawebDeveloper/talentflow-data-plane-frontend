@@ -10,6 +10,7 @@
    Deep links: ?tab=external|team|unit-disputes, ?ticket=<id>. */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { BookOpen, Columns3, Headphones, ListChecks, Lock, Mail, Scale, Table2, Users } from 'lucide-react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
@@ -48,12 +49,12 @@ function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: V
   const [creating, setCreating] = useState(false);
   const [forwarding, setForwarding] = useState<Ticket | null>(null);
 
-  // ?ticket=<id> — open it once.
-  const linked = useRef(false);
+  // ?ticket=<id> — open it once per id (a later link to another ticket opens too).
+  const linked = useRef<string | null>(null);
   const { open } = desk;
   useEffect(() => {
-    if (!openTicketId || linked.current) return;
-    linked.current = true;
+    if (!openTicketId || linked.current === openTicketId) return;
+    linked.current = openTicketId;
     void open(openTicketId);
   }, [openTicketId, open]);
 
@@ -109,7 +110,9 @@ export default function SupportDesk() {
   const [ticketLink, setTicketLink] = useState<string | null>(null);
 
   // Deep links: ?tab= (wins over the remembered tab) and ?ticket=. Applied
-  // once, then removed from the address bar.
+  // on landing and again when a link to this page is followed while it is
+  // open (a notification), then removed from the address bar.
+  const searchParams = useSearchParams();
   useEffect(() => {
     const url = new URL(window.location.href);
     const t = url.searchParams.get('tab');
@@ -123,7 +126,7 @@ export default function SupportDesk() {
       url.searchParams.delete('ticket');
       window.history.replaceState(window.history.state, '', url.pathname + url.search);
     }
-  }, []);
+  }, [searchParams]);
 
   // Role not known yet — don't flash the wrong tabs.
   if (!user) return null;

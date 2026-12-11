@@ -50,7 +50,7 @@ const RATING_ROWS: readonly {
   Icon: LucideIcon;
   iconClass: string;
 }[] = [
-  { key: "overall", label: "How was your interview experience?", hint: "Rate your overall experience.", Icon: Star, iconClass: "text-warning fill-warning" },
+  { key: "overall", label: "How was your interview experience?", hint: "Rate your overall experience.", Icon: Star, iconClass: "text-amber-400 fill-amber-400" },
   { key: "question_quality", label: "How would you rate the interview questions?", hint: "Were the questions relevant and well-structured?", Icon: FileText, iconClass: "text-info" },
   { key: "ai_experience", label: "How was your experience interacting with the AI interviewer?", hint: "Tell us how the conversation with the AI interviewer felt.", Icon: Laptop, iconClass: "text-success" },
 ];
@@ -107,27 +107,29 @@ function StarRating({ label, hint, Icon, iconClass, value, onChange, disabled }:
       <div
         role="radiogroup"
         aria-label={label}
-        className="flex items-center gap-1 sm:gap-1.5"
+        className="flex items-center gap-1.5 sm:gap-2"
         onMouseLeave={() => setHovered(0)}
       >
         {[1, 2, 3, 4, 5].map((star) => {
           const full = shown >= star;
           const half = !full && shown >= star - 0.5;
           return (
-            <span key={star} className="relative inline-block w-7 h-7">
-              <Star className="absolute inset-0 w-7 h-7 fill-transparent text-muted-foreground dark:text-gray-300" />
+            <span
+              key={star}
+              className="relative inline-block w-5 h-5 transition-transform duration-300 ease-[cubic-bezier(.34,1.56,.64,1)] hover:-translate-y-0.5 hover:scale-125 motion-reduce:transition-none motion-reduce:hover:transform-none"
+            >
+              <Star strokeWidth={1.6} className="absolute inset-0 w-5 h-5 fill-transparent text-gray-300 dark:text-slate-600" />
               {/* Filled star clipped to 50% for a half, 100% for a full one.
                   Clipping a real star keeps the shape identical to the outline
-                  — a separate "half star" glyph never lines up exactly. */}
-              {(full || half) && (
-                <span
-                  className="absolute inset-y-0 left-0 overflow-hidden"
-                  style={{ width: full ? "100%" : "50%" }}
-                  aria-hidden="true"
-                >
-                  <Star className="w-7 h-7 fill-warning text-warning transition-colors" />
-                </span>
-              )}
+                  — a separate "half star" glyph never lines up exactly. The
+                  clip's width eases, so a rating fills in rather than jumping. */}
+              <span
+                className="absolute inset-y-0 left-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none"
+                style={{ width: full ? "100%" : half ? "50%" : "0%" }}
+                aria-hidden="true"
+              >
+                <Star strokeWidth={1.6} className="w-5 h-5 fill-amber-300 text-amber-400" />
+              </span>
               {[star - 0.5, star].map((v, idx) => (
                 <button
                   key={v}
@@ -256,7 +258,7 @@ export default function InterviewFeedbackModal({
 
   return (
     <ModalA11y innerDialog closeOnEscape={false}><div
-      className="fixed inset-0 z-[400] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[400] flex items-center justify-center max-sm:items-end bg-black/50 backdrop-blur-sm p-4 max-sm:p-0"
       // Backdrop click dismisses; clicks inside the card must not bubble here.
       onClick={() => { if (!submitting) handleClose(); }}
     >
@@ -264,7 +266,7 @@ export default function InterviewFeedbackModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="feedback-title"
-        className="bg-white rounded-2xl shadow-xl w-full max-w-[95vw] sm:max-w-lg md:max-w-xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden"
+        className="bg-white rounded-2xl shadow-xl w-full max-w-[95vw] sm:max-w-lg md:max-w-xl max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
         onClick={(e) => e.stopPropagation()}
       >
         {submitted ? (
@@ -351,13 +353,13 @@ export default function InterviewFeedbackModal({
               )}
             </div>
 
-            <div className="shrink-0 flex items-center justify-end gap-2 sm:gap-3 px-5 sm:px-6 py-4 border-t border-border">
+            <div className="shrink-0 flex items-center justify-end gap-2 sm:gap-3 px-5 sm:px-6 py-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:flex-col-reverse max-sm:items-stretch border-t border-border">
               <Button
                 type="button"
                 variant="secondary"
                 onClick={handleClose}
                 disabled={submitting}
-                className="border-transparent bg-transparent text-gray-600 hover:text-gray-900 hover:bg-[var(--surface-hover)]"
+                className="max-sm:w-full border-transparent bg-transparent text-gray-600 hover:text-gray-900 hover:bg-[var(--surface-hover)]"
               >
                 Skip
               </Button>
@@ -366,7 +368,7 @@ export default function InterviewFeedbackModal({
                 variant="primary"
                 onClick={handleSubmit}
                 disabled={!canSubmit}
-                className="flex-1 sm:flex-none sm:px-6"
+                className="max-sm:w-full sm:px-6"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 {submitting ? "Submitting…" : "Submit Feedback"}

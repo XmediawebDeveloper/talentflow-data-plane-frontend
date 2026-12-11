@@ -307,6 +307,9 @@ function JobDetailsContent() {
     useState<{ id: string; isHistorical: boolean } | null>(null);
 
   useEffect(() => {
+    // A tab the edit-blocked dialog opened belongs to that job only: another
+    // id (Back / Forward, Previous / Next) opens on its own URL's tab.
+    setTabOverride(null);
     if (jobId) {
       // Initial load of this JD: the one read that records JD_VIEWED.
       fetchJobDetails(true);

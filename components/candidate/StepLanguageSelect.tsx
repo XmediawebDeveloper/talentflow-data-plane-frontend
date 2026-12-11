@@ -38,17 +38,19 @@ export default function StepLanguageSelect({
       </div>
 
       <div className="tf-card-soft overflow-hidden">
-        <div className="bg-gray-800 px-6 py-4 flex items-center gap-3">
-          <MessageSquare className="w-5 h-5 text-white" />
+        <div className="px-4 sm:px-6 py-4 flex items-center gap-3 border-b border-gray-100">
+          <span className="w-9 h-9 shrink-0 rounded-lg bg-brand-blue/10 flex items-center justify-center" aria-hidden="true">
+            <MessageSquare className="w-5 h-5 text-brand-blue" />
+          </span>
           <div>
-            <h3 className="text-white font-semibold">Interview Language</h3>
-            <p className="text-gray-300 text-xs">
+            <h3 className="font-semibold text-gray-900">Interview Language</h3>
+            <p className="tf-hint">
               Select the language you are most comfortable with
             </p>
           </div>
         </div>
 
-        <div className="p-4 sm:p-6 space-y-5">
+        <div className="p-4 sm:p-6">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {availableLanguages.map((lang) => {
               const isSelected = lang === selectedLanguage;
@@ -82,10 +84,6 @@ export default function StepLanguageSelect({
               );
             })}
           </div>
-
-          <p className="text-sm text-success font-medium">
-            Current Selection: {selectedLanguage}
-          </p>
         </div>
       </div>
 
