@@ -33,7 +33,7 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'left_out', label: 'Not selected' },
   { value: 'skipped', label: 'Needs attention' },
 ];
-const PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 /* "Select all / Deselect all" read every matching row's key, this many a request. */
 const KEY_PAGE = 200;
 
@@ -74,6 +74,7 @@ export default function InviteReviewStep({
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [data, setData] = useState<BulkInviteReviewPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   /* The request the shown page answers; anything newer is still loading. */
@@ -87,7 +88,7 @@ export default function InviteReviewStep({
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const requestKey = JSON.stringify({ request, leftOut: Object.keys(leftOut).sort(), view, group, search, page });
+  const requestKey = JSON.stringify({ request, leftOut: Object.keys(leftOut).sort(), view, group, search, page, pageSize });
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
@@ -98,7 +99,7 @@ export default function InviteReviewStep({
       group: group || undefined,
       search: search || undefined,
       page,
-      page_size: PAGE_SIZE,
+      page_size: pageSize,
     }, controller.signal)
       .then((res) => {
         if (cancelled) return;
@@ -446,11 +447,11 @@ export default function InviteReviewStep({
       {data && data.total > 0 && (
         <ListPagination
           currentPage={data.page}
-          itemsPerPage={PAGE_SIZE}
+          itemsPerPage={pageSize}
           totalItems={data.total}
           onPageChange={setPage}
-          onItemsPerPageChange={() => setPage(1)}
-          pageSizeOptions={[PAGE_SIZE]}
+          onItemsPerPageChange={setPageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           itemLabel="candidates"
           compact
           attached
