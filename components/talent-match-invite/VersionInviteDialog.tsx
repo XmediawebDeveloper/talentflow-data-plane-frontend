@@ -373,6 +373,10 @@ export default function VersionInviteDialog({
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   /* The job's first assessment, being configured in the Configure popup. */
+  /* "+ Create new" → Continue: from the press until the Configure popup /
+     AI Interview wizard opens, this popup's panel stays hidden, so its
+     version step never flashes under the one opening. */
+  const [openingEditor, setOpeningEditor] = useState(false);
   const [creatingFirst, setCreatingFirst] = useState<{ topics: ComponentProps<typeof AssessmentConfigureModal>['topicSettings'] | null } | null>(null);
   /* AI interview create / edit: the wizard, in its popup, from this address. */
   const [wizardHref, setWizardHref] = useState<string | null>(null);
@@ -768,7 +772,7 @@ export default function VersionInviteDialog({
       void api.get('/assessments/settings/topics')
         .then((res) => res?.data ?? null, () => null)
         .then((topics) => setCreatingFirst({ topics }))
-        .finally(() => setCreating(false));
+        .finally(() => { setCreating(false); setOpeningEditor(false); });
       return;
     }
     if (list.length === 0) {
@@ -823,12 +827,19 @@ export default function VersionInviteDialog({
     setLoading(true);
     bodyRef.current?.scrollTo({ top: 0 });
     setCreating(true);
+    setOpeningEditor(true);
     loadVersions(kind, picked.jdId)
       .then((list) => {
         const why = createBlockedReason(list, perms, kind);
         if (why) toast.info(why);
         else handleCreate(list, picked);
-      }, (err) => showErrorToast(err, `Couldn't start a new ${kindInText}`))
+        // Only the first assessment waits for its topics (handleCreate clears
+        // it then); the wizard opens now, a new version asks here first.
+        if (why || list.length > 0 || kind !== 'assessment') setOpeningEditor(false);
+      }, (err) => {
+        setOpeningEditor(false);
+        showErrorToast(err, `Couldn't start a new ${kindInText}`);
+      })
       .finally(() => setCreating(false));
   };
   const handleAction = (v: InviteVersion, item: VersionActionItem) => {
@@ -1421,13 +1432,18 @@ export default function VersionInviteDialog({
     danger: 'border-destructive-line bg-destructive-subtle text-destructive',
   };
 
+  const editorOpen = !!(creatingFirst || editing || wizardHref);
+
   return (
     <>
+      {/* The Configure Assessment popup / AI Interview wizard (create / edit)
+          opens over this one: hidden meanwhile, so the two never show through
+          each other. */}
       <div
-        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200'}`}
+        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200'} ${editorOpen ? 'invisible' : ''}`}
         onClick={minimizing ? undefined : requestClose}
       />
-      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''}`}>
+      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''} ${editorOpen || openingEditor ? 'invisible' : ''}`}>
         <div
           ref={dialogRef}
           role="dialog"
