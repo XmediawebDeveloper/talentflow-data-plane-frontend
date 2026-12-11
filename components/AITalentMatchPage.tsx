@@ -3073,6 +3073,14 @@ export default function AITalentMatchPage({
   const resultsUrlView = searchParams.get('view');
   const urlWantsResults = !!searchParams.get('jdId') && (resultsUrlView === 'results' || resultsUrlView === 'details');
   const resultsPageReady = listStateRestored && (!urlWantsResults || viewMode === 'results');
+  /* Landing on a job's results (Back from a resume, a deep link): the page
+     starts on the list view and opens the job a few renders later, once the
+     jobs load — which flashed the Matched Jobs list in between. Until a view
+     is chosen, a skeleton stands in. Read on mount only, so a later move to
+     the list (whose URL updates a moment after the screen) never shows it; it
+     ends once a view is chosen or the URL stops naming a job (Back). */
+  const [awaitingUrlResults, setAwaitingUrlResults] = useState(urlWantsResults);
+  if (awaitingUrlResults && (viewMode !== 'history' || !urlWantsResults)) setAwaitingUrlResults(false);
   useResetPageOnChange(
     [searchQuery, filterRatingBand, filterScored, filterExperienceMin, filterExperienceMax, sortBy, filterCandidateId, filterUploadedBy, filterResumeVersion, filterUploadDateFrom, filterUploadDateTo, resultsHistoryId, viewMode],
     () => setCurrentPage(1),
@@ -3328,6 +3336,23 @@ export default function AITalentMatchPage({
             }}
           />
         )}
+      </main>
+    );
+  }
+
+  if (viewMode === 'history' && awaitingUrlResults) {
+    return (
+      <main className="tf-page">
+        <div className="mx-auto w-full max-w-[1400px]">
+          <div className="tf-page-sheet">
+            <div role="status" aria-label="Loading match results" className="space-y-4">
+              <Skeleton className="h-5 w-64 max-w-full motion-reduce:animate-none" />
+              <Skeleton className="h-28 w-full rounded-xl motion-reduce:animate-none" />
+              <Skeleton className="h-10 w-full rounded-lg motion-reduce:animate-none" />
+              <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-28', 'w-24', 'w-16']} />
+            </div>
+          </div>
+        </div>
       </main>
     );
   }
@@ -8587,9 +8612,20 @@ export default function AITalentMatchPage({
     const goodCount = matchedCandidates.filter(c => c.matchScore >= 70 && c.matchScore < 85).length;
     const moderateCount = matchedCandidates.filter(c => !c.resumeDeleted && c.matchScore < 70).length;
     const historyItemForSelectedJob = findHistoryByJd(selectedJob);
-    const isLoadingResultsFromHistory =
+    /* A job with matches whose candidates haven't arrived yet (neither loaded
+       nor failed) — e.g. Back from a resume, where the results open a render
+       before their request starts: still loading, not "No AI Match Results
+       Yet", which used to flash in between. */
+    const sessionForSelectedJob = selectedHistoryItem ?? historyItemForSelectedJob;
+    const awaitingSessionCandidates =
+      matchedCandidates.length === 0 &&
+      !!sessionForSelectedJob &&
+      sessionForSelectedJob.totalMatches > 0 &&
+      !historyCandidatesById[sessionForSelectedJob.id] &&
+      !failedHistorySessionIds.has(sessionForSelectedJob.id);
+    const isLoadingResultsFromHistory = awaitingSessionCandidates || (
       loadingHistorySessionId !== null &&
-      (loadingHistorySessionId === selectedHistoryItem?.id || loadingHistorySessionId === historyItemForSelectedJob?.id);
+      (loadingHistorySessionId === selectedHistoryItem?.id || loadingHistorySessionId === historyItemForSelectedJob?.id));
 
     return (
       <>
@@ -8765,7 +8801,9 @@ export default function AITalentMatchPage({
                   <div className="flex flex-wrap items-center gap-2 tf-meta">
                     <span className="inline-flex items-center gap-1">
                       <User className="w-3.5 h-3.5" />
-                      {matchedCandidates.filter(c => !c.resumeDeleted).length} matches
+                      {/* The session's own count until its candidates arrive, so it
+                          doesn't read "0 matches" and then jump. */}
+                      {awaitingSessionCandidates ? sessionForSelectedJob.totalMatches : matchedCandidates.filter(c => !c.resumeDeleted).length} matches
                     </span>
                     {/* Who ran this match — the session's `run_by_name`, the
                         same value the Matched Jobs row and Match History show.
