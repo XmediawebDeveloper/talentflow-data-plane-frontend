@@ -82,7 +82,7 @@ import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListCountBadge from '@/components/ui/list-count-badge';
-import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
+import FilterChips, { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import { FilterRangeRow } from '@/components/ui/filter-range-row';
@@ -148,6 +148,35 @@ const DEFAULT_CAND_JOB_SORT: CandJobSort = { key: 'date', dir: 'desc' };
 const experienceYears = (value: unknown): number | null => {
   const m = String(value ?? '').match(/\d+(\.\d+)?/);
   return m ? Number(m[0]) : null;
+};
+/** An experience range whose min is above its max — Apply stays off and this shows under the inputs. */
+const EXPERIENCE_RANGE_ERROR = 'Min experience cannot be more than max experience.';
+const experienceRangeError = (min: number | '', max: number | ''): string | null =>
+  min !== '' && max !== '' && min > max ? EXPERIENCE_RANGE_ERROR : null;
+/** A candidate's years as the filters read them (the results filter's rule): no number counts as 0. */
+const experienceForFilter = (value: unknown): number => parseFloat(String(value ?? '')) || 0;
+/** View by Job candidate filters (Mobile / Location / Experience), the same
+    rules the server's `build_job_where` candidate EXISTS uses — so the rows a
+    job's panel shows, and the rows its Actions run on, are those candidates. */
+const matchesJobCandidateFilters = (
+  c: { phone?: string; location?: string; experience?: unknown },
+  f: { phone: string; location: string; expMin: number | ''; expMax: number | '' },
+): boolean => {
+  const phone = f.phone.trim();
+  if (phone) {
+    const p = (c.phone || '').trim();
+    if (!p) return false;
+    const digits = phone.replace(/\D/g, '');
+    if (digits && !p.toLowerCase().includes(phone.toLowerCase()) && !p.replace(/\D/g, '').includes(digits)) return false;
+  }
+  const location = f.location.trim().toLowerCase();
+  if (location && !(c.location || '').toLowerCase().includes(location)) return false;
+  let { expMin, expMax } = f;
+  if (expMin !== '' && expMax !== '' && expMin > expMax) [expMin, expMax] = [expMax, expMin];
+  const years = experienceForFilter(c.experience);
+  if (expMin !== '' && years < expMin) return false;
+  if (expMax !== '' && years > expMax) return false;
+  return true;
 };
 
 /* The in-page scorecard's URL params, and its Prev / Next list's storage key. */
@@ -372,6 +401,9 @@ const RESULTS_COLUMNS: { id: string; label: string }[] = [
   { id: 'scoredStatus', label: 'Scored Status' },
 ];
 const RESULTS_COLUMNS_STORAGE_KEY = 'aiTalentMatch.results.hiddenColumns';
+/* Shown as a line under the candidate's name instead of columns of their own
+   (the table was wider than a laptop); Customize Columns still toggles them. */
+const RESULTS_UNDER_NAME_COLUMNS = ['email', 'phone'];
 
 /* View by Candidates / All Resumes filters, unfiltered — also what the More
    Filters popup's Clear all puts back. */
@@ -647,7 +679,7 @@ export default function AITalentMatchPage({
     }
   });
   const isResultColumnVisible = (id: string) => !hiddenResultColumns.includes(id);
-  const visibleResultColumnCount = RESULTS_COLUMNS.filter(col => !hiddenResultColumns.includes(col.id)).length + 2;
+  const visibleResultColumnCount = RESULTS_COLUMNS.filter(col => !hiddenResultColumns.includes(col.id) && !RESULTS_UNDER_NAME_COLUMNS.includes(col.id)).length + 2;
   const applyResultColumns = (enabledIds: string[]) => {
     const hidden = RESULTS_COLUMNS.map(col => col.id).filter(id => !enabledIds.includes(id));
     setHiddenResultColumns(hidden);
@@ -803,6 +835,25 @@ export default function AITalentMatchPage({
      once it resolves) when this specific session's candidates haven't been
      loaded yet — the same session-aware hydration Match Details relied on. */
   const openMatchResults = (item: MatchHistory, jobId: string) => {
+    // Another job (or another run of it): the previous list's ticks, search
+    // and filters don't belong to this one — a carried-over tick would be
+    // invited / scored against the wrong job. Nothing open yet (first open,
+    // or a return that just restored the saved filters): keep them.
+    const hadJob = !!selectedHistoryItem || selectedJob !== '';
+    if (hadJob && (item.id !== selectedHistoryItem?.id || jobId !== selectedJob)) {
+      setSelectedCandidates([]);
+      setSearchQuery('');
+      setFilterRatingBand('all');
+      setFilterScored('all');
+      setFilterExperienceMin('');
+      setFilterExperienceMax('');
+      setFilterCandidateId('');
+      setFilterUploadedBy('all');
+      setFilterResumeVersion('all');
+      setFilterUploadDateFrom('');
+      setFilterUploadDateTo('');
+      setResultsFilterDraft(null);
+    }
     setSelectedHistoryItem(item);
     setSelectedJob(jobId);
     const resolved = getResolvedHistoryCandidates(item);
@@ -1628,6 +1679,11 @@ export default function AITalentMatchPage({
      edit candidateSearch's draft — Apply commits it, closing without Apply
      drops it. Clear all empties just the popup's own fields. */
   const candidateDraft = candidateSearch.draftFilters;
+  // Inline, not experienceRangeError(): a call on the hook's values makes the
+  // React Compiler treat them as mutable and skip memoizing the queries above.
+  const candidateDraftExpError =
+    candidateDraft.expMin !== '' && candidateDraft.expMax !== '' && candidateDraft.expMin > candidateDraft.expMax
+      ? EXPERIENCE_RANGE_ERROR : null;
   const onCandidateFiltersOpenChange = (open: boolean) => {
     if (!open) candidateSearch.discardDraft();
     setShowCandidateFilters(open);
@@ -2927,8 +2983,11 @@ export default function AITalentMatchPage({
 
       // 'Not specified' (no / zero experience) parses to NaN: count it as 0 years.
       const candidateExp = parseFloat(candidate.experience ?? '') || 0;
-      const matchesExperienceMin = filterExperienceMin === '' || candidateExp >= filterExperienceMin;
-      const matchesExperienceMax = filterExperienceMax === '' || candidateExp <= filterExperienceMax;
+      // A reversed pair (e.g. restored from an older visit) is read swapped, like the server does.
+      const [expLo, expHi] = filterExperienceMin !== '' && filterExperienceMax !== '' && filterExperienceMin > filterExperienceMax
+        ? [filterExperienceMax, filterExperienceMin] : [filterExperienceMin, filterExperienceMax];
+      const matchesExperienceMin = expLo === '' || candidateExp >= expLo;
+      const matchesExperienceMax = expHi === '' || candidateExp <= expHi;
 
       const isScored = !!candidate.resumeId && scoredResumeIds.has(candidate.resumeId);
       const matchesScored = filterScored === 'all' || (filterScored === 'scored' ? isScored : !isScored);
@@ -3594,8 +3653,15 @@ export default function AITalentMatchPage({
       const all = jobCandidates(item);
       return { scored: all.filter(c => !!scoreIdFor(item.jobId, c.resumeId)).length, total: all.length };
     };
+    // The rating pill AND the Mobile / Location / Experience filters: the
+    // panel lists exactly these, and Invite / Export / Score run on them.
+    const jobCandFilters = {
+      phone: debouncedHistoryPhone, location: debouncedHistoryLocation,
+      expMin: historyFilterExpMin, expMax: historyFilterExpMax,
+    };
     const jobCandidatesInBand = (item: MatchHistory) =>
-      candidateRatingBand ? jobCandidates(item).filter(c => bandOf(c) === candidateRatingBand) : jobCandidates(item);
+      jobCandidates(item).filter(c =>
+        (!candidateRatingBand || bandOf(c) === candidateRatingBand) && matchesJobCandidateFilters(c, jobCandFilters));
 
     // Pill counts: the loaded sessions' tally — the same rows the drill-down
     // lists — once every one is in; a placeholder (null) until then. They used
@@ -4434,6 +4500,9 @@ export default function AITalentMatchPage({
                           className="tf-input"
                         />
                       </div>
+                      {candidateDraftExpError && (
+                        <p role="alert" className="mt-1 text-xs text-destructive">{candidateDraftExpError}</p>
+                      )}
                     </div>
                     <div>
                       <label className="block tf-label mb-1.5">Scored Status</label>
@@ -4485,6 +4554,7 @@ export default function AITalentMatchPage({
                     <Button
                       type="button"
                       size="sm"
+                      disabled={!!candidateDraftExpError}
                       onClick={() => {
                         candidateSearch.applyFilters();
                         setShowCandidateFilters(false);
@@ -5486,6 +5556,9 @@ export default function AITalentMatchPage({
                           className="tf-input"
                         />
                       </div>
+                      {candidateDraftExpError && (
+                        <p role="alert" className="mt-1 text-xs text-destructive">{candidateDraftExpError}</p>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="resume-version" className="block tf-label mb-1.5">Resume Version</label>
@@ -5549,6 +5622,7 @@ export default function AITalentMatchPage({
                     <Button
                       type="button"
                       size="sm"
+                      disabled={!!candidateDraftExpError}
                       onClick={() => {
                         candidateSearch.applyFilters();
                         setShowCandidateFilters(false);
@@ -6305,6 +6379,9 @@ export default function AITalentMatchPage({
                           className="tf-input"
                         />
                       </div>
+                      {experienceRangeError(historyDraft.expMin, historyDraft.expMax) && (
+                        <p role="alert" className="mt-1 text-xs text-destructive">{experienceRangeError(historyDraft.expMin, historyDraft.expMax)}</p>
+                      )}
                     </div>
                     <div className="sm:col-span-2">
                       <p className="tf-meta">
@@ -6333,6 +6410,7 @@ export default function AITalentMatchPage({
                 <Button
                   type="button"
                   size="sm"
+                  disabled={!!experienceRangeError(historyDraft.expMin, historyDraft.expMax)}
                   onClick={() => {
                     historySearch.applyFilters();
                     setShowHistoryFilters(false);
@@ -8034,7 +8112,23 @@ export default function AITalentMatchPage({
                                       <div className="text-gray-500 dark:text-slate-600">{formatISTTime(version.lastMatchedAt)}</div>
                                     </td>
                                     <td className="tf-td">
-                                      <span className="inline-flex px-2 py-0.5 rounded-full bg-brand-blue/10 text-brand-blue font-semibold">{candidateCount}</span>
+                                      <div className="flex items-center gap-2">
+                                        <span className="inline-flex px-2 py-0.5 rounded-full bg-brand-blue/10 text-brand-blue font-semibold">{candidateCount}</span>
+                                        {/* The Rating Breakdown as one bar, so the split reads at a
+                                            glance; the exact numbers stay in the three columns. */}
+                                        {(v10 + v9to7 + vBelow7) > 0 && (
+                                          <div
+                                            className="flex h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"
+                                            role="img"
+                                            aria-label={`Rating 10: ${v10}, 9 to 7: ${v9to7}, below 7: ${vBelow7}`}
+                                            title={`10: ${v10} · 9–7: ${v9to7} · Below 7: ${vBelow7}`}
+                                          >
+                                            <span className="bg-success" style={{ width: `${(v10 / (v10 + v9to7 + vBelow7)) * 100}%` }} />
+                                            <span className="bg-brand-orange-deep" style={{ width: `${(v9to7 / (v10 + v9to7 + vBelow7)) * 100}%` }} />
+                                            <span className="bg-destructive" style={{ width: `${(vBelow7 / (v10 + v9to7 + vBelow7)) * 100}%` }} />
+                                          </div>
+                                        )}
+                                      </div>
                                     </td>
                                     <td className="tf-td text-center font-semibold text-success bg-success-subtle/60">{v10}</td>
                                     <td className="tf-td text-center font-semibold text-brand-orange-deep bg-orange-50/60 dark:bg-orange-500/10">{v9to7}</td>
@@ -8424,8 +8518,14 @@ export default function AITalentMatchPage({
     // One Export for both states, same as ScoredResumesTable: exports the
     // selection when there is one, otherwise every currently filtered row.
     // The button opens the CSV / Excel picker; the picker writes the file.
+    // Every Action (Score, Export, Invite) runs on the ticked rows the
+    // current search / filters show — a tick hidden by a filter is kept (it
+    // comes back when the filter is cleared) but never acted on.
+    const visibleSelectedCandidates = filteredCandidates.filter(c => selectedCandidates.includes(c.id));
+    const visibleSelectedCount = visibleSelectedCandidates.length;
+    const hiddenSelectedCount = selectedCandidates.length - visibleSelectedCount;
     const candidatesToExport = selectedCandidates.length > 0
-      ? filteredCandidates.filter(c => selectedCandidates.includes(c.id))
+      ? visibleSelectedCandidates
       : filteredCandidates;
     const candidateExportColumns: ExportColumn[] = [
       { key: 'rank', header: 'Matched Rating' },
@@ -8742,6 +8842,43 @@ export default function AITalentMatchPage({
              line layout (globals.css, `.tf-jobs-toolbar`): search · filter icon ·
              List / Grid, the panel under it, then Actions on a line of its own. */
           <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card mb-4 space-y-3">
+            {/* Stats strip: counts for this job's whole result (not the
+                filtered view); each chip applies its filter, a lit chip clicked
+                again takes it off. Same rules as the list filter below. */}
+            {(() => {
+              const live = matchedCandidates.filter(c => !c.resumeDeleted);
+              const bandCount = (band: string) => live.filter(c => matchBandForRating(toMatchRating(c.matchScore)) === band).length;
+              const scoredCount = live.filter(c => !!c.resumeId && scoredResumeIds.has(c.resumeId)).length;
+              const chips: { key: string; label: string; count: number; active: boolean; dot: string; onClick: () => void }[] = [
+                { key: 'exact', label: 'Rating 10', count: bandCount('exact'), active: filterRatingBand === 'exact', dot: 'bg-success', onClick: () => setFilterRatingBand(filterRatingBand === 'exact' ? 'all' : 'exact') },
+                { key: 'partial', label: 'Rating 9 – 7', count: bandCount('partial'), active: filterRatingBand === 'partial', dot: 'bg-brand-orange-deep', onClick: () => setFilterRatingBand(filterRatingBand === 'partial' ? 'all' : 'partial') },
+                { key: 'no_match', label: 'Below 7', count: bandCount('no_match'), active: filterRatingBand === 'no_match', dot: 'bg-destructive', onClick: () => setFilterRatingBand(filterRatingBand === 'no_match' ? 'all' : 'no_match') },
+                { key: 'scored', label: 'Scored', count: scoredCount, active: filterScored === 'scored', dot: 'bg-brand-blue', onClick: () => setFilterScored(filterScored === 'scored' ? 'all' : 'scored') },
+                { key: 'not_scored', label: 'Not scored', count: live.length - scoredCount, active: filterScored === 'not_scored', dot: 'bg-gray-400', onClick: () => setFilterScored(filterScored === 'not_scored' ? 'all' : 'not_scored') },
+              ];
+              return (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Match result quick filters">
+                  {chips.map(c => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={c.onClick}
+                      aria-pressed={c.active}
+                      title={c.active ? 'Click to remove this filter' : `Show only: ${c.label}`}
+                      className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs ring-1 transition-colors motion-reduce:transition-none ${
+                        c.active
+                          ? 'bg-brand-blue text-white ring-brand-blue shadow-sm shadow-brand-blue/20'
+                          : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 ring-gray-200 dark:ring-slate-700 hover:text-brand-blue hover:ring-brand-blue/40 hover:bg-brand-blue/5'
+                      }`}
+                    >
+                      <span aria-hidden="true" className={`h-2 w-2 rounded-full ${c.active ? 'bg-white' : c.dot}`} />
+                      <span>{c.label}</span>
+                      <span className="font-semibold tabular-nums">{c.count}</span>
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
             <ListToolbar
               searchValue={searchQuery}
               onSearchChange={setSearchQuery}
@@ -8825,6 +8962,9 @@ export default function AITalentMatchPage({
                           className={RESULTS_FILTER_CONTROL_CLASS}
                         />
                       </div>
+                      {experienceRangeError(resultsFilterDraft.filterExperienceMin, resultsFilterDraft.filterExperienceMax) && (
+                        <p role="alert" className="mt-1 text-xs text-destructive">{experienceRangeError(resultsFilterDraft.filterExperienceMin, resultsFilterDraft.filterExperienceMax)}</p>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="results-filter-cid" className={RESULTS_FILTER_LABEL_CLASS}>Candidate ID</label>
@@ -8927,6 +9067,7 @@ export default function AITalentMatchPage({
                   <Button
                     type="button"
                     size="sm"
+                    disabled={!!experienceRangeError(resultsFilterDraft.filterExperienceMin, resultsFilterDraft.filterExperienceMax)}
                     onClick={() => {
                       setFilterRatingBand(resultsFilterDraft.filterRatingBand);
                       setFilterScored(resultsFilterDraft.filterScored);
@@ -8952,9 +9093,11 @@ export default function AITalentMatchPage({
                   candidates are ticked — instead of three separate buttons. */}
               {selectedCandidates.length > 0 && (() => {
                 const resultsSessionId = selectedHistoryItem?.id ?? historyItemForSelectedJob?.id ?? '';
-                const rows = matchedCandidates
-                  .filter(c => selectedCandidates.includes(c.id))
+                const rows = visibleSelectedCandidates
                   .map(c => toInviteRow(resultsSessionId, selectedJob, c));
+                const noneVisible = visibleSelectedCount === 0
+                  ? 'The selected candidates are hidden by the current search or filters'
+                  : null;
                 const target = [inviteTargetJobOf(selectedJob, resultsJobTitle)];
                 // Archived/Disabled → every Create/Send item below goes
                 // disabled with that as the reason, whatever the permission
@@ -8963,8 +9106,8 @@ export default function AITalentMatchPage({
                 // Any archived resume in the selection blocks scoring and
                 // both invites too — same lockout the per-row menus use.
                 const archivedCount = rows.filter(r => r.isArchived).length;
-                const jobLock = jobLockOnly ?? (archivedCount > 0 ? ARCHIVED_ACTION_MESSAGE : null);
-                const unitsShort = availableUnits !== null && selectedCandidates.length > availableUnits;
+                const jobLock = noneVisible ?? jobLockOnly ?? (archivedCount > 0 ? ARCHIVED_ACTION_MESSAGE : null);
+                const unitsShort = availableUnits !== null && visibleSelectedCount > availableUnits;
                 return (
                   <div className="tf-jobs-actions-line contents">
                     <span aria-hidden className="hidden sm:block h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
@@ -8973,20 +9116,25 @@ export default function AITalentMatchPage({
                         <button
                           type="button"
                           className="relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 shadow-sm animate-in fade-in zoom-in-95 duration-300"
-                          aria-label={`Actions for ${selectedCandidates.length} selected`}
+                          aria-label={`Actions for ${visibleSelectedCount} selected`}
                         >
                           <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
                             <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
                             <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                           </span>
-                          Actions ({selectedCandidates.length})
+                          Actions ({visibleSelectedCount})
                           <ChevronDown className="w-4 h-4" />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                         {/* Light grey header strip: how many the actions run on. */}
                         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
-                          {selectedCandidates.length} selected
+                          {visibleSelectedCount} selected
+                          {hiddenSelectedCount > 0 && (
+                            <span className="block normal-case font-normal tracking-normal text-gray-500">
+                              {hiddenSelectedCount} more hidden by filters — not included
+                            </span>
+                          )}
                         </div>
                         {/* Score — the shared Score Resume dialog for the ticked candidates. */}
                         <DropdownMenuItem
@@ -8997,7 +9145,7 @@ export default function AITalentMatchPage({
                           title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Not enough Resume Scoring units for this selection — select fewer or add units.' : undefined}
                           onSelect={(e) => {
                             if (!canRunScoring || jobLock) { e.preventDefault(); return; }
-                            void handleSubmitToScoring(undefined, undefined, () => setSelectedCandidates([]));
+                            void handleSubmitToScoring(visibleSelectedCandidates.map(c => c.id), undefined, () => setSelectedCandidates([]));
                           }}
                         >
                           <ClipboardList className="w-4 h-4 text-menu-icon-score" />
@@ -9058,9 +9206,25 @@ export default function AITalentMatchPage({
               })()}
               <ListViewToggle value={resultsDisplayMode} onChange={setDisplayModeEverywhere} className="tf-jobs-viewtoggle h-9 [&>button]:p-[7px]" />
             </ListToolbar>
+            {/* Active filter tags kept in view under the toolbar (the hover
+                popup on More Filters only shows them on demand). */}
+            <FilterChips
+              chips={resultsFilterChips}
+              onClearAll={() => {
+                setFilterRatingBand('all');
+                setFilterScored('all');
+                setFilterExperienceMin('');
+                setFilterExperienceMax('');
+                setFilterCandidateId('');
+                setFilterUploadedBy('all');
+                setFilterResumeVersion('all');
+                setFilterUploadDateFrom('');
+                setFilterUploadDateTo('');
+              }}
+            />
 
-            {selectedCandidates.length > 0 && availableUnits !== null && selectedCandidates.length > availableUnits && (
-              <UnitsNotice kind="short" module="Resume Scoring" available={availableUnits} need={selectedCandidates.length} className="basis-full order-last" />
+            {visibleSelectedCount > 0 && availableUnits !== null && visibleSelectedCount > availableUnits && (
+              <UnitsNotice kind="short" module="Resume Scoring" available={availableUnits} need={visibleSelectedCount} className="basis-full order-last" />
             )}
           </div>
           )}
@@ -9135,16 +9299,6 @@ export default function AITalentMatchPage({
                   {isResultColumnVisible('cid') && (
                   <th className="tf-th-cell text-left tf-th">
                     Candidate ID
-                  </th>
-                  )}
-                  {isResultColumnVisible('email') && (
-                  <th className="tf-th-cell text-left tf-th">
-                    Email
-                  </th>
-                  )}
-                  {isResultColumnVisible('phone') && (
-                  <th className="tf-th-cell text-left tf-th">
-                    Phone
                   </th>
                   )}
                   {isResultColumnVisible('location') && (
@@ -9241,29 +9395,31 @@ export default function AITalentMatchPage({
                     <td className="tf-td">
                       <div className="flex items-center gap-3">
                         <NameAvatar name={candidate.name} fallback={candidate.email} size="lg" />
-                        <div>
+                        <div className="min-w-0">
                           <div className="tf-row-name">{candidate.name || 'Unknown'}</div>
+                          {(() => {
+                            const email = isResultColumnVisible('email') ? candidate.email : '';
+                            const numbers = isResultColumnVisible('phone') ? splitPhoneNumbers(candidate.phone, 2) : [];
+                            if (!email && numbers.length === 0) return null;
+                            return (
+                              <div className="mt-0.5 flex items-center gap-1.5 tf-meta">
+                                {email && <span className="max-w-[240px] truncate" title={email}>{email}</span>}
+                                {email && numbers.length > 0 && <span aria-hidden="true">·</span>}
+                                {numbers.length > 0 && (
+                                  <span className="shrink-0 whitespace-nowrap tabular-nums" title={numbers.join(', ')}>
+                                    {numbers[0]}
+                                    {numbers.length > 1 && <span className="text-gray-500"> +{numbers.length - 1}</span>}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
                     </td>
                     {isResultColumnVisible('cid') && (
                     <td className="tf-td tf-body whitespace-nowrap">
                       {candidate.candidateCid ? candidate.candidateCid : <span className="text-gray-500 dark:text-slate-500">-</span>}
-                    </td>
-                    )}
-                    {isResultColumnVisible('email') && (
-                    <td className="tf-td tf-body">
-                      {candidate.email ? candidate.email : <span className="text-gray-500 dark:text-slate-500">-</span>}
-                    </td>
-                    )}
-                    {isResultColumnVisible('phone') && (
-                    <td className="tf-td tf-body">
-                      {(() => {
-                        const numbers = splitPhoneNumbers(candidate.phone, 2);
-                        return numbers.length > 0
-                          ? <div className="flex flex-col gap-0.5">{numbers.map((num, i) => <span key={i}>{num}</span>)}</div>
-                          : <span className="text-gray-500 dark:text-slate-500">-</span>;
-                      })()}
                     </td>
                     )}
                     {isResultColumnVisible('location') && (
@@ -9290,15 +9446,16 @@ export default function AITalentMatchPage({
                     </td>
                     )}
                     {isResultColumnVisible('skills') && (
-                    <td className="tf-td min-w-[220px] max-w-[260px]">
-                      {/* One chip shown in full, the rest collapse into "+N
-                          more" — flex-nowrap so a row with more/longer skills
-                          than another never grows taller than it. */}
+                    <td className="tf-td min-w-[300px] max-w-[340px]">
+                      {/* The first three as chips (each capped, so the row
+                          stays one line), the rest in "+N more"; hover shows a
+                          chip's full name or the hidden skills. */}
                       <div className="flex flex-nowrap items-center gap-1 overflow-hidden">
                         <SkillsList
                           skills={candidate.skills}
-                          max={1}
-                          chipClassName="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs bg-brand-blue/10 text-brand-blue border border-brand-blue/20 min-w-0 shrink truncate max-w-[160px]"
+                          max={3}
+                          hoverTitle
+                          chipClassName="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs bg-brand-blue/10 text-brand-blue border border-brand-blue/20 min-w-0 shrink truncate max-w-[96px]"
                           moreClassName="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs text-brand-blue font-medium hover:bg-brand-blue/10 transition-colors cursor-pointer shrink-0"
                         />
                       </div>

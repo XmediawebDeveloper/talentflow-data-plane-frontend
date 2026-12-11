@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
+import ResumeQuickStats, { type QuickStatsFilters } from '@/components/resumes/ResumeQuickStats';
 import ListPagination from '@/components/ListPagination';
 import StatsCards from '@/components/StatsCards';
 import SearchFilterBarCompact from '@/components/SearchFilterBarCompact';
@@ -67,6 +68,8 @@ interface SearchFilters {
   cid?: string;
   fileType?: string;
   fileCountRange?: { min?: number; max?: number };
+  /** Set from the stats strip: 'scored' | 'not_scored'. */
+  scored?: string | null;
 }
 
 /** GET /resumes params for one page of the Shared Database. */
@@ -116,6 +119,7 @@ function buildInternalDbQuery(
   if (filters.fileType) q.file_type = filters.fileType;
   if (filters.fileCountRange?.min !== undefined) q.file_count_min = filters.fileCountRange.min;
   if (filters.fileCountRange?.max !== undefined) q.file_count_max = filters.fileCountRange.max;
+  if (filters.scored) q.scored = filters.scored === 'scored';
   return q;
 }
 
@@ -1139,18 +1143,27 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                 {/* Standard: the whole Shared Database, never the filtered view —
                     search, filters and Versions narrow the list, not this badge. */}
                 {headerTotal.toLocaleString()} Resumes
-                {typeof totalIncludingVersions === 'number' && totalIncludingVersions > headerTotal && (
-                  <span
-                    title={`${headerTotal.toLocaleString()} resumes + ${(totalIncludingVersions - headerTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
-                  >
-                    {' '}(+{(totalIncludingVersions - headerTotal).toLocaleString()} {totalIncludingVersions - headerTotal === 1 ? 'version' : 'versions'})
-                  </span>
-                )}
               </span>
+              {/* Older versions in a muted chip of their own, so the main badge reads
+                  as one number. */}
+              {typeof totalIncludingVersions === 'number' && totalIncludingVersions > headerTotal && (
+                <span
+                  className="tf-badge bg-gray-100 text-gray-600 ring-1 ring-gray-200"
+                  title={`${headerTotal.toLocaleString()} resumes + ${(totalIncludingVersions - headerTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
+                >
+                  +{(totalIncludingVersions - headerTotal).toLocaleString()} {totalIncludingVersions - headerTotal === 1 ? 'version' : 'versions'}
+                </span>
+              )}
             </div>
             <p className="tf-body-secondary">
               Search and filter resumes shared across your organization
             </p>
+            <ResumeQuickStats
+              source="internal-db"
+              className="mt-3"
+              filters={filters as QuickStatsFilters}
+              onFiltersChange={(next) => search.setFilters(next as Record<string, unknown>)}
+            />
           </div>
         </div>
       </div>
