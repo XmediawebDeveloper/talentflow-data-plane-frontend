@@ -1421,13 +1421,18 @@ export default function VersionInviteDialog({
     danger: 'border-destructive-line bg-destructive-subtle text-destructive',
   };
 
+  const editorOpen = !!(creatingFirst || editing || wizardHref);
+
   return (
     <>
+      {/* The Configure Assessment popup / AI Interview wizard (create / edit)
+          opens over this one: hidden meanwhile, so the two never show through
+          each other. */}
       <div
-        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200'}`}
+        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200'} ${editorOpen ? 'invisible' : ''}`}
         onClick={minimizing ? undefined : requestClose}
       />
-      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''}`}>
+      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''} ${editorOpen ? 'invisible' : ''}`}>
         <div
           ref={dialogRef}
           role="dialog"
