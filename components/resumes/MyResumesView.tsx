@@ -1986,7 +1986,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     return viewed && viewed !== 'all' ? viewed : null;
   };
 
-  const handleMoveToFolder = async (resumeIds: string[], folderId: string) => {
+  const handleMoveToFolder = async (resumeIds: string[], folderId: string): Promise<boolean> => {
     // Source folders, captured before the rows are re-pointed.
     const movedFrom = resumeIds
       .map(id => resumes.find(r => r.id === id)?.folderId)
@@ -2040,8 +2040,10 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         setSelectedFolder(folderId);
         setCurrentPage(1);
       }
+      return true;
     } catch (error) {
       showErrorToast(error, "Couldn't move the resumes");
+      return false;
     }
   };
 
@@ -2728,7 +2730,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     const ids = [...selectedResumes];
     const folderId = await handleCreateFolder(name, parentId);
     if (!folderId) return false;
-    await handleMoveToFolder(ids, folderId);
+    const moved = await handleMoveToFolder(ids, folderId);
+    // The folder exists either way; say so, so a failed move isn't read as a failed create.
+    if (!moved) toast.info(`Folder "${name}" was created, but the resumes could not be moved into it.`);
     return true;
   };
 
