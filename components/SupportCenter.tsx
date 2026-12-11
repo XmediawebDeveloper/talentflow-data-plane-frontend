@@ -23,6 +23,7 @@ import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import { internalTicketService, InternalTicket, InternalTicketAdminStats, InternalTicketPriority } from '@/lib/services';
 import type { InternalTicketFilterParams } from '@/lib/services/internalTicketService';
 import ListPagination from '@/components/ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import FeatureGate from '@/components/shared/FeatureGate';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -2313,7 +2314,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               </div>
 
-              {loading ? (
+              {loading && tickets.length === 0 ? (
                 <div className="space-y-2 p-3 sm:p-4">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex items-center gap-4 rounded-lg border border-gray-100 px-4 py-3 dark:border-slate-700/60">
@@ -2325,7 +2326,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   ))}
                 </div>
               ) : (
-                <>
+                <KeepHeight settled={!loading} resetKey={`${myItemsPerPage}-${myTotal}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
                   <MobileRecordList className="p-3">
                     {paginatedTickets.map(ticket => {
                       const CategoryIcon = getCategoryIcon(ticket.category);
@@ -2432,12 +2433,12 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   ) : filteredTickets.length === 0 && (
                     <div className="p-4"><NoTicketsFoundState /></div>
                   )}
-                </>
+                </KeepHeight>
               )}
             </div>
 
             {/* Pagination — My Support Tickets (server total, not just this page) */}
-            {!loading && myTotal > 0 && (
+            {(!loading || tickets.length > 0) && myTotal > 0 && (
               <ListPagination
                 currentPage={myCurrentPage}
                 itemsPerPage={myItemsPerPage}
@@ -3475,7 +3476,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               </div>
 
-              {internalLoading ? (
+              {internalLoading && internalTickets.length === 0 ? (
                 <div className="space-y-2 p-3 sm:p-4">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex items-center gap-4 rounded-lg border border-gray-100 px-4 py-3 dark:border-slate-700/60">
@@ -3488,7 +3489,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   ))}
                 </div>
               ) : (
-                <>
+                <KeepHeight settled={!internalLoading} resetKey={`${teamItemsPerPage}-${teamTotal}`} className={internalLoading ? 'tf-table-refreshing' : undefined} aria-busy={internalLoading || undefined}>
                   <MobileRecordList className="p-3">
                     {paginatedInternalTickets.map(ticket => {
                       const CategoryIcon = getInternalCategoryIcon(ticket.category);
@@ -3630,11 +3631,11 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                           : <NoTicketsFoundState title="No tickets match these filters" />}
                     </div>
                   )}
-                </>
+                </KeepHeight>
               )}
             </div>
 
-            {!internalLoading && teamTotal > 0 && (
+            {(!internalLoading || internalTickets.length > 0) && teamTotal > 0 && (
               <ListPagination
                 currentPage={teamCurrentPage}
                 itemsPerPage={teamItemsPerPage}

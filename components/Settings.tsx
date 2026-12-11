@@ -587,7 +587,7 @@ export default function Settings() {
       <div>
       <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
         <div className="w-full lg:w-64 flex-shrink-0">
-          <div className="tf-card-soft p-2 lg:sticky lg:top-8">
+          <div className="tf-card-soft p-2 lg:sticky lg:top-16">
             {/* Phones / tablets: the items wrap at their own width. They were
                 full-width in a sideways scroller, so only "My Profile" showed
                 and the other sections were unreachable without a swipe. */}
@@ -602,7 +602,7 @@ export default function Settings() {
                     aria-disabled={locked}
                     aria-current={activeTab === tab.id ? 'page' : undefined}
                     title={locked ? (tab.deniedMessage || PERMISSION_DENIED_MESSAGE) : undefined}
-                    className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                    className={`max-lg:grow lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                       locked
                         ? 'text-gray-400 cursor-not-allowed opacity-60'
                         : activeTab === tab.id
@@ -634,7 +634,7 @@ export default function Settings() {
                         aria-disabled={locked}
                         title={locked ? link.deniedMessage : undefined}
                         aria-current={activeTab === link.id ? 'page' : undefined}
-                        className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                        className={`max-lg:grow lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                           locked
                             ? 'text-gray-400 cursor-not-allowed opacity-60'
                             : activeTab === link.id
@@ -714,7 +714,7 @@ export default function Settings() {
                     Phones: avatar centred on top; from sm: avatar left, photo actions right. */}
                 <section className="mb-4 sm:mb-6 tf-card-soft overflow-hidden">
                   <div aria-hidden="true" className="h-16 sm:h-20 bg-gradient-to-r from-brand-blue/15 via-brand-blue/5 to-transparent" />
-                  <div className="-mt-10 sm:-mt-12 px-4 sm:px-6 pb-4 sm:pb-5 flex flex-col items-center gap-4 text-center sm:flex-row sm:items-end sm:text-left">
+                  <div className="-mt-10 sm:-mt-12 px-4 sm:px-6 pb-4 sm:pb-5 flex flex-col items-center gap-4 text-center sm:flex-row sm:flex-wrap sm:items-end sm:text-left xl:flex-nowrap">
                     <div className="relative shrink-0">
                       {avatarUrl ? (
                         <img
@@ -761,7 +761,7 @@ export default function Settings() {
                       </div>
                     </div>
 
-                    <div className="flex flex-col items-center gap-1 sm:items-end sm:pb-1">
+                    <div className="flex flex-col items-center gap-1 sm:basis-full sm:items-start sm:pb-1 xl:basis-auto xl:items-end">
                       <input
                         ref={avatarInputRef}
                         type="file"
@@ -910,7 +910,7 @@ export default function Settings() {
                             type="button"
                             // Hover/focus opens it; a tap toggles it on touch screens (no hover there).
                             onClick={() => setTzInfoOpen(open => !open)}
-                            className="rounded-full p-0.5 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
+                            className="rounded-full p-1 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
                           >
                             <Info className="h-4 w-4" />
                           </IconButton>

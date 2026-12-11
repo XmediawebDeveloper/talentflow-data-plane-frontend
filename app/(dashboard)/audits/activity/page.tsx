@@ -199,6 +199,11 @@ export default function ActivityLogsPage() {
   }, [search]);
   const [actionFilter, setActionFilter] = useState<ActionFilter>('all');
   const [panelId, setPanelId] = useState<string | null>(null);
+  // Last opened log, kept so the side panel keeps its text while it slides out
+  // (state adjusted during render, not in an effect).
+  const panelLog = panelId ? logs.find((x) => x.id === panelId) : undefined;
+  const [heldLog, setHeldLog] = useState<AuditLog | undefined>(undefined);
+  if (panelLog && panelLog !== heldLog) setHeldLog(panelLog);
   const [live, setLive] = useState(true);
   const [windowTotal, setWindowTotal] = useState(0);
   const [issueCounts, setIssueCounts] = useState<Record<string, number>>({});
@@ -871,7 +876,7 @@ export default function ActivityLogsPage() {
       </div>
       </div>
       {(() => {
-        const l = panelId ? logs.find((x) => x.id === panelId) : undefined;
+        const l = panelLog ?? heldLog;
         if (!l) return null;
         const idx = filteredLogs.findIndex((x) => x.id === l.id);
         const ua = parseUserAgent(l.user_agent);
@@ -887,7 +892,7 @@ export default function ActivityLogsPage() {
         ];
         return (
           <AuditLogSidePanel
-            open
+            open={!!panelId}
             onOpenChange={(o) => { if (!o) setPanelId(null); }}
             title={l.action_label}
             time={l.created_at}

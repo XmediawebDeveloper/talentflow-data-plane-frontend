@@ -419,7 +419,6 @@ export interface ResumeSearchParams {
   uploaded_by_name?: string;
   upload_date_from?: string;
   upload_date_to?: string;
-  source_type?: string;
   /** Candidate ID (CID), partial match. */
   cid?: string;
   /** File extension, e.g. pdf, docx. */
@@ -427,6 +426,8 @@ export interface ResumeSearchParams {
   /** Stored versions (files) of the candidate. */
   file_count_min?: number;
   file_count_max?: number;
+  /** true = scored against at least one job, false = never scored. */
+  scored?: boolean;
   page?: number;
   page_size?: number;
   sort_by?: string;
@@ -439,6 +440,18 @@ export interface ResumeSearchParams {
 export interface ResumeStatsParams extends Omit<ResumeSearchParams, 'folder_id' | 'page' | 'page_size' | 'sort_by'> {
   /** false skips the per-folder GROUP BY (tab badges only). */
   include_folders?: boolean;
+  /** true adds `quick` (the Resume Database stats strip counts). */
+  include_quick?: boolean;
+}
+
+/** GET /resumes/stats?include_quick=true — each equals the list total for
+ *  the matching filter. Not scored = all_total - scored. */
+export interface ResumeQuickCounts {
+  /** YYYY-MM-DD (IST) the "last 7 days" count starts from; send it as upload_date_from. */
+  recent_from: string;
+  recent: number;
+  scored: number;
+  archived: number;
 }
 
 export interface ResumeStats {
@@ -451,6 +464,8 @@ export interface ResumeStats {
   uncategorized: number | null;
   /** folder_id -> GET /resumes?source=<source>&folder_id=<id> total (archived rows included). */
   folders: Record<string, number>;
+  /** Only with include_quick; null when the scope is not readable. */
+  quick?: ResumeQuickCounts | null;
 }
 
 export const resumeService = {

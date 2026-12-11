@@ -529,7 +529,7 @@ export default function FileDisputeModal({
                   type="button"
                   onClick={() => !blockedText && choose(r)}
                   aria-disabled={!!blockedText}
-                  className={`group flex w-full gap-3 rounded-xl border p-3 text-left transition-colors ${
+                  className={`group flex w-full gap-3 max-sm:flex-wrap max-sm:gap-y-1.5 rounded-xl border p-3 text-left transition-colors ${
                     blockedText
                       ? 'cursor-not-allowed border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800/50'
                       : 'border-gray-200 bg-white hover:border-brand-blue/30 hover:bg-brand-blue/[0.03] dark:border-slate-700 dark:bg-slate-900'
@@ -563,7 +563,7 @@ export default function FileDisputeModal({
                     )}
                   </span>
                   {blockedText ? (
-                    <span className="self-center whitespace-nowrap tf-meta font-medium">{blockedText}</span>
+                    <span className="self-center whitespace-nowrap tf-meta font-medium max-sm:basis-full max-sm:self-start max-sm:pl-12">{blockedText}</span>
                   ) : (
                     <ChevronRight className="h-4 w-4 self-center text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-blue motion-reduce:transition-none" />
                   )}

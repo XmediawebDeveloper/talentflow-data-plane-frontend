@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import ListPagination from '@/components/ListPagination';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Badge } from '@/components/ui/badge';
 import AppModal from '@/components/ui/app-modal';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
@@ -551,7 +552,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         />
         )}
 
-        {loading && (
+        {loading && disputes.length === 0 && (
           <div className="tf-panel overflow-hidden">
             {/* Phones / tablets: card-shaped rows like the record cards below lg. */}
             <div className="divide-y divide-gray-100 dark:divide-slate-700/60 lg:hidden">
@@ -607,8 +608,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </IllustratedEmptyState>
         )}
 
-        {!loading && !error && filteredDisputes.length > 0 && (
-          <div className="tf-card overflow-hidden">
+        {!error && filteredDisputes.length > 0 && (
+          <KeepHeight settled={!loading} resetKey={`${itemsPerPage}-${filteredDisputes.length}`} className={`tf-card overflow-hidden${loading ? ' tf-table-refreshing' : ''}`} aria-busy={loading || undefined}>
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-4 sm:px-6">
               <div>
                 <h2 className="tf-row-title">Disputes</h2>
@@ -696,10 +697,10 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                 />
               ))}
             </MobileRecordList>
-          </div>
+          </KeepHeight>
         )}
 
-        {!loading && !error && filteredDisputes.length > 0 && (
+        {!error && filteredDisputes.length > 0 && (
           <ListPagination
             currentPage={currentPage}
             itemsPerPage={itemsPerPage}

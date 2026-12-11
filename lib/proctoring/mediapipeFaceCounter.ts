@@ -24,8 +24,9 @@ const MIN_FACE_BOX_AREA = 0.025;
 const PASS_TIMEOUT_MS = 2000;
 
 export interface MediaPipeFaceCounter {
-  /** Plausible face count in the current frame, or null if unavailable. */
-  count(video: HTMLVideoElement): Promise<number | null>;
+  /** Plausible face count in the current frame (or a still canvas cut from
+   *  it), or null if unavailable. */
+  count(source: HTMLVideoElement | HTMLCanvasElement): Promise<number | null>;
   close(): void;
 }
 
@@ -81,7 +82,9 @@ export function createMediaPipeFaceCounter(): MediaPipeFaceCounter {
   return {
     async count(video) {
       if (closed || unavailable) return null;
-      if (video.readyState < 2 || video.videoWidth === 0) return null;
+      if (video instanceof HTMLVideoElement
+        ? (video.readyState < 2 || video.videoWidth === 0)
+        : (video.width === 0 || video.height === 0)) return null;
       // Never make a caller wait for the CDN download: until the model is
       // ready, answer null (the caller's own detector stands alone) and let it
       // load in the background for the next tick.

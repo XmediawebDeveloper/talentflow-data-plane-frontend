@@ -85,6 +85,7 @@ export default function PageBreadcrumb({
                   <BreadcrumbLink asChild>
                     <Link
                       href={crumb.href}
+                      className="relative before:absolute before:content-[''] before:-inset-[5px]"
                       onClick={(e) => {
                         // Guaranteed client-side navigation. On pages that use a
                         // nested scroll container the default <Link> click can be
@@ -100,7 +101,7 @@ export default function PageBreadcrumb({
                   </BreadcrumbLink>
                 ) : crumb.onClick ? (
                   <BreadcrumbLink asChild>
-                    <button type="button" onClick={crumb.onClick} className="cursor-pointer">
+                    <button type="button" onClick={crumb.onClick} className="relative cursor-pointer before:absolute before:content-[''] before:-inset-[5px]">
                       {crumb.label}
                     </button>
                   </BreadcrumbLink>

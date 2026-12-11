@@ -2063,6 +2063,16 @@ export default function StepSystemCheck({
   }, [stopActiveChecks]);
 
   const allSystemPassed = systemChecks.length > 0 && systemChecks.every((c) => c.status === 'pass');
+  // What the rows SHOW. Multiple People passes at 0 faces ("no other
+  // people"), so with the lens covered or nobody in frame it read "Working"
+  // next to a failed Face Detection. It can only be judged once a face is
+  // seen. Display only: gating above still uses the real statuses.
+  const faceRowPassed = systemChecks.find((c) => c.id === 'face')?.status === 'pass';
+  const displayChecks = systemChecks.map((c) => (
+    c.id === 'multiple' && c.status === 'pass' && !faceRowPassed
+      ? { ...c, status: 'pending' as const, detail: 'Waiting for your face — fix Face Detection first' }
+      : c
+  ));
   const allSystemDone = systemChecks.length > 0 && systemChecks.every((c) => c.status === 'pass' || c.status === 'fail');
   const isAnyChecking = systemChecks.some((c) => c.status === 'checking' || c.status === 'pending');
   // The mic must be accessible before the candidate can record their voice.
@@ -2200,6 +2210,15 @@ export default function StepSystemCheck({
           updateSystemCheck('multiple', { status: 'fail', detail: `${_faces} people detected — ensure you are alone before continuing` });
           setIsProceedLoading(false);
           runFaceMultiple();  // restart the live poll so they can fix it and retry
+          return;
+        }
+        // Face Detection stays green through one missed tick (FACE_MISS_STREAK),
+        // so someone who just left the frame could still continue. 0 = a
+        // detector ran and saw nobody; -1 (all unavailable) still fails open.
+        if (_faces === 0) {
+          updateSystemCheck('face', { status: 'fail', detail: 'Your face is not visible — face the camera, then click Continue again' });
+          setIsProceedLoading(false);
+          runFaceMultiple();  // restart the live poll so the row turns green once the face is back
           return;
         }
       }
@@ -2993,7 +3012,7 @@ export default function StepSystemCheck({
                     rows on lg); a row wraps its status/Retry under the label
                     when it runs out of room. */}
                 <div ref={checksListRef} className="flex flex-col gap-2 min-w-0 lg:col-start-2 lg:row-start-1">
-                  {systemChecks.map((check) => (
+                  {displayChecks.map((check) => (
                     <div
                       key={check.id}
                       data-check-status={check.status}

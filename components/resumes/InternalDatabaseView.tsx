@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
+import ResumeQuickStats, { type QuickStatsFilters } from '@/components/resumes/ResumeQuickStats';
 import ListPagination from '@/components/ListPagination';
 import StatsCards from '@/components/StatsCards';
 import SearchFilterBarCompact from '@/components/SearchFilterBarCompact';
@@ -52,6 +53,7 @@ import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/r
 import { NoMatchingResumesState, NoResumesYetState } from '@/components/resumes/ResumeEmptyStates';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import KeepHeight from '@/components/ui/keep-height';
 
 interface SearchFilters {
   skills?: string[];
@@ -63,10 +65,11 @@ interface SearchFilters {
   noticePeriod?: string;
   uploadDateRange?: { start?: string; end?: string };
   uploadedBy?: string;
-  sourceType?: string;
   cid?: string;
   fileType?: string;
   fileCountRange?: { min?: number; max?: number };
+  /** Set from the stats strip: 'scored' | 'not_scored'. */
+  scored?: string | null;
 }
 
 /** GET /resumes params for one page of the Shared Database. */
@@ -112,11 +115,11 @@ function buildInternalDbQuery(
   if (filters.uploadedBy) q.uploaded_by_name = filters.uploadedBy;
   if (filters.uploadDateRange?.start) q.upload_date_from = filters.uploadDateRange.start;
   if (filters.uploadDateRange?.end) q.upload_date_to = filters.uploadDateRange.end;
-  if (filters.sourceType) q.source_type = filters.sourceType;
   if (filters.cid) q.cid = filters.cid;
   if (filters.fileType) q.file_type = filters.fileType;
   if (filters.fileCountRange?.min !== undefined) q.file_count_min = filters.fileCountRange.min;
   if (filters.fileCountRange?.max !== undefined) q.file_count_max = filters.fileCountRange.max;
+  if (filters.scored) q.scored = filters.scored === 'scored';
   return q;
 }
 
@@ -1140,18 +1143,27 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                 {/* Standard: the whole Shared Database, never the filtered view —
                     search, filters and Versions narrow the list, not this badge. */}
                 {headerTotal.toLocaleString()} Resumes
-                {typeof totalIncludingVersions === 'number' && totalIncludingVersions > headerTotal && (
-                  <span
-                    title={`${headerTotal.toLocaleString()} resumes + ${(totalIncludingVersions - headerTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
-                  >
-                    {' '}(+{(totalIncludingVersions - headerTotal).toLocaleString()} {totalIncludingVersions - headerTotal === 1 ? 'version' : 'versions'})
-                  </span>
-                )}
               </span>
+              {/* Older versions in a muted chip of their own, so the main badge reads
+                  as one number. */}
+              {typeof totalIncludingVersions === 'number' && totalIncludingVersions > headerTotal && (
+                <span
+                  className="tf-badge bg-gray-100 text-gray-600 ring-1 ring-gray-200"
+                  title={`${headerTotal.toLocaleString()} resumes + ${(totalIncludingVersions - headerTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
+                >
+                  +{(totalIncludingVersions - headerTotal).toLocaleString()} {totalIncludingVersions - headerTotal === 1 ? 'version' : 'versions'}
+                </span>
+              )}
             </div>
             <p className="tf-body-secondary">
               Search and filter resumes shared across your organization
             </p>
+            <ResumeQuickStats
+              source="internal-db"
+              className="mt-3"
+              filters={filters as QuickStatsFilters}
+              onFiltersChange={(next) => search.setFilters(next as Record<string, unknown>)}
+            />
           </div>
         </div>
       </div>
@@ -1279,6 +1291,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           </div>
         )}
 
+        <KeepHeight settled={!loading} resetKey={`${pageSize}-${totalResumes}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
         <ResumeTable
           flushCards
           showTeamMemberBadge
@@ -1315,6 +1328,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             )
           }
         />
+        </KeepHeight>
 
         {/* The Job Descriptions pager (shared ListPagination). This list
             pages a fixed 10 at a time, so 10 is its only size. */}

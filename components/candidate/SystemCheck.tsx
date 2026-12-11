@@ -250,6 +250,9 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
   const micResumeCleanupRef = useRef<(() => void) | null>(null);
   const networkSpeedMbpsRef = useRef<number | null>(null);
   const networkLatencyMsRef = useRef<number | null>(null);
+  // Set when the liveness poll finds the connection gone, so the next poll
+  // that reaches the server re-measures and clears the "No internet" row.
+  const wentOfflineRef = useRef(false);
   const browserInfoRef = useRef<ReturnType<typeof detectBrowser> | null>(null);
   const faceDetectionBusyRef = useRef(false);
   const faceDetectionFailureCountRef = useRef(0);
@@ -327,12 +330,25 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     const videoTrack = stream.getVideoTracks()[0];
     const audioTrack = stream.getAudioTracks()[0];
 
+    // A dead camera must stop the face poll: its next tick saw an empty video,
+    // set the row to "Initializing…", and the row flipped between that and
+    // "Failed" every few seconds, so Retry kept vanishing. (Same as
+    // stopFaceDetectionPolling, which is declared further down.)
+    const stopFacePoll = () => {
+      faceLoopGenRef.current += 1;
+      if (faceCheckIntervalRef.current) {
+        clearTimeout(faceCheckIntervalRef.current);
+        faceCheckIntervalRef.current = null;
+      }
+    };
+
     const handleVideoEnded = () => {
       console.log('[SYSTEM CHECK] Camera track ended - camera was disabled');
+      stopFacePoll();
       setHasCameraPreview(false);
       setCameraCheck({
         status: 'error',
-        message: 'Camera was disabled. Please re-run checks.'
+        message: 'Camera was disabled. Turn it back on, then click Retry.'
       });
       if (videoRef.current) {
         videoRef.current.srcObject = null;
@@ -343,7 +359,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       console.log('[SYSTEM CHECK] Audio track ended - microphone was disabled');
       setMicCheck({
         status: 'error',
-        message: 'Microphone was disabled. Please re-run checks.'
+        message: 'Microphone was disabled. Turn it back on, then click Retry.'
       });
     };
 
@@ -358,16 +374,17 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     const monitorInterval = setInterval(() => {
       if (videoTrack && videoTrack.readyState === 'ended') {
         console.log('[SYSTEM CHECK] Camera track readyState is ended');
+        stopFacePoll();
         setCameraCheck({
           status: 'error',
-          message: 'Camera stopped working. Please re-run checks.'
+          message: 'Camera stopped working. Click Retry.'
         });
       }
       if (audioTrack && audioTrack.readyState === 'ended') {
         console.log('[SYSTEM CHECK] Microphone track readyState is ended');
         setMicCheck({
           status: 'error',
-          message: 'Microphone stopped working. Please re-run checks.'
+          message: 'Microphone stopped working. Click Retry.'
         });
       }
     }, 2000);
@@ -528,11 +545,12 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     faceDetectionFailureCountRef.current = 0;
     networkSpeedMbpsRef.current = null;
     networkLatencyMsRef.current = null;
+    wentOfflineRef.current = false;
     browserInfoRef.current = null;
 
     await checkBrowser();
     await checkInternet();
-    startNetworkPolling(); // keep re-checking so slow→fast transitions update immediately
+    startNetworkPolling(); // keep checking the connection is still up (and re-measure when it comes back)
     await checkCameraAndMicrophone();  // Combined to avoid permission conflicts
 
     setIsChecking(false);
@@ -554,6 +572,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       setInternetCheck({ status: 'checking', message: 'Checking...' });
       networkSpeedMbpsRef.current = null;
       networkLatencyMsRef.current = null;
+      wentOfflineRef.current = false;
       await checkInternet();
       startNetworkPolling();
     } else {
@@ -730,7 +749,13 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     const latency = await measureLatencyMs(getHealthUrl());
     networkLatencyMsRef.current = latency;
     if (latency === null) {
+      wentOfflineRef.current = true;
       setInternetCheck({ status: 'error', message: 'No internet connection' });
+    } else if (wentOfflineRef.current) {
+      // Back online after this poll marked it offline: measure once more so
+      // the row recovers on its own instead of waiting for a Retry click.
+      wentOfflineRef.current = false;
+      await checkInternet();
     }
   };
 
@@ -786,9 +811,40 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     });
   };
 
-  const countPeopleWithMediaPipe = (video: HTMLVideoElement): Promise<number | null> => {
+  // This screen asks the camera for 1280x720 (browserCompat getUserMedia); the
+  // AI interview takes the browser default, 640x480 — a 4:3 cut from the
+  // middle of the same sensor. In the wide frame a person standing behind the
+  // candidate is ~0.75x the share of the picture and fell under the counter's
+  // minimum face size, so it was missed here but caught in the AI interview.
+  // Count on that same 4:3 centre view as well (the stream itself is left
+  // alone — it is handed to the assessment recording) and keep the larger.
+  const centreFourByThreeFrame = (video: HTMLVideoElement): HTMLCanvasElement | null => {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h || w / h <= 4 / 3 + 0.01) return null;
+    const cropW = Math.round((h * 4) / 3);
+    const scale = Math.min(1, 480 / h);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(cropW * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    try {
+      ctx.drawImage(video, Math.round((w - cropW) / 2), 0, cropW, h, 0, 0, canvas.width, canvas.height);
+      return canvas;
+    } catch {
+      return null;
+    }
+  };
+
+  const countPeopleWithMediaPipe = async (video: HTMLVideoElement): Promise<number | null> => {
     if (!faceCounterRef.current) faceCounterRef.current = createMediaPipeFaceCounter();
-    return faceCounterRef.current.count(video);
+    const counter = faceCounterRef.current;
+    const full = await counter.count(video);
+    const crop = centreFourByThreeFrame(video);
+    const centre = crop ? await counter.count(crop) : null;
+    if (full === null && centre === null) return null;
+    return Math.max(full ?? 0, centre ?? 0);
   };
 
   const applyFaceDetectionResult = (result: SystemCheckFaceResult, mediaPipeCount: number | null = null) => {
@@ -969,7 +1025,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       } else {
         setCameraCheck({
           status: 'error',
-          message: 'Face verification could not stabilize. Keep only your face clearly visible and re-run checks.',
+          message: 'Face verification could not stabilize. Keep only your face clearly visible and click Retry.',
         });
       }
     } finally {
@@ -1105,7 +1161,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
     } catch (err) {
       if (stale()) return;
       console.error('[SYSTEM CHECK] Microphone check failed:', err);
-      setMicCheck({ status: 'error', message: 'Could not verify the microphone. Please re-run checks.' });
+      setMicCheck({ status: 'error', message: 'Could not verify the microphone. Click Retry.' });
     }
   };
 
@@ -1176,7 +1232,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       const errorMessage = error.message || '';
 
       if (errorMessage === 'PERMISSION_DENIED') {
-        const msg = 'Both camera and microphone are required. Please allow both in your browser site settings, then reload and re-run checks.';
+        const msg = 'Both camera and microphone are required. Please allow both in your browser site settings, then reload this page and run the checks again.';
         setCameraCheck({ status: 'error', message: msg });
         setMicCheck({ status: 'error', message: msg });
       } else if (errorMessage === 'DEVICE_NOT_FOUND') {
@@ -1223,13 +1279,26 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
       const startVideo = videoRef.current;
       if (startVideo && startVideo.readyState >= 2) {
         const mediaPipeCount = await countPeopleWithMediaPipe(startVideo);
-        let fallbackCount = 0;
+        let fallbackCount: number | null = null;
         try {
           fallbackCount = (await detectWithFaceApi(startVideo)).visibleCount;
         } catch {
           // fallback detector unavailable — the MediaPipe count stands alone
         }
-        const people = Math.max(mediaPipeCount ?? 0, fallbackCount);
+        const people = Math.max(mediaPipeCount ?? 0, fallbackCount ?? 0);
+        // The Camera row stays green through one grace tick after the face
+        // goes, so someone who just left the frame could still start. Block
+        // only when a detector actually ran and neither saw a face.
+        if (people === 0 && (mediaPipeCount !== null || fallbackCount !== null)) {
+          noFaceCountRef.current = NO_FACE_HARD_FAIL;
+          setCameraCheck({
+            status: 'error',
+            message: 'Your face is not visible. Face the camera, then click Start Assessment again.',
+          });
+          // Keep watching so the row turns green once the face is back.
+          startFaceDetectionPolling(!('FaceDetector' in window));
+          return;
+        }
         if (people >= 2) {
           multiFaceCountRef.current = MULTI_FACE_HARD_FAIL;
           setMultipleCheck({
@@ -1441,7 +1510,17 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
                   { label: 'Browser', check: browserCheck, Icon: Monitor, retry: 'browser' },
                   { label: 'Internet Connection', check: internetCheck, Icon: Wifi, retry: 'internet' },
                   { label: 'Camera', check: cameraCheck, Icon: Camera, retry: 'media' },
-                  { label: 'Multiple People Check', check: multipleCheck, Icon: Users, retry: 'media' },
+                  {
+                    label: 'Multiple People Check',
+                    // 0 faces counts as "no other people", so a covered or
+                    // failed camera showed this row green. It can only be
+                    // judged once the camera itself works.
+                    check: cameraCheck.status === 'success' || multipleCheck.status === 'error'
+                      ? multipleCheck
+                      : ({ status: 'pending', message: 'Waiting for camera — fix the Camera check first' } as CheckStatus),
+                    Icon: Users,
+                    retry: 'media',
+                  },
                   { label: 'Microphone', check: micCheck, Icon: Mic, retry: 'media' },
                 ] as const).map(({ label, check, Icon, retry }) => (
                   <div
@@ -1546,7 +1625,7 @@ export function SystemCheck({ token, onComplete, onRegisterFace }: SystemCheckPr
                             <li>In Safari: Check Safari → Preferences → Websites → Camera permissions</li>
                           )}
                           <li>If problems persist, restart your browser</li>
-                          <li>Click &quot;Run Checks&quot; again once you&apos;ve closed other apps</li>
+                          <li>Click &quot;Retry&quot; on the Camera row once you&apos;ve closed other apps</li>
                         </ol>
                       </div>
                     </div>

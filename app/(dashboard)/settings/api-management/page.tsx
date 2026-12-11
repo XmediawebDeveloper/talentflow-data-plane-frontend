@@ -348,7 +348,7 @@ export default function ApiManagementPage() {
               <p className="tf-body-secondary mt-1">
                 Learn how to integrate Talent72 into your applications. View our comprehensive API documentation for endpoints, authentication, and examples.
               </p>
-              <button className="mt-3 text-sm font-semibold text-brand-blue hover:text-brand-blue-2">
+              <button className="relative mt-3 text-sm font-semibold text-brand-blue hover:text-brand-blue-2 before:absolute before:content-[''] before:-inset-[5px]">
                 View Documentation →
               </button>
             </div>
