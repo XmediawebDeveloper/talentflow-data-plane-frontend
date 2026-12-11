@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Eye, Loader2, Search } from 'lucide-react';
 import ListPagination from '@/components/ListPagination';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -34,6 +34,54 @@ const VIEWS: { value: View; label: string }[] = [
   { value: 'skipped', label: 'Needs attention' },
 ];
 const PAGE_SIZE = 10;
+
+/* The white pill behind the current view slides to the next one instead of
+   jumping. Measured from the pressed button, so it follows a wrapped row too. */
+function ViewTabs({ view, onPick, skipped }: { view: View; onPick: (v: View) => void; skipped: number | null }) {
+  const group = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [animate, setAnimate] = useState(false);
+  useLayoutEffect(() => {
+    const el = group.current;
+    if (!el) return;
+    const measure = () => {
+      const b = el.querySelector<HTMLElement>('[aria-pressed="true"]');
+      setBox(b ? { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight } : null);
+    };
+    measure();
+    const frame = requestAnimationFrame(() => setAnimate(true));
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => { cancelAnimationFrame(frame); ro.disconnect(); };
+  }, [view, skipped]);
+  return (
+    <div ref={group} role="group" aria-label="Show" className="relative inline-flex flex-wrap gap-0.5 rounded-lg bg-gray-100 dark:bg-slate-800 p-0.5">
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute left-0 top-0 rounded-md bg-white dark:bg-slate-900 shadow-sm ${animate ? 'transition-[translate,width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none' : ''}`}
+        style={box ? { width: box.w, height: box.h, translate: `${box.x}px ${box.y}px` } : { width: 0 }}
+      />
+      {VIEWS.map((v) => {
+        const n = v.value === 'skipped' ? skipped : null;
+        return (
+          <button
+            key={v.value}
+            type="button"
+            aria-pressed={view === v.value}
+            onClick={() => onPick(v.value)}
+            className={`relative h-8 px-2.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+              view === v.value
+                ? 'text-gray-900 dark:text-slate-50'
+                : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-100'
+            }`}
+          >
+            {v.label}{n ? <span className="ml-1 tabular-nums">({n.toLocaleString()})</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 /* "Select all / Deselect all" read every matching row's key, this many a request. */
 const KEY_PAGE = 200;
 
@@ -205,26 +253,7 @@ export default function InviteReviewStep({
             className="tf-input pl-8 pr-2"
           />
         </label>
-        <div role="group" aria-label="Show" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-gray-100 dark:bg-slate-800 p-0.5">
-          {VIEWS.map((v) => {
-            const n = counts && v.value === 'skipped' ? counts.skipped : null;
-            return (
-              <button
-                key={v.value}
-                type="button"
-                aria-pressed={view === v.value}
-                onClick={() => { setView(v.value); setPage(1); }}
-                className={`h-8 px-2.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                  view === v.value
-                    ? 'bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-50 shadow-sm'
-                    : 'text-gray-600 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-100'
-                }`}
-              >
-                {v.label}{n ? <span className="ml-1 tabular-nums">({n.toLocaleString()})</span> : null}
-              </button>
-            );
-          })}
-        </div>
+        <ViewTabs view={view} onPick={(v) => { setView(v); setPage(1); }} skipped={counts ? counts.skipped : null} />
       </div>
 
       {data && data.groups.length > 0 && (
@@ -443,7 +472,7 @@ export default function InviteReviewStep({
         </>
       )}
 
-      {data && data.total > 0 && (
+      {data && data.total > PAGE_SIZE && (
         <ListPagination
           currentPage={data.page}
           itemsPerPage={PAGE_SIZE}

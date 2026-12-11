@@ -1528,10 +1528,18 @@ export default function VersionInviteDialog({
                               here ? 'font-semibold text-gray-900 dark:text-slate-50' : open ? 'font-medium text-brand-blue hover:underline underline-offset-2' : 'font-medium text-gray-500 dark:text-slate-500'
                             }`}
                           >
-                            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                              here || done ? 'bg-brand-blue text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'
-                            }`}>
-                              {done ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
+                            <span className="relative flex h-6 w-6 shrink-0">
+                              {here && (
+                                <>
+                                  <span aria-hidden className="tf-invite-step-ripple" />
+                                  <span aria-hidden className="tf-invite-step-ripple tf-invite-step-ripple--late" />
+                                </>
+                              )}
+                              <span className={`relative flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                                here || done ? 'bg-brand-blue text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'
+                              }`}>
+                                {done ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
+                              </span>
                             </span>
                             <span className={here ? 'min-w-0 truncate max-sm:hidden' : 'max-lg:hidden'}>{stepLabel(s, label.singular)}</span>
                           </button>
