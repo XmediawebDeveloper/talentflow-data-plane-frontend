@@ -136,8 +136,11 @@ export default function CandidateStepper({ current: currentProp, steps: stepsPro
                   </div>
                   {isCurrent && <CurrentPulse />}
                 </div>
+                {/* Six or more steps (the AI interview's) don't fit their names
+                    on a phone — they ran into each other at 320px. Below `sm`
+                    only the dots show; the "Step X of N" line names the step. */}
                 <span
-                  className={`mt-1.5 text-xs leading-tight line-clamp-2 break-words ${
+                  className={`mt-1.5 text-xs leading-tight line-clamp-2 break-words ${steps.length > 5 ? 'max-sm:sr-only' : ''} ${
                     isCurrent ? 'font-semibold text-brand-blue' : isCompleted ? 'font-medium text-gray-700' : 'font-medium text-gray-500'
                   }`}
                 >

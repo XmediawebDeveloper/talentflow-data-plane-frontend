@@ -41,6 +41,8 @@ import StepLanguageSelect from '@/components/candidate/StepLanguageSelect';
 import { SingleInterviewTabGuard } from '@/components/candidate/SingleInterviewTabGuard';
 import InterviewFeedbackModal from '@/components/candidate/InterviewFeedbackModal';
 import CandidateHeader from '@/components/candidate/CandidateHeader';
+import { LoadingScreen } from '@/components/candidate/LoadingScreen';
+import { ErrorScreen } from '@/components/candidate/ErrorScreen';
 import { CloseWindowPill } from '@/components/candidate/CloseWindowPill';
 import {
   readInterviewStep,
@@ -2862,14 +2864,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   }
 
   if (step === 'loading') {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50 px-4">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 text-gray-600 animate-spin" />
-          <p className="tf-body-muted">Loading interview...</p>
-        </div>
-      </div>
-    );
+    // The assessment flow's loading screen, so both candidate flows load alike.
+    return <LoadingScreen message="Loading interview..." />;
   }
 
   if (step === 'completed') {
@@ -2930,41 +2926,18 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   }
 
   if (step === 'error') {
+    // The shared candidate error screen (logo bar + "Need help?"), as in the
+    // assessment flow. A revoked link is shown as expired, as before.
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50 px-4">
-        <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8 text-center">
-          <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6 ${(isExpiredError || isRevokedError) ? 'bg-warning-subtle' : 'bg-destructive-subtle'}`}>
-            {isExpiredError
-              ? <Clock className="w-8 h-8 text-warning" />
-              : isRevokedError
-              ? <Ban className="w-8 h-8 text-warning" />
-              : <AlertTriangle className="w-8 h-8 text-destructive" />
-            }
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-3">
-            {isRevokedError
-              ? 'Your interview link has expired.'
-              : isExpiredError ? 'Interview Link Expired' : 'Unable to Load Interview'}
-          </h1>
-          <p className="text-gray-600 mb-6">
-            {isRevokedError
-              ? 'Please reach out to the interviewer for further assistance.'
-              : errorMessage || (isExpiredError ? 'This interview link has expired and is no longer available.' : "We couldn't load your interview. Check your internet connection and try again. If it keeps happening, contact the recruiter who sent you the link.")}
-          </p>
-          {!isExpiredError && !isRevokedError && (
-            <button
-              onClick={loadInterview}
-              className="inline-flex items-center gap-2 mx-auto px-6 py-2.5 text-sm font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-all shadow-sm"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Retry
-            </button>
-          )}
-          {isExpiredError && (
-            <p className="tf-body-muted">Please contact the recruiter.</p>
-          )}
-        </div>
-      </div>
+      <ErrorScreen
+        variant={isExpiredError || isRevokedError ? 'expired' : 'error'}
+        message={isRevokedError
+          ? 'This interview link is no longer active. Please reach out to the recruiter who sent it for further assistance.'
+          : errorMessage || (isExpiredError
+            ? 'This interview link has expired and is no longer available. Please contact the recruiter who sent it.'
+            : "We couldn't load your interview. Check your internet connection and try again. If it keeps happening, contact the recruiter who sent you the link.")}
+        onRetry={isExpiredError || isRevokedError ? undefined : loadInterview}
+      />
     );
   }
 
@@ -3924,35 +3897,35 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // Prominent RED terminal page. Sticky across reloads (see loadInterview) so
   // reopening the link keeps showing this — the candidate cannot restart.
   if (step === 'terminated') {
+    // Laid out like the assessment's terminated screen: candidate header, one
+    // card, the reason, the job, then what it means.
+    const job = interview?.jd_title || interview?.position;
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-destructive-subtle px-4">
-        <div className="bg-white rounded-2xl shadow-2xl border-2 border-destructive-line max-w-md w-full p-8 text-center">
-          <div className="w-20 h-20 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-6">
-            <AlertTriangle className="w-10 h-10 text-destructive" />
-          </div>
-          <h1 className="text-2xl font-bold text-destructive mb-3">Interview Terminated</h1>
-          <p className="text-gray-700 mb-3">
-            Your interview has been <span className="font-semibold text-destructive">ended</span> because you left
-            the interview screen (switching tabs, minimizing, pressing a shortcut key,
-            or exiting fullscreen is not allowed).
-          </p>
-          {interviewTerminatedReason && (
-            <div className="rounded-xl bg-destructive-subtle border border-destructive-line px-4 py-2.5 mb-3">
-              <p className="text-sm text-destructive">
-                Detected action: <span className="font-semibold">{terminationMessage(interviewTerminatedReason)}</span>
-              </p>
+      <div className="min-h-[100dvh] flex flex-col bg-gray-50">
+        <CandidateHeader />
+        <main className="flex-1 flex items-center justify-center p-4">
+          <div role="alert" className="max-w-xl w-full bg-white rounded-2xl shadow-sm border border-destructive/30 p-6 sm:p-8 text-center">
+            <div className="w-16 h-16 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-5">
+              <AlertTriangle className="w-8 h-8 text-destructive" aria-hidden="true" />
             </div>
-          )}
-          <p className="tf-body-secondary mb-4">
-            As required by the proctoring policy, you must remain on the interview page in
-            fullscreen for the entire session. This session has been recorded and flagged for review.
-          </p>
-          <div className="rounded-xl bg-destructive-subtle border border-destructive-line px-4 py-3">
-            <p className="text-sm font-semibold text-destructive">
-              The interview cannot be resumed or restarted.
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Interview terminated</h1>
+            <p className="text-gray-600 mb-4">Your interview was ended because you left the interview screen.</p>
+            {interviewTerminatedReason && (
+              <p className="text-sm text-destructive font-medium mb-6">Reason: {terminationMessage(interviewTerminatedReason)}</p>
+            )}
+            {job && (
+              <dl className="mb-6 mx-auto max-w-sm rounded-xl border border-gray-100 p-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-left text-sm">
+                <dt className="text-gray-500">Job</dt>
+                <dd className="font-medium text-gray-900 truncate" title={job}>{job}</dd>
+              </dl>
+            )}
+            <p className="tf-body-muted">
+              Switching tabs, minimising, pressing a shortcut key or leaving fullscreen isn&apos;t allowed during the interview.
+              This session was recorded and flagged for review, and it can&apos;t be resumed or restarted.
+              Please contact the recruiter if you believe this was a mistake.
             </p>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
