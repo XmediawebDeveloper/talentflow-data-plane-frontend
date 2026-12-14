@@ -502,14 +502,16 @@ export default function AIInterviewPreview() {
     if (!published || embedded) return;
     window.history.pushState(null, '', window.location.href);
     const handlePopState = () => {
+      /* The throwaway entry pushed above is now a forward entry, so the
+         browser's Forward button would resurrect the finished wizard. A
+         same-URL `pushState` truncates it; `router.replace` then turns that
+         new entry into the list. The push must stay on THIS page's URL:
+         Next patches `pushState` to restore the current page under whatever
+         URL it is given, so pushing the list URL (as this used to, after the
+         replace) left the published screen on screen under the list's
+         address and cancelled the real navigation. */
+      window.history.pushState(null, '', window.location.href);
       router.replace(listHref);
-      /* `router.replace` maps to `history.replaceState`, which only mutates
-         the CURRENT entry — the throwaway one pushed above stays sitting
-         ahead as a forward entry, so the browser's Forward button would
-         still resurrect the finished wizard. A same-URL `pushState` right
-         after truncates everything ahead of the now-replaced entry, taking
-         Forward off the table too. */
-      window.history.pushState(null, '', listHref);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);

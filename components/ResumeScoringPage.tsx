@@ -4078,7 +4078,7 @@ export default function ResumeScoringPage({
                     showClickArrow
                     icon={card.icon}
                     label={card.label}
-                    value={card.count.toLocaleString()}
+                    value={card.count}
                     loading={countsPending}
                     sparkline={false}
                     onClick={() => {

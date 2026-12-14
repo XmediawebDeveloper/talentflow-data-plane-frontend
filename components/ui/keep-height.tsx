@@ -3,10 +3,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 
 /**
- * Keeps a table (or list) the height of its tallest page, so paging to a shorter
- * last page, or a page still loading, does not shrink the block and pull the
- * pager and everything below it up. Heights are measured only while `settled`
- * (not loading); `resetKey` (page size, total, filters…) starts a fresh measure.
+ * Holds a table (or list) at its last loaded height while the next page is
+ * loading (`settled` false), so the skeleton / refresh does not collapse the
+ * block and make the pager jump. Once the rows are in, the block fits them: a
+ * short last page ends where its rows end, with the pager right below and no
+ * empty gap. `resetKey` (page size, total, filters…) forgets the held height.
  */
 export default function KeepHeight({
   settled,
@@ -21,7 +22,7 @@ export default function KeepHeight({
   children: ReactNode;
 } & Omit<React.HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
   const ref = useRef<HTMLDivElement>(null);
-  const maxRef = useRef(0);
+  const lastRef = useRef(0);
   const keyRef = useRef(resetKey);
 
   useEffect(() => {
@@ -29,20 +30,15 @@ export default function KeepHeight({
     if (!el) return;
     if (keyRef.current !== resetKey) {
       keyRef.current = resetKey;
-      maxRef.current = 0;
-      el.style.minHeight = '';
+      lastRef.current = 0;
     }
-    if (!settled) return;
+    if (!settled) {
+      el.style.minHeight = lastRef.current ? `${Math.ceil(lastRef.current)}px` : '';
+      return;
+    }
+    el.style.minHeight = '';
     const measure = () => {
-      // Measure the content itself, not the min-height we set.
-      const prev = el.style.minHeight;
-      el.style.minHeight = '';
-      const h = el.getBoundingClientRect().height;
-      el.style.minHeight = prev;
-      if (h > maxRef.current) {
-        maxRef.current = h;
-        el.style.minHeight = `${Math.ceil(h)}px`;
-      }
+      lastRef.current = el.getBoundingClientRect().height;
     };
     measure();
     const ro = new ResizeObserver(measure);

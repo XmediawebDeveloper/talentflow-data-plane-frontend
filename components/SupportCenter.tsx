@@ -49,6 +49,7 @@ import { forwardTeamLabel } from '@/lib/services/internalTicketService';
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
 import { IconButton } from '@/components/ui/icon-button';
 import { Collapse } from '@/components/ui/collapse';
+import { CountUp } from '@/components/ui/count-up';
 
 // Main API - Local backend handles everything including support tickets
 // Character limits for the Create Support Ticket form.
@@ -1376,7 +1377,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
      and the internal cards to 0, then jump once stats landed. Placeholder
      until they arrive; '—' if the stats call failed. */
   const statCount = (value: number | undefined, failed: boolean) =>
-    value !== undefined ? value : failed ? '—' : <StatValuePlaceholder />;
+    value !== undefined ? <CountUp value={value} /> : failed ? '—' : <StatValuePlaceholder />;
   const openTickets = statCount(stats?.open_tickets, statsFailed);
   const inProgressTickets = statCount(stats?.in_progress_tickets, statsFailed);
   const resolvedTickets = statCount(stats?.resolved_tickets, statsFailed);
