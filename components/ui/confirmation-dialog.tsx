@@ -1,7 +1,6 @@
-import { AlertTriangle, CheckCircle, Info, XCircle, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Info, XCircle } from 'lucide-react';
 import { ReactNode } from 'react';
 import { ModalA11y } from '@/components/ui/modal-a11y';
-import { IconButton } from '@/components/ui/icon-button';
 
 interface ConfirmationDialogProps {
   isOpen: boolean;
@@ -68,14 +67,8 @@ export function ConfirmationDialog({
         onClick={onClose}
       />
 
-      <ModalA11y><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none max-sm:items-end max-sm:p-0">
+      <ModalA11y onClose={onClose}><div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none max-sm:items-end max-sm:p-0">
         <div className="relative bg-white rounded-xl shadow-2xl border border-gray-200 max-w-[95vw] sm:max-w-md w-full pointer-events-auto animate-in zoom-in-95 duration-200 overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:zoom-in-100 max-sm:slide-in-from-bottom motion-reduce:animate-none">
-          <IconButton bare label="Close"
-            onClick={onClose}
-            className="absolute top-4 right-4 p-1 text-gray-500 hover:text-gray-600 rounded-lg transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </IconButton>
           <div className="p-6">
             <div className={`w-12 h-12 ${config.iconBg} rounded-full flex items-center justify-center mx-auto mb-4`}>
               <Icon className={`w-6 h-6 ${config.iconColor}`} />
@@ -87,8 +80,17 @@ export function ConfirmationDialog({
 
             {children && <div className="mb-6">{children}</div>}
 
-            <div className="flex gap-3">
+            {/* Phones: stacked full width, primary on top. */}
+            <div className="flex gap-3 max-sm:flex-col-reverse">
               <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-lg transition-colors text-sm font-medium"
+              >
+                {cancelText}
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   onConfirm();
                   onClose();

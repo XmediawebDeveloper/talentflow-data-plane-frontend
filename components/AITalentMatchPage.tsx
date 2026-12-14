@@ -4351,7 +4351,7 @@ export default function AITalentMatchPage({
             showClickArrow
             icon={History}
             label="Matched Jobs"
-            value={cardStats ? cardStats.matched_jobs.toLocaleString() : statLoading}
+            value={cardStats ? cardStats.matched_jobs : statLoading}
             sparkline={false}
             title={`${(cardStats?.matched_jobs ?? 0).toLocaleString()} jobs have AI Talent Match results`
               + (cardPeopleReady ? `, matching ${cardPeople.toLocaleString()} different candidates` : '')
@@ -4366,7 +4366,7 @@ export default function AITalentMatchPage({
             showClickArrow
             icon={User}
             label="All Matches"
-            value={cardCounts.all === null ? statLoading : cardCounts.all.toLocaleString()}
+            value={cardCounts.all === null ? statLoading : cardCounts.all}
             sparkline={false}
             title={cardCounts.all === null ? undefined
               : `${cardCounts.all.toLocaleString()} candidate–job matches`
@@ -4382,7 +4382,7 @@ export default function AITalentMatchPage({
             showClickArrow
             icon={CheckCircle2}
             label="Match Rating (10)"
-            value={cardCounts.exact === null ? statLoading : cardCounts.exact.toLocaleString()}
+            value={cardCounts.exact === null ? statLoading : cardCounts.exact}
             sparkline={false}
             title={cardCounts.exact === null ? undefined
               : `${cardCounts.exact.toLocaleString()} matches rated 10`
@@ -4398,7 +4398,7 @@ export default function AITalentMatchPage({
             showClickArrow
             icon={PieChart}
             label="Match Rating (9-7)"
-            value={cardCounts.partial === null ? statLoading : cardCounts.partial.toLocaleString()}
+            value={cardCounts.partial === null ? statLoading : cardCounts.partial}
             sparkline={false}
             title={cardCounts.partial === null ? undefined
               : `${cardCounts.partial.toLocaleString()} matches rated 9 to 7`

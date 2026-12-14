@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { CountUp } from '@/components/ui/count-up';
 import { toISODateIST } from '@/lib/utils/dateUtils';
 import { useQuota } from '@/contexts/QuotaContext';
 
@@ -196,7 +197,8 @@ export const UNIT_STAT_GRID =
  */
 export function UnitStatCard({ label, value, icon: Icon, strong = false, loading = false, onClick, active = false, title }: {
   label: string;
-  value: string;
+  /** A number counts up (with thousands separators); text shows as is. */
+  value: string | number;
   icon: LucideIcon;
   /** The Total card's filled icon tile. */
   strong?: boolean;
@@ -220,7 +222,7 @@ export function UnitStatCard({ label, value, icon: Icon, strong = false, loading
         <span className="block break-words tf-meta">{label}</span>
         {loading
           ? <span className="mt-1 block h-5 w-10 animate-pulse motion-reduce:animate-none rounded bg-gray-100 dark:bg-slate-800" />
-          : <span className="block tf-section-title max-sm:text-base leading-tight tracking-tight tabular-nums">{value}</span>}
+          : <span className="block tf-section-title max-sm:text-base leading-tight tracking-tight tabular-nums">{typeof value === 'number' ? <CountUp value={value} format={(n) => n.toLocaleString()} /> : value}</span>}
       </span>
     </span>
   );
