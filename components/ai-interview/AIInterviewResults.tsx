@@ -10,6 +10,7 @@ import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-ch
 import ListEmptyState, { NO_MATCHES_ILLUSTRATION } from '@/components/ui/list-empty-state';
 import TabEmptyState from '@/components/ui/tab-empty-state';
 import { TableSkeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Button } from '@/components/ui/button';
 import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggle';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
@@ -1963,8 +1964,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       {/* Table — the card is only drawn once there is something to invite the
           user into. Unstarted, the empty state stands on its own like the AI
           Talent Match tab's does. */}
-      <div className={isUnstarted ? '' : 'tf-card overflow-hidden'}>
-        {isLoading ? (
+      <KeepHeight settled={!isLoading} resetKey={`${PAGE_SIZE}-${totalSessions}`} className={isUnstarted ? '' : `tf-card overflow-hidden${isLoading && sessions.length > 0 ? ' tf-table-refreshing' : ''}`} aria-busy={(isLoading && sessions.length > 0) || undefined}>
+        {isLoading && sessions.length === 0 ? (
           /* Skeleton matches the results table structure (no double border — the
              parent card already provides it) instead of a bare spinner. */
           <TableSkeleton toolbar={false} columns={6} rows={6} className="border-0 shadow-none rounded-none" />
@@ -2454,7 +2455,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             </div>
           </>
         )}
-        </div>
+      </KeepHeight>
 
         {/* Pagination — the Job Openings master's bordered-card format
             (shared ListPagination look). A sibling of the table's own card
@@ -2464,7 +2465,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
             Page size is server-fixed here, so there is no "per page"
             selector, but the card, the "Showing X to Y of N" line and the
             Go to / page-nav controls match the master. */}
-        {!isLoading && !isUnstarted && paginatedSessions.length > 0 && totalPages > 1 && (
+        {!(isLoading && sessions.length === 0) && !isUnstarted && paginatedSessions.length > 0 && totalPages > 1 && (
           <div className="tf-panel p-3 sm:p-4 mt-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <span className="tf-body-secondary max-sm:text-center">

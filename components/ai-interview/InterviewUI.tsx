@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useCallback, useRef, useEffect, memo, useSyncExternalStore } from "react";
+import { useState, useCallback, useRef, useEffect, memo, useSyncExternalStore, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { TalkingHeadAvatar, type TalkingHeadHandle } from "./TalkingHeadAvatar";
 import { Webcam, WebcamRef } from "./Webcam";
@@ -470,7 +470,7 @@ const MessageRow = (({ msg, candidatePhotoUrl }: MessageRowProps) => {
     // right-aligned request bubble so it's clearly a candidate action, not a
     // spoken answer.
     return (
-      <div className="flex justify-end">
+      <div className="flex justify-end animate-in fade-in slide-in-from-right-2 duration-200 ease-out motion-reduce:animate-none">
         <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
           <p className="text-sm font-medium">{msg.content}</p>
@@ -480,7 +480,7 @@ const MessageRow = (({ msg, candidatePhotoUrl }: MessageRowProps) => {
   }
   if (msg.role === 'user') {
     return (
-      <div className="flex gap-2 flex-row-reverse">
+      <div className="flex gap-2 flex-row-reverse animate-in fade-in slide-in-from-right-2 duration-200 ease-out motion-reduce:animate-none">
         <YouAvatar photoUrl={candidatePhotoUrl} />
         <div className="max-w-[80%] min-w-0">
           <div className="flex items-center justify-end gap-2 mb-0.5">
@@ -533,6 +533,47 @@ const MessageRow = (({ msg, candidatePhotoUrl }: MessageRowProps) => {
   );
 });
 const MessageRowMemo = memo(MessageRow);
+
+// ── BinaVoiceWaves ───────────────────────────────────────────────
+// Ripples around the static Bina avatar that follow her real voice: each time
+// her loudness (the same value that moves the 3D lips) rises past WAVE_THRESHOLD
+// a ring is sent outward, at most one per WAVE_GAP_MS. Its own component so the
+// per-frame loop never re-renders InterviewUI. Off under reduced motion.
+const WAVE_THRESHOLD = 0.55;
+const WAVE_GAP_MS = 330;
+function BinaVoiceWaves({ headRef, active }: { headRef: RefObject<TalkingHeadHandle | null>; active: boolean }) {
+  const [waves, setWaves] = useState<number[]>([]);
+  useEffect(() => {
+    if (!active || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0; let level = 0; let wasAbove = false; let lastWave = 0; let id = 0;
+    let prev = performance.now();
+    const loop = (now: number) => {
+      const dt = now - prev; prev = now;
+      const target = headRef.current?.getVoiceLevel?.() ?? 0;
+      // Fast attack, slower release: swells with a word, settles after it.
+      level += (target - level) * (1 - Math.exp(-dt / (target > level ? 60 : 220)));
+      const above = level > WAVE_THRESHOLD;
+      if (above && !wasAbove && now - lastWave > WAVE_GAP_MS) {
+        lastWave = now;
+        const w = ++id;
+        setWaves((ws) => [...ws.slice(-3), w]);
+      }
+      wasAbove = above;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [active, headRef]);
+  if (!active) return null;
+  return (
+    <>
+      {waves.map((w) => (
+        <span key={w} aria-hidden className="pointer-events-none absolute inset-0 rounded-full border-2 border-purple-300/80 animate-out fade-out zoom-out-150 duration-1000 ease-out fill-mode-forwards motion-reduce:hidden" />
+      ))}
+    </>
+  );
+}
+const BinaVoiceWavesMemo = memo(BinaVoiceWaves);
 
 // ── LiveAIBubble ────────────────────────────────────────────────────────
 // Bina's streaming-text bubble (token-reveal at 80 ms). Lifted out of the
@@ -642,7 +683,7 @@ const LiveAIBubble = (({ store }: LiveAIBubbleProps) => {
     rafRef.current = null;
   }, []);
   return (
-    <div className="flex gap-2">
+    <div className="flex gap-2 animate-in fade-in slide-in-from-left-2 duration-200 ease-out motion-reduce:animate-none">
       <img
         src="/linda-avatar.webp"
         onError={(e) => { const t = e.currentTarget; if (!t.src.endsWith('/linda-3.png')) t.src = '/linda-3.png'; }}
@@ -795,6 +836,9 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // canRepeat: the Repeat button is only clickable during the FIRST VAD window
   // (silence_duration_ms, ~8s) of the candidate's turn — after that it disables.
   const [canRepeat, setCanRepeat] = useState(false);
+  // Whole seconds left in the Repeat window, for the button's countdown ring.
+  // Read from repeatWindowDeadlineAtRef (below), so it pauses while Bina speaks.
+  const [repeatSecondsLeft, setRepeatSecondsLeft] = useState<number | null>(null);
   const repeatWindowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Absolute performance.now() deadline for the repeat window, and the instant
   // it was last paused (null when running / not armed). Mirrors
@@ -806,6 +850,18 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
   // middle where the button was hidden.
   const repeatWindowDeadlineAtRef = useRef<number | null>(null);
   const repeatWindowPausedSinceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!canRepeat) return;
+    const tick = () => {
+      const deadline = repeatWindowDeadlineAtRef.current;
+      if (deadline === null) return;
+      const now = repeatWindowPausedSinceRef.current ?? performance.now();
+      setRepeatSecondsLeft(Math.max(0, Math.ceil((deadline - now) / 1000)));
+    };
+    const id = setInterval(tick, 250);
+    const first = setTimeout(tick, 0);
+    return () => { clearInterval(id); clearTimeout(first); };
+  }, [canRepeat]);
   // repeatFreeze: from a Repeat click until Bina finishes re-speaking, the
   // per-question answer timer is FROZEN (doesn't count down). We snapshot the
   // remaining seconds at click time and resume from it after the re-speak, so
@@ -11399,6 +11455,8 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             {showStaticBina && (
               <div className="absolute inset-0 overflow-hidden flex items-center justify-center bg-[radial-gradient(ellipse_at_50%_40%,#1e2a4a_0%,#111a33_45%,#0a1020_100%)]">
                 <div className="relative flex flex-col items-center">
+                  <div className="relative w-44 h-44">
+                  <BinaVoiceWavesMemo headRef={talkingHeadRef} active={binaSpeakingVisible} />
                   <div
                     className={`relative w-44 h-44 rounded-full overflow-hidden border-4 transition-colors duration-300 ${
                       binaSpeakingVisible ? 'border-purple-400/70' : 'border-white/20'
@@ -11418,17 +11476,11 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                       }}
                     />
                   </div>
+                  </div>
                   <div className="mt-4 text-white/90 text-lg font-semibold">Bina</div>
                   <div className="mt-1 flex items-center gap-2 text-xs text-white/60">
                     {binaSpeakingVisible ? (
-                      <>
-                        <span className="flex gap-0.5 items-end h-3">
-                          <span className="w-1 bg-purple-400 animate-pulse" style={{ height: '40%' }} />
-                          <span className="w-1 bg-purple-400 animate-pulse" style={{ height: '90%', animationDelay: '0.15s' }} />
-                          <span className="w-1 bg-purple-400 animate-pulse" style={{ height: '60%', animationDelay: '0.3s' }} />
-                        </span>
-                        <span>Speaking…</span>
-                      </>
+                      <span>Speaking…</span>
                     ) : (
                       <span>{isRecording ? 'Listening…' : 'AI Interviewer'}</span>
                     )}
@@ -11489,6 +11541,11 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             </div>
 
             <div className="absolute inset-0 mt-6 mx-1.5 mb-1.5 rounded-xl overflow-hidden bg-[var(--raw-1a1f2e)]">
+              {/* "Your turn" cue: one green ring that fades out when the turn
+                  starts. Re-mounts (and replays) at every new turn; never loops. */}
+              {isCandidateTurn && (
+                <span aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-xl ring-4 ring-inset ring-emerald-400 animate-out fade-out duration-1000 ease-out fill-mode-forwards motion-reduce:hidden" />
+              )}
               <Webcam
                 ref={webcamRef}
                 className="w-full h-full object-cover"
@@ -11624,7 +11681,21 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
               </div>
               <div className="min-w-0 hidden @3xl:block">
                 <h2 className="text-gray-900 dark:text-white font-bold leading-tight truncate" style={{ fontSize: 16 }}>Interview with Bina</h2>
-                <p className="hidden @4xl:block text-slate-500 dark:text-slate-400 text-xs leading-tight truncate">Your AI interviewer is listening</p>
+                {(() => {
+                  /* What is happening now — the same states as the chip on
+                     Bina's video. Not a live region: the sr-only "Your turn"
+                     status already announces the turn. */
+                  const [subtitle, tone] =
+                    !isConnected ? ['Connecting to Bina…', 'text-slate-500 dark:text-slate-400']
+                    : isClosing ? ['Wrapping up the interview…', 'text-slate-500 dark:text-slate-400']
+                    : isAiSpeaking ? [!binaAudible ? 'Bina is getting ready…' : isClarification ? 'Bina is clarifying…' : 'Bina is speaking — listen to the question', 'text-slate-500 dark:text-slate-400']
+                    : isRecording ? (isMuted ? ['Your microphone is muted', 'text-destructive'] : ['Your turn — answer now', 'text-success-strong'])
+                    : isProcessing ? ['Processing your answer…', 'text-slate-500 dark:text-slate-400']
+                    : ['Bina is ready', 'text-slate-500 dark:text-slate-400'];
+                  return (
+                    <p key={subtitle} className={`hidden @4xl:block text-xs leading-tight truncate animate-in fade-in duration-200 motion-reduce:animate-none ${tone}`}>{subtitle}</p>
+                  );
+                })()}
               </div>
             </div>
 
@@ -11633,7 +11704,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   amber "Connecting" while the connection is down (display only). */}
               {isConnected ? (
                 <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-500/15 rounded-full">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none" />
                   <span className="text-emerald-600 dark:text-emerald-300 text-xs font-bold">LIVE</span>
                 </div>
               ) : (
@@ -11655,8 +11726,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   <div className="hidden @2xl:block w-px h-7 bg-gray-200 dark:bg-slate-700" />
                   <div
                     key={questionNumber}
-                    className="flex flex-col gap-1.5 min-w-0"
-                    style={{ animation: 'qNumPop 0.35s cubic-bezier(0.34,1.56,0.64,1) both' }}
+                    className="flex flex-col gap-1.5 min-w-0 animate-in fade-in zoom-in-90 slide-in-from-top-1 duration-300 ease-out motion-reduce:animate-none"
                   >
                     <span className="text-gray-900 dark:text-white text-xs font-semibold tabular-nums whitespace-nowrap">
                       <span className="hidden @lg:inline">Question </span>{questionNumber}<span className="hidden @lg:inline"> of </span><span className="@lg:hidden"> / </span>{totalQuestions}
@@ -11672,7 +11742,6 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
               )}
               {/* Clarification badge removed per design — no banner indicator
                   when Bina is re-asking the same question. */}
-              <style>{`@keyframes qNumPop{0%{opacity:0;transform:scale(0.7) translateY(-4px)}60%{transform:scale(1.12) translateY(0)}100%{opacity:1;transform:scale(1) translateY(0)}}`}</style>
               {/* Per-question timer removed from header — shown as banner above chat */}
               {/* Global timer removed from the top header per UX request — the
                   interview time still runs in the backend; it's just not shown here. */}
@@ -11754,8 +11823,8 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
             <div className="flex-shrink-0 px-4 py-2.5 flex items-center gap-3 bg-amber-50 dark:bg-amber-500/10 border-b border-amber-200 dark:border-amber-500/30">
               <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
               <div className="flex-1 min-w-0">
-                <span className="text-xs font-semibold text-amber-700">Buffer Time Active</span>
-                <span className="text-xs text-amber-600 ml-2">— {formatTime(remainingSeconds)} remaining. Wrapping up the interview.</span>
+                <span className="text-xs font-semibold text-amber-700">Final minutes</span>
+                <span className="text-xs text-amber-600 ml-2">— Bina is wrapping up the interview. {formatTime(remainingSeconds)} remaining.</span>
               </div>
             </div>
           )}
@@ -11951,11 +12020,24 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                           type="button"
                           onClick={handleRepeatQuestion}
                           disabled={repeatInFlight || !canRepeat}
-                          title={!canRepeat ? 'Repeat is only available in the first few seconds of your turn' : undefined}
+                          title={!canRepeat ? 'Repeat is available once, in the first 30 seconds of your turn' : undefined}
                           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-emerald-300 dark:border-emerald-500/40 bg-white text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/15 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                         >
-                          <RefreshCw className="w-3.5 h-3.5" />
+                          {/* While Repeat is open, a ring drains over its 30s window. */}
+                          {canRepeat && !repeatInFlight && repeatSecondsLeft !== null ? (
+                            <svg viewBox="0 0 18 18" className="w-3.5 h-3.5 -rotate-90" aria-hidden="true">
+                              <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="2.5" />
+                              <circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+                                pathLength={1} strokeDasharray="1" strokeDashoffset={1 - repeatSecondsLeft / (REPEAT_WINDOW_MS / 1000)}
+                                className="transition-[stroke-dashoffset] duration-300 ease-linear motion-reduce:transition-none" />
+                            </svg>
+                          ) : (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          )}
                           {repeatInFlight ? 'Repeating…' : 'Repeat Question'}
+                          {canRepeat && !repeatInFlight && repeatSecondsLeft !== null && (
+                            <span aria-hidden="true" className="tabular-nums font-medium opacity-80">· {repeatSecondsLeft}s</span>
+                          )}
                         </button>
                         {(() => {
                           const isLastQuestion = questionNumber !== null && totalQuestions !== null && questionNumber >= totalQuestions;
@@ -12033,6 +12115,10 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                           );
                         })()}
                       </div>
+                    )}
+                    {/* Why Repeat is off: its window has passed or it was used. */}
+                    {isCandidateTurn && (isRecording || currentTranscript) && !canRepeat && !repeatInFlight && (
+                      <p className="mt-1.5 text-2xs text-gray-500">Repeat is available once, in the first 30 seconds of your turn.</p>
                     )}
                   </div>
                 </div>

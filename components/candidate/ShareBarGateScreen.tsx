@@ -14,8 +14,33 @@
  */
 
 import { forwardRef } from 'react';
-import { Loader2, Monitor, ShieldCheck, EyeOff, Clock } from 'lucide-react';
+import { Loader2, Monitor, ShieldCheck, ArrowRight, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
+/** lucide's eye-off, animated in a loop: the eye blinks and the slash redraws
+ *  itself. Keyframes: `.tf-eyeoff-*` in app/globals.css (still for reduced motion). */
+export function EyeOffAnimatedIcon({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <g className="tf-eyeoff-eye">
+        <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" />
+        <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+        <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+      </g>
+      <path className="tf-eyeoff-slash" pathLength={1} d="m2 2 20 20" />
+    </svg>
+  );
+}
 
 interface ShareBarGateScreenProps {
   onContinue: () => void;
@@ -31,7 +56,7 @@ export const ShareBarGateScreen = forwardRef<HTMLDivElement, ShareBarGateScreenP
       <div ref={pageRef} className="min-h-[100dvh] bg-gray-50 flex items-center justify-center p-4">
         <div ref={cardRef} className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-8 md:p-10">
           <div className="w-16 h-16 bg-brand-blue/10 text-brand-blue rounded-full flex items-center justify-center mx-auto mb-5">
-            <EyeOff className="w-8 h-8" />
+            <EyeOffAnimatedIcon className="w-8 h-8" />
           </div>
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900 mb-3 text-center">
             Hide the screen-sharing bar
@@ -74,11 +99,19 @@ export const ShareBarGateScreen = forwardRef<HTMLDivElement, ShareBarGateScreenP
             </p>
           </div>
 
-          <Button onClick={onContinue} disabled={checking} className="w-full h-12 text-base" size="lg">
+          <Button onClick={onContinue} disabled={checking} className="group w-full h-12 text-base gap-0" size="lg">
             {checking ? (
               <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Verifying your screen…</span>
             ) : (
-              'Continue'
+              <>
+                Continue
+                {/* On hover an arrow slides in after the label (grid 0fr -> 1fr). */}
+                <span className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity] duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:grid-cols-[1fr] group-hover:opacity-100 group-disabled:grid-cols-[0fr] group-disabled:opacity-0 motion-reduce:transition-none">
+                  <span className="min-w-0 overflow-hidden pl-2">
+                    <ArrowRight className="w-5 h-5 -translate-x-2 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-0 group-hover:animate-[tf-arrow-nudge_1.2s_ease-in-out_0.3s_infinite] motion-reduce:transition-none motion-reduce:animate-none" aria-hidden="true" />
+                  </span>
+                </span>
+              </>
             )}
           </Button>
           <p className="tf-meta text-center mt-3">

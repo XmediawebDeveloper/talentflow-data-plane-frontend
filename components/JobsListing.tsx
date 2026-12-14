@@ -2413,24 +2413,29 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Archive Job</span>
                             </button>
                           )}
-                          {job.status === 'Archived' && onUnarchiveJob && (
+                          {job.status === 'Archived' && onUnarchiveJob && (() => {
+                            /* Unarchive is the Archive action, but it saves through the
+                               JD edit endpoint (PUT /jd/{id}, jd:update) — so it needs both. */
+                            const canUnarchiveJd = canArchiveJd && canUpdateJd;
+                            return (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (!canArchiveJd) {
+                                if (!canUnarchiveJd) {
                                   return;
                                 }
                                 onUnarchiveJob(job);
                                 setActiveDropdown(null);
                               }}
-                              aria-disabled={!canArchiveJd}
-                              title={!canArchiveJd ? 'You do not have permission to archive job descriptions' : undefined}
-                              className={`group w-full flex items-center gap-2 px-3 py-2 text-sm ${canArchiveJd ? 'text-success' : 'text-gray-400 cursor-not-allowed opacity-60'}`}
+                              aria-disabled={!canUnarchiveJd}
+                              title={!canArchiveJd ? 'You do not have permission to archive job descriptions' : !canUpdateJd ? 'Unarchiving also needs permission to edit job descriptions' : undefined}
+                              className={`group w-full flex items-center gap-2 px-3 py-2 text-sm ${canUnarchiveJd ? 'text-success' : 'text-gray-400 cursor-not-allowed opacity-60'}`}
                             >
                               <RefreshCw className="w-4 h-4" />
                               <span className={MENU_ITEM_SCALE_CLASS}>Unarchive Job</span>
                             </button>
-                          )}
+                            );
+                          })()}
                           {onDeleteJob && (
                             <button
                               onClick={(e) => {

@@ -7,7 +7,7 @@ import ResumeScoringPage from '@/components/ResumeScoringPage';
 import { jdService, JDResponse } from '@/lib/services/jdService';
 import { resumeService, folderService } from '@/lib/services/resumeService';
 import { scoringService, normalizeScoringStatus } from '@/lib/services/scoringService';
-import type { ScoredJdListParams, ScoredJdListResponse, ScoredJdRow } from '@/lib/services/scoringService';
+import type { ScoredJdListParams, ScoredJdListResponse, ScoredJdRow, ScoringListFilters } from '@/lib/services/scoringService';
 import type { ScoredJobsPage } from '@/components/ResumeScoringPage';
 import { Resume, Folder } from '@/lib/types/types';
 import { toast } from 'sonner';
@@ -506,10 +506,18 @@ export default function ResumeScoringRoute() {
     if (res.lineages) setHistoryLineageSeed({ lineages: res.lineages, versionCounts: res.version_counts });
   };
 
+  /* The filters the cards / pills count under (View by Job's search +
+     filters; see onQueryStats), and a run counter so an older answer never
+     overwrites a newer one. */
+  const statsQueryRef = useRef<ScoringListFilters>({});
+  const statsSeqRef = useRef(0);
+
   /** The four cards (GET /scoring/stats). */
   const loadScoreCounts = async () => {
+    const seq = ++statsSeqRef.current;
     try {
-      const stats = await scoringService.getScoringStats();
+      const stats = await scoringService.getScoringStats(statsQueryRef.current);
+      if (seq !== statsSeqRef.current) return;
       setScoreCounts({
         total: stats.total || 0,
         exact: stats.exact_match || 0,
@@ -648,6 +656,13 @@ export default function ResumeScoringRoute() {
       // A stale run leaves the loading state to the run that replaced it.
       if (!isStale()) setHistoryLoading(false);
     }
+  };
+
+  /** The cards / pills' filters changed: re-count (ignored when unchanged). */
+  const queryScoreStats = (filters: ScoringListFilters) => {
+    if (JSON.stringify(filters) === JSON.stringify(statsQueryRef.current)) return;
+    statsQueryRef.current = filters;
+    void loadScoreCounts();
   };
 
   /** Refresh (landing, after scoring, the page's Refresh): the cards and the
@@ -1000,6 +1015,7 @@ export default function ResumeScoringRoute() {
         historyLineageSeed={historyLineageSeed}
         historyPage={historyPage}
         onQueryHistory={queryScoredHistory}
+        onQueryStats={queryScoreStats}
         onEnsureHistoryJd={ensureHistoryJd}
         onFetchAllHistoryJobs={fetchAllHistoryJobs}
         scoreCounts={scoreCounts}

@@ -46,6 +46,23 @@ const TABS: { key: TabKey; label: string; Icon: typeof Target; plan: PlanFeature
 /** Rows per page to start with — ListPagination's smallest page size. */
 const DEFAULT_PAGE_SIZE = 5;
 
+/* The open tab, its page and the page size ride on the resume page's URL
+   (`activity`, `activity_page`, `activity_size`), so coming back to the
+   resume — its breadcrumb from a result, or the browser's Back — reopens the
+   card as it was left. Written with replaceState (no history entry), and only
+   when the recruiter picks something; the defaults leave the URL alone. */
+const writeActivityUrl = (tab: TabKey, page: number, size?: number) => {
+  const params = new URLSearchParams(window.location.search);
+  params.set('activity', tab);
+  if (page > 1) params.set('activity_page', String(page)); else params.delete('activity_page');
+  // No size: a page move, which keeps the one on the URL (a size change is
+  // followed by a move to page 1 that still sees the old size).
+  if (size === undefined) { /* keep */ }
+  else if (size !== DEFAULT_PAGE_SIZE) params.set('activity_size', String(size));
+  else params.delete('activity_size');
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params.toString()}`);
+};
+
 /** What each tab's rows are, for the pagination's "Showing 1 to 5 of N …". */
 const ITEM_LABEL: Record<TabKey, string> = {
   scores: 'scores',
@@ -229,7 +246,12 @@ export default function CandidateActivityCard({
      (Resume Database › My Resumes › <candidate>) instead of its own module's,
      and its Back returns to this resume. See lib/utils/resumeActivityTrail. */
   const openFromResume = (url: string) => {
-    rememberResumeActivityTrail(trail);
+    /* The resume crumb points at this page as it is now — its tab and this
+       card's tab / page are on the URL — so Back lands right here. */
+    const here = `${window.location.pathname}${window.location.search}`;
+    rememberResumeActivityTrail(trail.length > 0
+      ? [...trail.slice(0, -1), { ...trail[trail.length - 1], href: here }]
+      : trail);
     router.push(`${url}${resumeViewFromQuery}`);
   };
   const { isPlanLocked } = usePlanLock();
@@ -269,6 +291,17 @@ export default function CandidateActivityCard({
 
   useEffect(() => {
     if (!data || active) return;
+    // The tab, page and page size this card was left on (see writeActivityUrl).
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = usable.find(t => t.key === params.get('activity'));
+    if (fromUrl) {
+      const size = Number(params.get('activity_size'));
+      const page = Number(params.get('activity_page'));
+      if (Number.isInteger(size) && size > 0 && size <= 100) setPageSize(size);
+      if (Number.isInteger(page) && page > 1) setPageByTab({ [fromUrl.key]: page });
+      setActive(fromUrl.key);
+      return;
+    }
     // Open the first tab that has rows, else the first usable one.
     const withRows = usable.find(t => data[t.key].items.length > 0);
     setActive((withRows || usable[0])?.key ?? null);
@@ -375,6 +408,7 @@ export default function CandidateActivityCard({
               title={<>
                 <span className="truncate">{a.assessment_title || 'Assessment'}</span>
                 {a.assessment_deleted && <span className="text-2xs text-destructive">(assessment deleted)</span>}
+                {a.jd_job_id && <span className="text-xs font-normal text-gray-500" title="Job ID">{a.jd_job_id}</span>}
                 <JobVersionTag version={a.jd_version} jobId={a.jd_job_id} />
                 {a.linked_by === 'email' ? <ViaEmailTag /> : <VersionTag version={a.resume_version} />}
               </>}
@@ -405,7 +439,7 @@ export default function CandidateActivityCard({
               tab="interviews"
               title={<>
                 <span className="truncate">{i.title || 'AI Interview'}</span>
-                {i.config_display_id && <span className="text-xs font-normal text-gray-500">{i.config_display_id}</span>}
+                {i.jd_job_id && <span className="text-xs font-normal text-gray-500" title="Job ID">{i.jd_job_id}</span>}
                 <JobVersionTag version={i.jd_version} jobId={i.jd_job_id} />
                 {i.linked_by === 'email' ? <ViaEmailTag /> : <VersionTag version={i.resume_version} />}
               </>}
@@ -435,10 +469,14 @@ export default function CandidateActivityCard({
           totalItems={items.length}
           itemLabel={ITEM_LABEL[tab]}
           scrollContainerRef={cardRef}
-          onPageChange={(next) => setPageByTab((prev) => ({ ...prev, [tab]: next }))}
+          onPageChange={(next) => {
+            setPageByTab((prev) => ({ ...prev, [tab]: next }));
+            writeActivityUrl(tab, next);
+          }}
           onItemsPerPageChange={(size) => {
             setPageSize(size);
             setPageByTab({});
+            writeActivityUrl(tab, 1, size);
           }}
         />
       </div>
@@ -502,7 +540,11 @@ export default function CandidateActivityCard({
                   disabled={planLocked}
                   aria-disabled={permissionLocked || undefined}
                   title={planLocked ? PLAN_LOCKED_MESSAGE : permissionLocked ? `You do not have permission to view ${label}` : undefined}
-                  onClick={() => { if (locked) return; setActive(key); }}
+                  onClick={() => {
+                    if (locked) return;
+                    setActive(key);
+                    writeActivityUrl(key, pageByTab[key] ?? 1, pageSize);
+                  }}
                   className={`tf-tab-line -mb-px ${
                     locked
                       ? 'tf-tab-line-disabled'

@@ -4546,7 +4546,13 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
               if (fromJobDetails) params.set('from', 'job-details');
               if (fromInviteOrigin) params.set('from', inviteOriginSource);
               if (returnUrl) params.set('returnUrl', returnUrl);
-              router.push(`/recruitment/assessments/create?${params.toString()}`);
+              const href = `/recruitment/assessments/create?${params.toString()}`;
+              /* Already on the create page: replace, like every other step
+                 change here, so Back leaves the page instead of landing on a
+                 picker URL with the draft's Configure screen still showing.
+                 Hosted inline on Assessments: push, so Back returns there. */
+              if (window.location.pathname === CREATE_ROUTE) router.replace(href);
+              else router.push(href);
             }}
           />
         )}

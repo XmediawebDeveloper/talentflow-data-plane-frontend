@@ -19,6 +19,7 @@ import { AssessmentInterface } from './AssessmentInterface';
 import { AssessmentErrorBoundary } from './AssessmentErrorBoundary';
 import { ResultsScreen } from './ResultsScreen';
 import { LoadingScreen } from './LoadingScreen';
+import { ProctorIllustration } from './ProctorIllustration';
 /* The candidate flow's container — see the note on the constant. The HR
    Questions step below is the one assessment screen that already constrained
    itself, but at max-w-4xl/3xl, i.e. a third width in a five-step flow. */
@@ -71,6 +72,29 @@ interface FullscreenPromptScreenProps {
    *  tiles, so the prompt never asks for a share that will not happen. */
   screenShareRequired?: boolean;
 }
+
+const ASSESSMENT_STILL = (
+  <div aria-hidden className="relative mx-auto my-3 sm:my-4 w-full max-w-[180px] sm:max-w-[200px] aspect-[4/3]">
+    <div className="absolute inset-[4%] rounded-full bg-brand-blue/[0.07]" />
+    <div className="absolute inset-[16%] rounded-full bg-brand-blue/[0.07]" />
+    <div className="absolute left-[16%] right-[16%] top-[18%] h-[50%] rounded-lg border-[4px] border-brand-blue/70 bg-white shadow-md flex items-center justify-center">
+      <span className="w-9 h-9 rounded-lg bg-brand-blue text-white flex items-center justify-center shadow-lg shadow-brand-blue/30">
+        <Scan className="w-5 h-5" />
+      </span>
+    </div>
+    <div className="absolute left-1/2 -translate-x-1/2 top-[68%] w-4 h-[9%] bg-brand-blue/60" />
+    <div className="absolute left-1/2 -translate-x-1/2 top-[76%] w-16 h-1.5 rounded-full bg-brand-blue/70" />
+    <span className="absolute left-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
+      <Webcam className="w-4 h-4" />
+    </span>
+    <span className="absolute right-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
+      <Mic className="w-4 h-4" />
+    </span>
+    <span className="absolute right-[6%] top-[52%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-success">
+      <ShieldCheck className="w-4 h-4" />
+    </span>
+  </div>
+);
 
 function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, screenShareRequired = false }: FullscreenPromptScreenProps) {
   const [isEnteringFullscreen, setIsEnteringFullscreen] = useState(false);
@@ -135,28 +159,7 @@ function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, s
             </span>
           </div>
 
-          {/* Illustration — monitor with the fullscreen mark, flanked by the
-              camera, microphone and proctoring badges. */}
-          <div aria-hidden className="relative mx-auto my-3 sm:my-4 w-full max-w-[180px] sm:max-w-[200px] aspect-[4/3]">
-            <div className="absolute inset-[4%] rounded-full bg-brand-blue/[0.07]" />
-            <div className="absolute inset-[16%] rounded-full bg-brand-blue/[0.07]" />
-            <div className="absolute left-[16%] right-[16%] top-[18%] h-[50%] rounded-lg border-[4px] border-brand-blue/70 bg-white shadow-md flex items-center justify-center">
-              <span className="w-9 h-9 rounded-lg bg-brand-blue text-white flex items-center justify-center shadow-lg shadow-brand-blue/30">
-                <Scan className="w-5 h-5" />
-              </span>
-            </div>
-            <div className="absolute left-1/2 -translate-x-1/2 top-[68%] w-4 h-[9%] bg-brand-blue/60" />
-            <div className="absolute left-1/2 -translate-x-1/2 top-[76%] w-16 h-1.5 rounded-full bg-brand-blue/70" />
-            <span className="absolute left-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
-              <Webcam className="w-4 h-4" />
-            </span>
-            <span className="absolute right-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
-              <Mic className="w-4 h-4" />
-            </span>
-            <span className="absolute right-[6%] top-[52%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-success">
-              <ShieldCheck className="w-4 h-4" />
-            </span>
-          </div>
+          <ProctorIllustration fallback={ASSESSMENT_STILL} />
 
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 text-center lg:text-left">Start Assessment</h1>
           <p className="mt-1.5 tf-body-secondary text-center lg:text-left leading-relaxed">
@@ -225,18 +228,23 @@ function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, s
             disabled={isEnteringFullscreen}
             variant="primary"
             size="md"
-            className="w-full lg:mt-auto"
+            className="group w-full gap-0 lg:mt-auto"
           >
             {isEnteringFullscreen ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
                 Entering Fullscreen...
               </>
             ) : (
               <>
-                <Maximize2 className="w-4 h-4" />
-                <span className="sm:hidden">Enter Fullscreen &amp; Start</span>
-                <span className="hidden sm:inline">Enter Fullscreen &amp; Start Assessment</span>
+                <Maximize2 className="w-4 h-4 shrink-0 transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-150 group-disabled:scale-100 motion-reduce:transition-none" />
+                {/* On hover the label folds away (grid 1fr -> 0fr) so the icon glides to the middle and grows. */}
+                <span className="grid grid-cols-[1fr] transition-[grid-template-columns,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:grid-cols-[0fr] group-hover:opacity-0 group-disabled:grid-cols-[1fr] group-disabled:opacity-100 motion-reduce:transition-none">
+                  <span className="min-w-0 overflow-hidden whitespace-nowrap pl-2">
+                    <span className="sm:hidden">Enter Fullscreen &amp; Start</span>
+                    <span className="hidden sm:inline">Enter Fullscreen &amp; Start Assessment</span>
+                  </span>
+                </span>
               </>
             )}
           </Button>

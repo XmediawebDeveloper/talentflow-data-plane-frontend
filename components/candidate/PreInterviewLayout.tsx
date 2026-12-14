@@ -32,6 +32,8 @@ interface PreInterviewLayoutProps {
   showBack?: boolean;
   showNext?: boolean;
   showFooter?: boolean;
+  /** Micro-animations on the step's small elements (`tf-pre-motion`, globals.css). Off for the practice step. */
+  motion?: boolean;
 }
 
 export default function PreInterviewLayout({
@@ -49,6 +51,7 @@ export default function PreInterviewLayout({
   showBack,
   showNext = true,
   showFooter = true,
+  motion = true,
 }: PreInterviewLayoutProps) {
   const shouldShowBack = showBack !== undefined ? showBack : currentStep > 1;
   const steps = stepLabels ?? STEP_LABELS.slice(0, totalSteps);
@@ -85,7 +88,7 @@ export default function PreInterviewLayout({
   }, []);
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-gray-50">
+    <div className={`${motion ? 'tf-pre-motion ' : ''}flex min-h-[100dvh] flex-col bg-gray-50`}>
       {/* Header + progress stepper, pinned together to the top while the
           step scrolls. The header is the shared candidate header (the
           dashboard's bar height, logo asset and size). */}
@@ -101,7 +104,9 @@ export default function PreInterviewLayout({
       </div>
 
       <main className="flex flex-1 flex-col">
-        <div className={`${CANDIDATE_CONTAINER} flex-1 py-5 sm:py-8`}>
+        {/* Keyed by step: each step's content fades in and rises 8px when it
+            takes over (as in the assessment). Header and stepper stay still. */}
+        <div key={currentStep} className={`${CANDIDATE_CONTAINER} flex-1 py-5 sm:py-8 animate-in fade-in slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none`}>
           {children}
         </div>
       </main>

@@ -1,7 +1,8 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Receipt, Download, AlertCircle, CheckCircle2, Clock, XCircle, CreditCard, RefreshCw, ExternalLink, FileText, Calendar, Sparkles, Copy, HelpCircle, RotateCcw } from 'lucide-react';
+import { Receipt, Download, AlertCircle, CheckCircle2, Clock, XCircle, CreditCard, RefreshCw, ExternalLink, FileText, Calendar, Sparkles, HelpCircle, RotateCcw } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { useState, useEffect } from 'react';
 import { exportRows, pickExportColumns, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -24,6 +25,7 @@ import {
   getInvoicePaymentLabel as getPaymentLabel, getInvoiceStatusLabel as getStatusLabel,
 } from '@/lib/utils/billingInvoices';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Badge } from '@/components/ui/badge';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -75,6 +77,7 @@ export default function BillingHistoryPage() {
   // (Add-on purchases and their Retry moved to the Add-on Purchases page.)
   const canExportBilling = isTenantAdmin || hasPermissionCode('usage:export');
   const [searchQuery, setSearchQuery] = useState('');
+  const [copiedInvoice, setCopiedInvoice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [invoices, setInvoices] = useState<BillingInvoice[]>([]);
   const [stats, setStats] = useState<BillingStats | null>(null);
@@ -240,6 +243,8 @@ export default function BillingHistoryPage() {
   const copyInvoiceNumber = async (invoiceNumber: string) => {
     try {
       await navigator.clipboard.writeText(invoiceNumber);
+      setCopiedInvoice(invoiceNumber);
+      setTimeout(() => setCopiedInvoice((c) => (c === invoiceNumber ? null : c)), 1500);
       toast.success('Invoice number copied');
     } catch (err) {
       showErrorToast(err, "Couldn't copy invoice number");
@@ -563,7 +568,7 @@ export default function BillingHistoryPage() {
         )}
 
         {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (
-          <div className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
+          <KeepHeight settled={!loading} resetKey={`${invoicePageSize}-${filteredInvoices.length}`} className={`overflow-hidden tf-card-soft ${NO_FRAME_BELOW_LG}`}>
             {/* Phone: one card per invoice instead of a sideways-scrolling table */}
             <MobileRecordList className="p-3 max-lg:p-0">
               {paginatedInvoices.map((inv) => (
@@ -573,7 +578,7 @@ export default function BillingHistoryPage() {
                     <span className="inline-flex min-w-0 max-w-full items-center gap-1 tf-id-chip">
                       <span className="min-w-0 truncate">{inv.invoice_number}</span>
                       <IconButton bare label="Copy invoice number" type="button" onClick={() => copyInvoiceNumber(inv.invoice_number)} className="shrink-0 rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                        <Copy className="h-3.5 w-3.5" />
+                        <CopyIcon copied={copiedInvoice === inv.invoice_number} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                       </IconButton>
                     </span>
                   }
@@ -642,7 +647,7 @@ export default function BillingHistoryPage() {
                             onClick={() => copyInvoiceNumber(inv.invoice_number)}
                             className="shrink-0 rounded p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-brand-blue dark:text-slate-500 dark:hover:bg-slate-800"
                           >
-                            <Copy className="h-3.5 w-3.5" />
+                            <CopyIcon copied={copiedInvoice === inv.invoice_number} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                           </IconButton>
                         </div>
                       </td>
@@ -699,7 +704,7 @@ export default function BillingHistoryPage() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </KeepHeight>
         )}
 
         {(!loading || invoices.length > 0) && !(error && invoices.length === 0) && filteredInvoices.length > 0 && (

@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { Wand2, FileText, Copy, Download, Save, ChevronRight, ChevronDown, Plus, X, Edit2, CheckCircle, CheckCircle2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Info, Eye, Pencil, Lightbulb, Briefcase, MapPin, NotebookPen, ClipboardCheck, Clock, Building2, Wallet, Circle, ArrowLeftRight, Users, Lock, AlertTriangle, AlertCircle, Cloud, CloudOff, Loader2, Sparkles } from 'lucide-react';
+import { Wand2, FileText, Download, Save, ChevronRight, ChevronDown, Plus, X, Edit2, CheckCircle, CheckCircle2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Info, Eye, Pencil, Lightbulb, Briefcase, MapPin, NotebookPen, ClipboardCheck, Clock, Building2, Wallet, Circle, ArrowLeftRight, Users, Lock, AlertTriangle, AlertCircle, Cloud, CloudOff, Loader2, Sparkles } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import LeaveJDDialog from '@/components/jobs/LeaveJDDialog';
 import SuccessAnimation from '@/components/ui/success-animation';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -2988,6 +2990,7 @@ const aiFailureReason = (error: unknown) => {
 };
 
 export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onSuccess, isEmbedded, jdWorkflow = 'create', openPublished = false }: JDCreationProps = {}) {
+  const [jdCopied, flashJdCopied] = useCopiedFlag();
   const router = useRouter();
   const billingHref = useBillingHref();
   const [mode, setMode] = useState<CreationMode>('ai');
@@ -9761,11 +9764,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         onClick={() => {
                           const text = mode === 'ai' ? generatedJD : manualJD;
                           navigator.clipboard.writeText(text);
+                          flashJdCopied();
                           toast.success({ title: 'Copied!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}copied to the clipboard.` });
                         }}
                         className=""
                       >
-                        <Copy className="w-4 h-4" />
+                        <CopyIcon copied={jdCopied} className="w-4 h-4" />
                       </IconButton>
                       <IconButton label="Download"
                         variant="secondary"
@@ -11827,10 +11831,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       onClick={() => {
                         const text = mode === 'ai' ? generatedJD : manualDescription;
                         navigator.clipboard.writeText(text);
+                        flashJdCopied();
                         toast.success({ title: 'Copied!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}copied to the clipboard.` });
                       }}
                     >
-                      <Copy className="w-4 h-4" />
+                      <CopyIcon copied={jdCopied} className="w-4 h-4" />
                     </IconButton>
                     <IconButton label="Download"
                       variant="secondary"

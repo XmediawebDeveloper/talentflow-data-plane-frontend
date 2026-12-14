@@ -761,10 +761,12 @@ function CurrentPlanContent() {
      measured box, and the active tab is scrolled into view. Re-measured when the
      row resizes (rotation, font load). Layout only — the tab change itself is
      still just setActiveSection. */
-  const subTabNavRef = useRef<HTMLElement>(null);
+  // State, not a plain ref: the strip mounts after the page data loads, and the
+  // measuring effect below must re-run when it does (else no tile on first load).
+  const [subTabNav, setSubTabNav] = useState<HTMLElement | null>(null);
   const [subTabTile, setSubTabTile] = useState<{ left: number; width: number } | null>(null);
   useEffect(() => {
-    const nav = subTabNavRef.current;
+    const nav = subTabNav;
     if (!nav) return;
     const place = (scroll: boolean) => {
       const btn = nav.querySelector<HTMLElement>('[aria-current="page"]');
@@ -778,17 +780,26 @@ function CurrentPlanContent() {
     const ro = new ResizeObserver(() => place(false));
     ro.observe(nav);
     return () => ro.disconnect();
-  }, [activeSection]);
+  }, [activeSection, subTabNav]);
 
   /* Deep link from the header's plan arrow: ?section=usage-quotas opens that
      tab, and &focus=quota-overview scrolls to the Quota Overview card once it
      exists. The card mounts only after the embedded Usage & Quotas page loads
      its data, so a one-shot scrollIntoView would fire into nothing — poll
      briefly for the element instead, and give up quietly after ~10s. */
+  /* The `?section=` the URL last had. Back / Forward from a `?section=` entry
+     to the plain address takes the tab back to Plans; only a change of the
+     param does, so the plan-link clean-up (replaceState) and tab clicks,
+     which leave it as it was, never reset the tab. */
+  const urlSectionRef = useRef(searchParams.get('section'));
   useEffect(() => {
     const section = searchParams.get('section');
+    const sectionChanged = section !== urlSectionRef.current;
+    urlSectionRef.current = section;
     if (section && section !== activeSection && billingLinks.some(link => link.id === section && link.visible)) {
       setActiveSection(section as typeof activeSection);
+    } else if (!section && sectionChanged) {
+      setActiveSection('current-plan');
     }
     if (searchParams.get('focus') !== 'quota-overview') return;
     let tries = 0;
@@ -2376,7 +2387,7 @@ function CurrentPlanContent() {
               const cell = 'relative z-10 inline-flex h-7 flex-[1_0_auto] items-center justify-center whitespace-nowrap rounded-md px-3 text-xs font-medium transition-colors duration-300 sm:text-sm';
               return (
                 <nav
-                  ref={subTabNavRef}
+                  ref={setSubTabNav}
                   aria-label="Subscription sections"
                   className="relative flex gap-1 overflow-x-auto overscroll-x-contain scrollbar-auto-hide scrollbar-light rounded-lg bg-brand-blue/5 p-1 ring-1 ring-brand-blue/10 lg:hidden"
                 >
@@ -2829,7 +2840,7 @@ function CurrentPlanContent() {
                     )}
 
                     <h3 className="pt-1 tf-section-title">{plan.name}</h3>
-                    <p className="mt-0.5 min-h-[32px] tf-meta sm:text-sm">{plan.description}</p>
+                    <p className="mt-0.5 min-h-[32px] tf-meta max-sm:line-clamp-3 sm:text-sm" title={plan.description}>{plan.description}</p>
 
                     <div className="my-4">
                       {(plan.monthlyPrice || plan.annualPrice) ? (
@@ -2937,7 +2948,7 @@ function CurrentPlanContent() {
                             return (
                               <div key={row.label} className="flex items-center justify-between gap-2">
                                 <span className="text-gray-500 dark:text-slate-400">{row.label}</span>
-                                <span className={`font-semibold ${formatted === 'Unlimited' ? 'text-brand-teal' : formatted === '—' ? 'text-gray-500 dark:text-slate-500' : 'text-gray-900 dark:text-slate-50'}`}>{formatted}</span>
+                                <span className={`shrink-0 whitespace-nowrap font-semibold ${formatted === 'Unlimited' ? 'text-brand-teal' : formatted === '—' ? 'text-gray-500 dark:text-slate-500' : 'text-gray-900 dark:text-slate-50'}`}>{formatted}</span>
                               </div>
                             );
                           })}
@@ -2950,7 +2961,7 @@ function CurrentPlanContent() {
                             ].filter(r => r.days > 0).map(r => (
                               <div key={r.label} className="flex items-center justify-between gap-2">
                                 <span className="text-gray-500 dark:text-slate-400">{r.label}</span>
-                                <span className="font-semibold text-gray-900 dark:text-slate-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
+                                <span className="shrink-0 whitespace-nowrap font-semibold text-gray-900 dark:text-slate-50">{r.days} {r.days === 1 ? 'day' : 'days'}</span>
                               </div>
                             ));
                           })()}
@@ -2980,7 +2991,7 @@ function CurrentPlanContent() {
                                 e.stopPropagation();
                                 setExpandedFeaturesPlan(expandedFeaturesPlan === plan.id ? null : plan.id);
                               }}
-                              className="mt-2 pl-6 text-left text-sm font-medium text-brand-blue hover:underline"
+                              className="relative mt-2 pl-6 text-left text-sm font-medium text-brand-blue hover:underline before:absolute before:content-[''] before:-inset-y-1.5 before:inset-x-0"
                             >
                               {expandedFeaturesPlan === plan.id
                                 ? 'Show less'
@@ -3073,7 +3084,7 @@ function CurrentPlanContent() {
                     <section
                       key={group.tier}
                       aria-label={section.label}
-                      className={`rounded-xl border bg-white p-4 shadow-sm dark:bg-slate-900 sm:p-5 ${
+                      className={`rounded-xl border bg-white p-3 shadow-sm dark:bg-slate-900 sm:p-5 ${
                         hasCurrentPlan ? 'border-brand-blue/25 dark:border-brand-blue/40' : 'border-gray-200 dark:border-slate-700'
                       }`}
                     >

@@ -258,6 +258,16 @@ export interface ScoringListFilters {
   date_to?: string;
   /** Comma-separated JD version ids. */
   jd_ids?: string;
+  /* GET /scoring/stats only: View by Job's filters (GET /scoring/jds's
+     `search` is `job_search` here) - counts every score of the jobs listed. */
+  job_search?: string;
+  created_by?: string;
+  scored_from?: string;
+  scored_to?: string;
+  location?: string;
+  work_mode?: string;
+  job_type?: string;
+  industry?: string;
 }
 
 export interface ScoringStats {

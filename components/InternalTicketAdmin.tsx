@@ -26,6 +26,7 @@ import { AttachmentPicker, AttachmentList } from '@/components/support/TicketAtt
 import { saveBlob } from '@/lib/supportAttachments';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -143,7 +144,9 @@ export default function InternalTicketAdmin() {
      The mount fetch runs with default filters before the saved ones are
      restored, then again with them; whichever landed last used to win. */
   const fetchSeqRef = useRef(0);
-  const hasHandledUrlTicket = useRef(false);
+  /* The `?ticket=` last opened. An id rather than a flag, so a second ticket
+     link while this page is open (a notification) opens too. */
+  const hasHandledUrlTicket = useRef<string | null>(null);
 
   // Persist scroll + view state so returning from a ticket detail lands the user
   // where they left off. Re-detect the scroll container when the view flips
@@ -173,8 +176,9 @@ export default function InternalTicketAdmin() {
   }, []);
 
   useEffect(() => {
-    if (ticketIdFromUrl && !hasHandledUrlTicket.current) {
-      hasHandledUrlTicket.current = true;
+    if (!ticketIdFromUrl) { hasHandledUrlTicket.current = null; return; }
+    if (hasHandledUrlTicket.current !== ticketIdFromUrl) {
+      hasHandledUrlTicket.current = ticketIdFromUrl;
       const openTicketFromUrl = async () => {
         try {
           const ticket = await internalTicketService.getTicket(ticketIdFromUrl);
@@ -738,10 +742,10 @@ export default function InternalTicketAdmin() {
               </div>
               )}
 
-              {loading ? (
+              {loading && tickets.length === 0 ? (
                 <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
-                <>
+                <KeepHeight settled={!loading} resetKey={`${pageSize}-${total}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
                 <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
                   <table className="w-full">
                     <thead className="bg-white border-b border-gray-200">
@@ -876,9 +880,9 @@ export default function InternalTicketAdmin() {
                     );
                   })}
                 </MobileRecordList>
-                </>
+                </KeepHeight>
               )}
-              {!loading && total > 0 && (
+              {(!loading || tickets.length > 0) && total > 0 && (
                 <ListPagination
                   currentPage={page}
                   itemsPerPage={pageSize}

@@ -15,6 +15,7 @@ import { useResumeActivityTrail, readScoringOrigin, clearScoringOrigin, type Tra
 import ScoredResumesTable, { candidateGroupKey } from './ScoredResumesTable';
 import { VersionScopeStrip, VersionScopeSwitch } from '@/components/resume-scoring/VersionScope';
 import ListPagination from './ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import SelectSourceModal, { type SelectSourceUnitsPayload } from './SelectSourceModal';
 import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import JobOpeningPickerList, { JobSelection } from './jobs/JobOpeningPickerList';
@@ -28,7 +29,7 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import api, { dispatchUnitsConsumed } from '@/lib/services/api';
 import { scoringService, normalizeScoringStatus } from '@/lib/services/scoringService';
-import type { ScoredJdListParams, ScoredJdListResponse, BatchScoringStatus } from '@/lib/services/scoringService';
+import type { ScoredJdListParams, ScoredJdListResponse, BatchScoringStatus, ScoringListFilters } from '@/lib/services/scoringService';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import RecordPager from '@/components/RecordPager';
@@ -378,9 +379,15 @@ const jobSortOrderLabels = (field: JobSortKey): { desc: string; asc: string } =>
 const TOOLBAR_BUTTON_CLASS =
   'h-9 px-3 rounded-lg font-medium transition-all inline-flex items-center justify-center gap-2 text-sm whitespace-nowrap bg-brand-blue/5 text-gray-700 border border-brand-blue/10 hover:bg-brand-blue/10 hover:text-brand-blue disabled:opacity-50 disabled:cursor-not-allowed';
 
-/** One row's verdict, either spelling; no verdict reads as No Match. */
-const rowVerdict = (r: { matchStatus?: string; match_status?: string }): Verdict =>
-  (normalizeMatchResult(r.matchStatus ?? r.match_status) ?? 'No Match') as Verdict;
+/** A score whose resume the owner deleted (resume_gdpr_scrub): its score was
+ *  erased, so it has no verdict and is in no verdict count, filter or export. */
+const isDeletedScoreRow = (r: { resumeDeleted?: boolean; resume_deleted?: boolean; matchStatus?: string; match_status?: string }): boolean =>
+  !!(r.resumeDeleted ?? r.resume_deleted) || (r.matchStatus ?? r.match_status) === 'resume_deleted';
+
+/** One row's verdict, either spelling; no verdict reads as No Match. A
+ *  deleted resume's row has none (null) — never No Match. */
+const rowVerdict = (r: { matchStatus?: string; match_status?: string; resumeDeleted?: boolean; resume_deleted?: boolean }): Verdict | null =>
+  isDeletedScoreRow(r) ? null : (normalizeMatchResult(r.matchStatus ?? r.match_status) ?? 'No Match') as Verdict;
 
 /**
  * One row per job lineage — whichever of its versions was scored most
@@ -498,6 +505,9 @@ interface ResumeScoringPageProps {
   historyPage?: ScoredJobsPage | null;
   /** View by Job's search / filters / verdict / sort / page changed. */
   onQueryHistory?: (query: ScoredJdListParams) => void;
+  /** The filters the verdict cards / pills count under changed: View by
+   *  Job's search + filters, or none in View by Candidates. */
+  onQueryStats?: (filters: ScoringListFilters) => void;
   /** Load every scored version of the job this JD version belongs to. */
   onEnsureHistoryJd?: (jdId: string) => Promise<void>;
   /** Select All: every job matching the current query; resolves to their
@@ -526,6 +536,7 @@ export default function ResumeScoringPage({
   historyLineageSeed = null,
   historyPage = null,
   onQueryHistory,
+  onQueryStats,
   onEnsureHistoryJd,
   onFetchAllHistoryJobs,
   scoreCounts = null,
@@ -1061,6 +1072,7 @@ export default function ResumeScoringPage({
       resumeId: item.resumeId || '',
       scoreId: item.scoreId,
       candidateName: item.candidateName || 'Unknown',
+      resumeVersion: item.resumeVersion,
       jobTitle: jobTitle,
       jobId: jobId,
       source: source,
@@ -1163,6 +1175,7 @@ export default function ResumeScoringPage({
       const items = job.items.map(i => ({
         resumeId: i.resumeId,
         candidateName: i.candidateName,
+        resumeVersion: i.resumeVersion,
         status: i.status === 'Scored successfully' ? ('completed' as const)
           : i.status === 'Failed' ? ('failed' as const)
           : i.status === 'Scoring in progress' ? ('processing' as const)
@@ -1537,6 +1550,30 @@ export default function ResumeScoringPage({
     return () => clearTimeout(t);
   }, [historyServerQuery, listStateRestored, onQueryHistory]);
 
+  /* The verdict cards / pills count what the list shows: in View by Job, the
+     jobs its search + filters match (GET /scoring/stats takes the same
+     filters as GET /scoring/jds); View by Candidates filters its rows in the
+     table, so the counts stay unfiltered there. */
+  useEffect(() => {
+    if (!onQueryStats || !listStateRestored) return;
+    const t = setTimeout(() => {
+      const f: ScoringListFilters = isGlobalView ? {} : {
+        job_search: historyServerQuery.search,
+        created_by: historyServerQuery.created_by,
+        scored_from: historyServerQuery.scored_from,
+        scored_to: historyServerQuery.scored_to,
+        location: historyServerQuery.location,
+        work_mode: historyServerQuery.work_mode,
+        job_type: historyServerQuery.job_type,
+        industry: historyServerQuery.industry,
+      };
+      onQueryStats(Object.fromEntries(
+        Object.entries(f).filter(([, v]) => v !== undefined),
+      ) as ScoringListFilters);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [historyServerQuery, isGlobalView, listStateRestored, onQueryStats]);
+
   /* A job that is not on the current View by Job page (a ?jd_id link, a run
      that just finished, a result opened from the progress popup): its
      versions are loaded once through onEnsureHistoryJd. `ensuredHistoryJds`
@@ -1578,6 +1615,8 @@ export default function ResumeScoringPage({
         // is gated on this field, so without it neither ever showed up in
         // View by Candidates even though the resume itself exists.
         resumeId: item.resume_id || item.resumeId || '',
+        // CID column + CID search in View by Candidates (blank for deleted rows).
+        candidateCid: item.candidate_cid ?? item.candidateCid ?? null,
         candidateName: item.candidate_name || 'Unknown',
         email: item.email || '',
         phone: item.phone || '',
@@ -2089,6 +2128,7 @@ export default function ResumeScoringPage({
               resumeId: r.resumeId || r.resume_id || '',
               scoreId: r.id,
               candidateName: r.candidateName || r.candidate_name || 'Unknown',
+              resumeVersion: r.resumeVersion ?? r.version,
               status: 'completed' as const,
               score: r.overallScore ?? r.overall_score ?? 0,
               matchStatus: r.matchStatus,
@@ -2181,6 +2221,94 @@ export default function ResumeScoringPage({
     }
   }, [isWaitingForInitialJd, initialJdId, initialNewScoring, initialScoreId, initialOpenedFrom, router]);
 
+  /* Browser Back / Forward, and a link to this page followed while it is open
+     (the scoring toast, My Activities): the URL changes but the page stays
+     mounted, and the first-load effect above reads it only once. So when the
+     URL changes after that first load, show what it names — the list, a job,
+     or a candidate. The page's own buttons set the screen before they push,
+     so for them the screen already matches and nothing happens here. Only a
+     change of the URL counts: a landing the first load left on the overview
+     on purpose (a blocked `?mode=new`) keeps its URL without being undone. */
+  const urlKey = urlSearchParams.toString();
+  const [seenUrlKey, setSeenUrlKey] = useState(urlKey);
+  const [urlTarget, setUrlTarget] = useState<{ jd: string | null; score: string | null; view: string | null; mode: string | null } | null>(null);
+  if (urlKey !== seenUrlKey) {
+    setSeenUrlKey(urlKey);
+    if (initialJdHandled || (!initialJdId && !initialNewScoring)) {
+      setUrlTarget({
+        jd: urlSearchParams.get('jd_id'),
+        score: urlSearchParams.get('score_id'),
+        view: urlSearchParams.get('view'),
+        mode: urlSearchParams.get('mode'),
+      });
+    }
+  }
+  const urlTargetScoresRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!urlTarget) return;
+    const { jd, score, view, mode } = urlTarget;
+    const candidateId = (c: { id?: string; resumeId?: string } | null | undefined) => c?.id ?? c?.resumeId;
+    const apply = (): boolean => {
+      if (mode === 'new') {
+        if (viewMode !== 'new' && !scoringBlockedReason) {
+          setViewMode('new');
+          setSelectedJob(jd && jobs.some(j => j.id === jd) ? jd : '');
+          setResumeSource(null);
+          setSelectedResumes([]);
+        }
+        return true;
+      }
+      if (!jd) {
+        if (viewMode !== 'history') {
+          setSelectedCandidateForView(null);
+          setSelectedHistoryItem(null);
+          setViewMode('history');
+        }
+        return true;
+      }
+      // A candidate opened from View by Candidates / View by Job.
+      if (score && (view === 'candidates' || view === 'job')) {
+        if (viewMode === 'candidateView' && !selectedHistoryItem && candidateId(selectedCandidateForView) === score) return true;
+        if (!globalSettled) { ensureGlobalScoredResumes(); return false; }
+        const row = globalScoredResumes.find(r => r.id === score);
+        if (row) {
+          setIsGlobalView(view === 'candidates');
+          setSelectedHistoryItem(null);
+          setSelectedCandidateForView(row);
+          setViewMode('candidateView');
+        }
+        return true;
+      }
+      // A job, or one of its candidates.
+      if (selectedHistoryItem?.jobId === jd
+        && viewMode === (score ? 'candidateView' : 'details')
+        && (!score || candidateId(selectedCandidateForView) === score)) return true;
+      const item = scoredHistory.find(h => h.jobId === jd);
+      if (!item) {
+        if (!historyJdSettled(jd)) { requestHistoryJd(jd); return false; }
+        return true; // not a scored job: stay where we are
+      }
+      const candidate = score ? item.scoredResumes?.find(r => r.id === score) : undefined;
+      if (score && !candidate && !item.scoresLoaded) {
+        if (urlTargetScoresRef.current !== jd) {
+          urlTargetScoresRef.current = jd;
+          onLoadJdScores?.(item.jobId, item.jobTitle);
+        }
+        return false;
+      }
+      if (!item.scoresLoaded && urlTargetScoresRef.current !== jd) onLoadJdScores?.(item.jobId, item.jobTitle);
+      setSelectedHistoryItem(item);
+      setSelectedCandidateForView(candidate ?? null);
+      setViewMode(candidate ? 'candidateView' : 'details');
+      return true;
+    };
+    if (apply()) {
+      urlTargetScoresRef.current = null;
+      setUrlTarget(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlTarget, scoredHistory, ensuredHistoryJds, globalSettled, globalScoredResumes]);
+
   // Track completed job IDs to prevent flickering from stale polling data
   const completedJobsRef = useRef<Set<string>>(new Set());
 
@@ -2226,10 +2354,14 @@ export default function ResumeScoringPage({
     // Source is tracked per-job in the persistent context (survives refresh);
     // fall back to Internal DB only if the job predates source tracking.
     const batchSource = getJobProgress(batchProgress.jobId)?.items?.[0]?.source ?? 'Internal DB';
+    /* The batch status carries no resume version; the run's own rows in the
+       shared context do (set when it was started), so take it from there. */
+    const versionByResume = new Map((getJobProgress(batchProgress.jobId)?.items || []).map(i => [i.resumeId, i.resumeVersion]));
 
     const progressItems: ScoringProgressItem[] = items.map((item: any) => ({
       id: item.resumeId || '',
       resumeId: item.resumeId || '',
+      resumeVersion: versionByResume.get(item.resumeId),
       candidateName: item.candidateName || 'Unknown',
       jobTitle: batchProgress.jobTitle,
       jobId: batchProgress.jobId,
@@ -2291,6 +2423,8 @@ export default function ResumeScoringPage({
         matchResult: item.matchResult,
         score: item.score,
         overallRating10: item.overallRating10,
+        // Kept, or every tick would wipe the versions the run was started with.
+        resumeVersion: item.resumeVersion,
       })),
     });
 
@@ -2371,10 +2505,11 @@ export default function ResumeScoringPage({
                           [];
 
   const filteredResumes = availableResumes.filter(resume => {
-    const matchesSearch = searchQuery === '' ||
-      resume.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      resume.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (resume.skills && resume.skills.some(s => s.toLowerCase().includes(searchQuery.toLowerCase())));
+    const needle = searchQuery.trim().toLowerCase();
+    const matchesSearch = needle === '' ||
+      resume.name.toLowerCase().includes(needle) ||
+      resume.email.toLowerCase().includes(needle) ||
+      (resume.skills && resume.skills.some(s => s.toLowerCase().includes(needle)));
 
     const matchesExperience = experienceFilter === 'all' || resume.experience === experienceFilter;
 
@@ -2566,6 +2701,7 @@ export default function ResumeScoringPage({
         resumeId: resume.resumeId || resume.resume_id || '',  // CRITICAL: Resume ID for fetching full details
         // Use candidateName from API, fallback to name, then 'Unknown Candidate'
         candidateName: resume.candidateName || resume.name || 'Unknown Candidate',
+        candidateCid: (resume as any).candidateCid ?? (resume as any).candidate_cid ?? null,
         email: resume.candidateEmail || resume.email || 'N/A',
         phone: resume.phone || 'N/A',
         isArchived: !!(resume.isArchived ?? resume.is_archived),
@@ -2935,9 +3071,10 @@ export default function ResumeScoringPage({
      list itself and the job page's Previous / Next, so paging walks exactly
      the jobs the list shows. */
   const historyItemMatchesFilters = (item: ScoredResumeData): boolean => {
-    const matchesSearch = historySearchQuery === '' ||
-      item.jobTitle.toLowerCase().includes(historySearchQuery.toLowerCase()) ||
-      (jdCodeOf(item) || '').toLowerCase().includes(historySearchQuery.toLowerCase());
+    const historyNeedle = historySearchQuery.trim().toLowerCase();
+    const matchesSearch = historyNeedle === '' ||
+      item.jobTitle.toLowerCase().includes(historyNeedle) ||
+      (jdCodeOf(item) || '').toLowerCase().includes(historyNeedle);
 
     const matchesCreatedBy = historyCreatedBy === '' ||
       (item.jdCreatedByName || '') === historyCreatedBy;
@@ -3553,7 +3690,7 @@ export default function ResumeScoringPage({
       : null;
     const totalResumesScored = scoreCounts
       ? scoreCounts.total
-      : indexCounts ? indexCounts.exact + indexCounts.partial + indexCounts.none : allScoredResumeRows.length;
+      : indexCounts ? indexCounts.exact + indexCounts.partial + indexCounts.none : allScoredResumeRows.filter(r => !isDeletedScoreRow(r)).length;
     /* How the whole library came out, one bucket per verdict. Counted over
        scoring EVENTS — the same rows `totalResumesScored` counts — so the
        three add up to that first card rather than to some other population.
@@ -3566,10 +3703,10 @@ export default function ResumeScoringPage({
       ? { exact: scoreCounts.exact, partial: scoreCounts.partial, none: scoreCounts.none }
       : indexCounts ?? allScoredResumeRows.reduce(
           (acc, r: any) => {
-            const verdict = normalizeMatchResult(r.matchStatus ?? r.match_status);
+            const verdict = rowVerdict(r);
             if (verdict === 'Exact Match') acc.exact += 1;
             else if (verdict === 'Partial Match') acc.partial += 1;
-            else acc.none += 1;
+            else if (verdict === 'No Match') acc.none += 1;
             return acc;
           },
           { exact: 0, partial: 0, none: 0 },
@@ -3683,7 +3820,7 @@ export default function ResumeScoringPage({
           const v = rowVerdict(r);
           if (v === 'Exact Match') acc.exact += 1;
           else if (v === 'Partial Match') acc.partial += 1;
-          else acc.none += 1;
+          else if (v === 'No Match') acc.none += 1;
           return acc;
         },
         { exact: 0, partial: 0, none: 0 },
@@ -3734,7 +3871,7 @@ export default function ResumeScoringPage({
     // Add processing entry at the top if it exists and matches filters
     // (Server-paged: on the first page only, where it would have sorted to.)
     const displayHistory = processingEntry && (!serverPaged || historyCurrentPage === 1)
-      && (historySearchQuery === '' || processingEntry.jobTitle.toLowerCase().includes(historySearchQuery.toLowerCase()))
+      && (historySearchQuery.trim() === '' || processingEntry.jobTitle.toLowerCase().includes(historySearchQuery.trim().toLowerCase()))
       ? [processingEntry, ...collapsedHistory]
       : collapsedHistory;
 
@@ -3793,7 +3930,8 @@ export default function ResumeScoringPage({
         const ids = partialJobRows[k];
         return ids && ids.length > 0 ? jobScores(item).filter(r => ids.includes(r.id)) : [];
       })
-      .filter(r => !matchFilter || rowVerdict(r) === matchFilter);
+      // A deleted resume's row has no score to export / download / invite.
+      .filter(r => !isDeletedScoreRow(r) && (!matchFilter || rowVerdict(r) === matchFilter));
     // The one ticked job, when exactly one is — an assessment invite needs a
     // single job's assessment to pick from.
     const singleSelectedJob = selectedJobCount === 1
@@ -3908,9 +4046,10 @@ export default function ResumeScoringPage({
              candidate view groups by. */
           const people = { all: new Set<string>(), exact: new Set<string>(), partial: new Set<string>(), none: new Set<string>() };
           globalScoredResumesVersioned.forEach((r: any) => {
+            const v = rowVerdict(r);
+            if (!v) return; // deleted resume: in no card
             const k = candidateGroupKey(r);
             people.all.add(k);
-            const v = rowVerdict(r);
             (v === 'Exact Match' ? people.exact : v === 'Partial Match' ? people.partial : people.none).add(k);
           });
           // Server-counted (GET /scoring/stats) - no longer needs every score.
@@ -5566,6 +5705,7 @@ export default function ResumeScoringPage({
             });
           return (
             <>
+            <KeepHeight settled={!historyLoading} resetKey={`${historyItemsPerPage}-${serverPaged ? historyPage!.total : displayHistory.length}`} className={historyLoading ? 'tf-table-refreshing' : undefined} aria-busy={historyLoading || undefined}>
             {/* Below lg: the table can't fit without horizontal scrolling
                 (which clipped data), so stack rich cards instead — every
                 field stays visible. Same responsive approach the candidates
@@ -5605,6 +5745,7 @@ export default function ResumeScoringPage({
                 </div>
               )}
             </div>
+            </KeepHeight>
             <ListPagination
               currentPage={historyCurrentPage}
               itemsPerPage={historyItemsPerPage}
@@ -6310,7 +6451,25 @@ export default function ResumeScoringPage({
                                     {g.date}
                                   </span>
                                 </td>
-                                <td className="tf-td font-semibold text-gray-900 dark:text-slate-100">{g.count}</td>
+                                <td className="tf-td font-semibold text-gray-900 dark:text-slate-100">
+                                  <div className="flex items-center gap-2">
+                                    <span>{g.count}</span>
+                                    {/* The Status split as one bar, so runs can be compared at a
+                                        glance; the exact numbers stay in the three columns. */}
+                                    {(g.exactCount + g.partialCount + g.noMatchCount) > 0 && (
+                                      <div
+                                        className="flex h-1.5 w-16 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"
+                                        role="img"
+                                        aria-label={`Exact: ${g.exactCount}, partial: ${g.partialCount}, no match: ${g.noMatchCount}`}
+                                        title={`Exact: ${g.exactCount} · Partial: ${g.partialCount} · No Match: ${g.noMatchCount}`}
+                                      >
+                                        <span className="bg-success" style={{ width: `${(g.exactCount / (g.exactCount + g.partialCount + g.noMatchCount)) * 100}%` }} />
+                                        <span className="bg-brand-orange-deep" style={{ width: `${(g.partialCount / (g.exactCount + g.partialCount + g.noMatchCount)) * 100}%` }} />
+                                        <span className="bg-destructive" style={{ width: `${(g.noMatchCount / (g.exactCount + g.partialCount + g.noMatchCount)) * 100}%` }} />
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
                                 <td className="tf-td text-center font-semibold text-success bg-success-subtle/60">{g.exactCount}</td>
                                 <td className="tf-td text-center font-semibold text-brand-orange-deep bg-orange-50/60 dark:bg-orange-500/10 dark:text-orange-400">{g.partialCount}</td>
                                 <td className="tf-td text-center font-semibold text-destructive bg-destructive-subtle/60">{g.noMatchCount}</td>

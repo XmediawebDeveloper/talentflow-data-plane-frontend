@@ -143,6 +143,15 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
      resolved against the folder tree instead. */
   const [pendingUploadFolderLabel, setPendingUploadFolderLabel] = useState<string | undefined>();
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
+  /* Someone else's resume, uploader without Shared Database access: the
+     server sends only who added it, when, and why it matched. */
+  const [restrictedDup, setRestrictedDup] = useState<{
+    candidateName: string;
+    fileName: string;
+    uploadedBy: string;
+    uploadedAt: string;
+    match: string;
+  } | null>(null);
 
   const [isUploadHistoryModalOpen, setIsUploadHistoryModalOpen] = useState(false);
   const [isUploadHistoryMinimized, setIsUploadHistoryMinimized] = useState(false);
@@ -909,6 +918,23 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           const isExactDuplicate = detail?.is_exact_duplicate ?? true;
           const contentDifferences = detail?.content_differences || [];
 
+          if (detail?.restricted) {
+            const at = detail.existing_resume?.upload_date ? new Date(detail.existing_resume.upload_date) : null;
+            setRestrictedDup({
+              candidateName: detail.existing_resume?.candidate_name || '—',
+              fileName: detail.file_name || files[0]?.name || '—',
+              uploadedBy: detail.existing_resume?.uploaded_by_name || 'Another team member',
+              uploadedAt: at && !Number.isNaN(at.getTime())
+                ? at.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
+                : '—',
+              match: detail.match_basis === 'email' ? 'Same candidate email'
+                : detail.match_basis === 'content' ? 'Same resume content'
+                : 'Same file',
+            });
+            setIsUploadModalOpen(false);
+            return { success: false, error: 'This candidate is already in your company\'s Resume Database.' };
+          }
+
           if (existingResume) {
             // Return existing resume info - UploadModal will decide how to handle it
             // If onScoreResume is provided, UploadModal shows DuplicateResumeDetectedModal
@@ -1006,7 +1032,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           // that hides why the upload actually failed.
           const detail = error?.response?.data?.detail;
           const backendMessage = typeof detail === 'string' ? detail : detail?.message;
-          return { success: false, error: backendMessage || `Failed to upload ${files[0].name}` };
+          const httpStatus = error?.response?.status;
+          return {
+            success: false,
+            error: backendMessage || `Failed to upload ${files[0].name} (${httpStatus ? `server error ${httpStatus}` : 'could not reach the server'}). Please try again.`,
+          };
         }
       }
     }
@@ -2541,6 +2571,44 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           onResolve={(resolutions) => { void resolveHistoryItem(resolutions[0]?.action ?? 'discard'); }}
         />
       )}
+
+      {/* Duplicate of another recruiter's resume, no Shared Database access. */}
+      <AlertDialog open={!!restrictedDup} onOpenChange={(open) => { if (!open) setRestrictedDup(null); }}>
+        <AlertDialogContent className="sm:max-w-lg" hideClose>
+          <AlertDialogHeader className="text-left">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-amber-100" aria-hidden="true">
+                <AlertCircle className="h-6 w-6 text-amber-600" />
+              </div>
+              <div className="flex-1 min-w-0 pt-1">
+                <AlertDialogTitle className="text-xl font-bold text-gray-900">Resume already exists</AlertDialogTitle>
+                <AlertDialogDescription className="mt-1 tf-body-muted">
+                  This candidate is already in your company&rsquo;s Resume Database.
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+          {restrictedDup && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
+              {([
+                ['Candidate', restrictedDup.candidateName],
+                ['Your file', restrictedDup.fileName],
+                ['Uploaded by', restrictedDup.uploadedBy],
+                ['Uploaded on', restrictedDup.uploadedAt],
+                ['Match', restrictedDup.match],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-gray-500">{label}</dt>
+                  <dd className="min-w-0 truncate font-medium text-gray-900" title={value}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <AlertDialogFooter className="border-t border-gray-100 pt-4">
+            <AlertDialogAction>Close</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {isBulkResolveModalOpen && selectedVersionedItems.size > 0 && (
         <BulkVersionResolutionModal

@@ -2189,6 +2189,10 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      `?resume=` and cannot bounce straight back in: `pendingResumeId` is already
      null by then, so the restore above has nothing left to act on. */
   useEffect(() => {
+    /* The URL already names another job (Back / Forward, Previous / Next, a
+       version switch): the page is swapping this view out. Writing this view's
+       tab now would overwrite that history entry's own tab. */
+    if (searchParams.get('id') !== job.id) return;
     const openResume = viewingScoredResume
       ? scoredResumeId(viewingScoredResume)
       : pendingResumeId;
@@ -2205,7 +2209,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     else next.delete('resume');
     const query = next.toString();
     router.replace(`${pathname}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [activeTab, viewingScoredResume, pendingResumeId, searchParams, pathname, router]);
+  }, [activeTab, viewingScoredResume, pendingResumeId, searchParams, pathname, router, job.id]);
+  /* Another job's page, opened on the tab shown here (Previous / Next and the
+     version switch keep the tab). */
+  const jobHref = (id: string) =>
+    `/recruitment/job-details?id=${id}${activeTab === 'overview' ? '' : `&tab=${activeTab}`}`;
   const overviewSectionRef = useRef<HTMLDivElement | null>(null);
   const scoredResumesSectionRef = useRef<HTMLDivElement | null>(null);
   const aiInterviewResultsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -2249,7 +2257,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     setShowVersionMenu(false);
     if (version.id === job.id) return;
 
-    router.push(`/recruitment/job-details?id=${version.id}`);
+    router.push(jobHref(version.id));
   };
 
   const handleShowOverview = () => {
@@ -2963,8 +2971,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           <RecordPager
             currentIndex={currentIndex}
             totalCount={totalCount}
-            onPrev={prevId ? () => router.push(`/recruitment/job-details?id=${prevId}`) : undefined}
-            onNext={nextId ? () => router.push(`/recruitment/job-details?id=${nextId}`) : undefined}
+            onPrev={prevId ? () => router.push(jobHref(prevId)) : undefined}
+            onNext={nextId ? () => router.push(jobHref(nextId)) : undefined}
           />
         }
       />
@@ -5161,7 +5169,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              job, so there is no single tracked version to fix: the popup
              shows its version cards. A send reloads the tracker. */
           inviteMoreDeniedReason="You do not have permission to invite candidates to an assessment"
-          onInviteMore={canInviteToAssessment && permissions.canCreateAssessments && canInviteJdAssessment ? () => {
+          onInviteMore={canInviteToAssessment && canInviteJdAssessment ? () => {
             // Its Add units leaves the page: the way back reopens this tracker.
             rememberTrackerForResult('assessment');
             setInviteDialog({
@@ -5469,7 +5477,6 @@ function AIMatchTabContent({
       if (typeof s.filterExperienceMin === 'number' || s.filterExperienceMin === '') setFilterExperienceMin(s.filterExperienceMin);
       if (typeof s.filterExperienceMax === 'number' || s.filterExperienceMax === '') setFilterExperienceMax(s.filterExperienceMax);
       if (typeof s.filterResumeVersion === 'string') setFilterResumeVersion(s.filterResumeVersion);
-      if (typeof s.filterScored === 'string') setFilterScored(s.filterScored);
       if (typeof s.filterUploadedBy === 'string') setFilterUploadedBy(s.filterUploadedBy);
       if (typeof s.filterUploadedFrom === 'string') setFilterUploadedFrom(s.filterUploadedFrom);
       if (typeof s.filterUploadedTo === 'string') setFilterUploadedTo(s.filterUploadedTo);
@@ -6024,22 +6031,6 @@ function AIMatchTabContent({
                   placeholder="All Versions"
                   searchPlaceholder="Search version..."
                   ariaLabel="Resume Version"
-                />
-              </div>
-              <div>
-                <label className="block tf-label mb-1.5">Scored Status</label>
-                <SearchableSelect
-                  className="w-full"
-                  value={moreDraft.scored}
-                  onChange={(val) => setMoreDraft((d) => ({ ...d, scored: val }))}
-                  options={[
-                    { value: 'scored', label: 'Scored' },
-                    { value: 'not_scored', label: 'Not Scored' },
-                  ]}
-                  allLabel="All Statuses"
-                  placeholder="All Statuses"
-                  searchPlaceholder="Search status..."
-                  ariaLabel="Scored Status"
                 />
               </div>
               <FilterRangeRow>

@@ -32,7 +32,7 @@ import remarkBreaks from 'remark-breaks';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
 import { formatIST } from '@/lib/utils/dateUtils';
-import { buildUnifiedDiff, buildDiffSidePairs } from '@/lib/utils/textDiff';
+import { buildWordDiff, buildDiffSidePairs } from '@/lib/utils/textDiff';
 import { formatJobExperienceText, formatJobExperienceBadge, formatExperienceLevelName } from '@/lib/utils/jobExperience';
 import { formatSalaryRange } from '@/lib/utils/salary';
 import { formatOverallScore } from '@/lib/utils/matchStatus';
@@ -277,7 +277,9 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   // Scorecard download: Resume Scoring's own Download Scorecard code, not the
   // generic legacy canExport flag (2026-11-10).
   const canExport = isTenantAdmin || hasPermissionCode('scoring:download');
-  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share');
+  // Own upload → My Resumes Share; anyone else's → Shared Database Share (the
+  // server's rule). Checked against the resume on click (2026-12-11).
+  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share') || hasPermissionCode('internal_db:share');
 
   // View JD tab: clicking the JD id/title asks before leaving this page for
   // the standalone JD Details page, since it navigates away from the
@@ -1094,10 +1096,25 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
      scored candidate's resume goes out the same way it does anywhere else. The
      file's details are already on `fullResumeData`, and the eye reuses View
      Resume, which resolves the latest version. */
-  const openShareModal = () => {
+  const openShareModal = async () => {
     if (!viewResumeId) {
       toast.error('Resume is not available for this candidate');
       return;
+    }
+    if (!isTenantAdmin && !(hasPermissionCode('my_resumes:share') && hasPermissionCode('internal_db:share'))) {
+      try {
+        const { resumeService } = await import('@/lib/services/resumeService');
+        const rec = (await resumeService.get(viewResumeId)) as { uploaded_by?: string } | null;
+        const own = !!rec?.uploaded_by && String(rec.uploaded_by) === String(user?.id ?? '');
+        if (!hasPermissionCode(own ? 'my_resumes:share' : 'internal_db:share')) {
+          toast.error(own
+            ? 'You do not have permission to share your own resumes'
+            : 'You do not have permission to share resumes uploaded by others');
+          return;
+        }
+      } catch {
+        // Can't tell whose it is: let the server decide on send.
+      }
     }
 
     const resumeLink =
@@ -1709,7 +1726,7 @@ Best regards`);
               {RESUME_EMAIL_SHARE_ENABLED && viewResumeId && (
                 <button
                   type="button"
-                  onClick={() => { if (!canShareResume) return; openShareModal(); }}
+                  onClick={() => { if (!canShareResume) return; void openShareModal(); }}
                   aria-disabled={!canShareResume}
                   aria-label="Share resume"
                   title={canShareResume ? 'Share resume' : 'You do not have permission to share resumes'}
@@ -3400,7 +3417,7 @@ Best regards`);
             const { older, newer } = comparePair;
             const olderText = older.extractedText || '';
             const newerText = newer.extractedText || '';
-            const diff = buildUnifiedDiff(olderText, newerText);
+            const diff = buildWordDiff(olderText, newerText);
             const sidePairs = buildDiffSidePairs(diff.lines);
 
             const closeCompare = () => {

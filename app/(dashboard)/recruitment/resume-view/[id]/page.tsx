@@ -15,9 +15,10 @@ import {
   ArrowLeft, Download, Mail, Phone, MapPin, Briefcase, Calendar, Award,
   Languages, Star, Edit2, Trash2, Send, Building2, GraduationCap, Code,
   ChevronRight, ExternalLink, Globe, FileText, Clock, History,
-  User, File, HardDrive, Loader2, Share2, Copy, Check, ChevronDown, ChevronUp,
+  User, File, HardDrive, Loader2, Share2, ChevronDown, ChevronUp,
   AlignLeft, Hash, X, Eye, Sparkles, Paperclip, ClipboardList, Video, Archive, UserX, RefreshCw
 } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function FullResumeContent({ text }: { text: string }) {
@@ -81,7 +82,7 @@ function FullResumeContent({ text }: { text: string }) {
   const handleCopy = async () => {
     await navigator.clipboard.writeText(text);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   const maxHeight = isExpanded ? 'max-h-[2000px]' : 'max-h-96';
@@ -132,7 +133,7 @@ function FullResumeContent({ text }: { text: string }) {
             onClick={handleCopy}
             className="flex items-center gap-1 px-3 py-1.5 text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors"
           >
-            {copied ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3" />}
+            <CopyIcon copied={copied} className="w-3 h-3" checkClassName="text-green-600" />
             {copied ? 'Copied!' : 'Copy'}
           </button>
         </div>
@@ -240,10 +241,13 @@ import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permiss
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { ResumeScoringIcon } from '@/components/icons/nav-icons';
+import { useUrlTab } from '@/lib/hooks/useUrlTab';
 
 /** Create / Send button when the user lacks the permission: shown, greyed, hover explains. */
 const PERMISSION_LOCKED_BUTTON_CLASS =
   'flex items-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm font-medium whitespace-nowrap bg-gray-50 border border-gray-200 text-gray-400 cursor-not-allowed opacity-60';
+
+const DETAILS_TABS = ['resume', 'activity'] as const;
 
 export default function ResumeViewPage() {
   const params = useParams();
@@ -535,7 +539,8 @@ export default function ResumeViewPage() {
     !isTenantUserEmailResume &&
     !contextJobLock &&
     (isTenantAdmin || (
-      hasPermission('canCreateAssessments') && hasPermissionCode(
+      // Invite Candidates (what the send needs), as AI Interview below uses its Invite.
+      hasPermissionCode('assessments:invite') && hasPermissionCode(
         fromAiMatch ? 'ai_match:invite_assessment' : viewSource === 'resume-database' ? 'internal_db:assessment' : 'my_resumes:assessment'
       )
     ));
@@ -558,8 +563,10 @@ export default function ResumeViewPage() {
   const aiInterviewPlanLocked = isPlanLocked('ai_interview');
 
   const [showFileProperties, setShowFileProperties] = useState(false);
-  /* Resume Details (the resume's sections) | Candidate Activity. */
-  const [detailsTab, setDetailsTab] = useState<'resume' | 'activity'>('resume');
+  /* Resume Details (the resume's sections) | Candidate Activity. On the URL
+     (`?tab=activity`), so coming back from a result opened in Candidate
+     Activity — its breadcrumb or the browser's Back — lands on that tab. */
+  const [detailsTab, setDetailsTab] = useUrlTab('tab', DETAILS_TABS, 'resume');
   /* Candidate Activity's record count, for its tab title ("Candidate Activity (3)"). */
   const [activityTotal, setActivityTotal] = useState<number | null>(null);
   useEffect(() => {

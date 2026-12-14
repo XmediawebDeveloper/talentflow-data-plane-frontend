@@ -10,8 +10,14 @@ import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useLi
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { IconButton } from '@/components/ui/icon-button';
+import { useAuth } from '@/components/providers/AuthProvider';
 
 export default function IntegrationsPage() {
+  // Settings View opens this page; Connect / Disconnect need Settings Manage
+  // (settings:general), the same code the server checks.
+  const { isTenantAdmin, hasPermissionCode } = useAuth();
+  const canManage = isTenantAdmin || hasPermissionCode('settings:general');
+  const deniedTitle = canManage ? undefined : "You can view integrations, but your role can't change them";
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState('all');
@@ -210,11 +216,11 @@ export default function IntegrationsPage() {
                         <IconButton label="Settings" variant="secondary" size="sm">
                           <Settings className="w-4 h-4" />
                         </IconButton>
-                        <IconButton label="Disconnect"
+                        <IconButton label={deniedTitle ?? 'Disconnect'}
                           variant="destructive"
                           size="sm"
-                          onClick={() => disconnectIntegration(integration.integration_type)}
-                          disabled={disconnectingId === integration.integration_type}
+                          onClick={() => { if (canManage) disconnectIntegration(integration.integration_type); }}
+                          disabled={!canManage || disconnectingId === integration.integration_type}
                           className=""
                         >
                           {disconnectingId === integration.integration_type ? (
@@ -227,8 +233,9 @@ export default function IntegrationsPage() {
                     ) : (
                       <Button
                         variant="primary"
-                        onClick={() => connectIntegration(integration.integration_type)}
-                        disabled={connectingId === integration.integration_type}
+                        onClick={() => { if (canManage) connectIntegration(integration.integration_type); }}
+                        disabled={!canManage || connectingId === integration.integration_type}
+                        title={deniedTitle}
                       >
                         {connectingId === integration.integration_type ? (
                           <Loader2 className="w-4 h-4 animate-spin" />

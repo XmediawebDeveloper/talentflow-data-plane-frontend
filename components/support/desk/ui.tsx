@@ -781,9 +781,10 @@ export function TicketDrawer({ desk, meId, onForward }: { desk: Desk; meId?: str
     if (!others.length) close();
   };
   const area = shown.scope === 'requests' ? 'helpdesk' : shown.scope;
+  // data-no-motion on the overlay: the drawer plays its own slide-out; without it ModalA11y leaves a copy that replays it.
   return (
     <ModalA11y onClose={escape}>
-      <div data-ticket-drawer inert={closing} className={`fixed inset-0 z-50 flex justify-end ${closing ? 'pointer-events-none' : ''}`} aria-label={`Ticket ${shown.number}`}>
+      <div data-ticket-drawer data-no-motion inert={closing} className={`fixed inset-0 z-50 flex justify-end ${closing ? 'pointer-events-none' : ''}`} aria-label={`Ticket ${shown.number}`}>
         <button type="button" aria-label="Close" tabIndex={-1} onClick={close}
           className={`absolute inset-0 bg-slate-900/30 motion-reduce:animate-none ${closing ? 'animate-out fade-out duration-150 fill-mode-forwards' : 'animate-in fade-in duration-200'}`} />
         <div className={`relative flex h-full max-w-full max-sm:w-full motion-reduce:animate-none ${closing ? 'animate-out slide-out-to-right duration-150 ease-in fill-mode-forwards' : 'animate-in slide-in-from-right duration-200 ease-[cubic-bezier(.22,1,.36,1)]'}`}>

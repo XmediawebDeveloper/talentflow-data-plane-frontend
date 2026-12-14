@@ -37,12 +37,16 @@ async function fetchPublishedVersions(): Promise<Job[]> {
  */
 export default function InviteJobChooser({
   kind,
+  browse = false,
   selectedId,
   onSelect,
   scrollContainerRef,
 }: {
   /** What is being created — words the Job Eligibility note. */
   kind: 'assessment' | 'interview';
+  /** Opening a job's versions to send one, not creating: a job at the version
+   *  cap is still offered, on its newest version. */
+  browse?: boolean;
   selectedId: string | null;
   onSelect: (job: Job | null) => void;
   scrollContainerRef?: RefObject<HTMLElement | null>;
@@ -87,6 +91,7 @@ export default function InviteJobChooser({
       .sort((a, b) => new Date(b[0].created_at || 0).getTime() - new Date(a[0].created_at || 0).getTime());
     const reps = buckets.map((bucket) => {
       perJob.set(lineageKey(bucket[0]), bucket.length);
+      if (browse) return bucket[0];
       const free = bucket.find((v) => !atCap(v));
       if (!free) { maxed.add(bucket[0].id); return bucket[0]; }
       const full = bucket.slice(0, bucket.indexOf(free));
@@ -103,7 +108,7 @@ export default function InviteJobChooser({
       return free;
     });
     return { jobs: reps, maxedIds: maxed, skippedNotes: notes, versionsPerJob: perJob };
-  }, [versions, versionCounts, cap, noun]);
+  }, [versions, versionCounts, cap, noun, browse]);
   const isMaxed = (job: Job) => maxedIds.has(job.id);
   const maxedReason =
     `${maxVersionsLabel(kind)} — every published version of this job already has ${cap} ${noun} versions, so it can't be selected.`;
@@ -122,7 +127,7 @@ export default function InviteJobChooser({
   const versionBlockedReason = (v: Job): string | null => {
     const n = v.versionNumber ?? 1;
     if (!isSelectableVersion(v)) return `Job v${n} is ${String(v.status || 'not published').toLowerCase()} — only Published or Republished versions can be used`;
-    if ((versionCounts?.get(v.id) ?? 0) >= cap) return `Job v${n} already has the maximum ${cap} ${noun} versions`;
+    if (!browse && (versionCounts?.get(v.id) ?? 0) >= cap) return `Job v${n} already has the maximum ${cap} ${noun} versions`;
     return null;
   };
 
@@ -141,12 +146,14 @@ export default function InviteJobChooser({
       <div className="p-3 sm:p-4 space-y-3">
         {/* Job Eligibility on top, as on the Assessments / AI Interview
             Select Job pages — worded for what this list holds. */}
-        <JobEligibilityNote
-          className="mb-1"
-          showLegend
-          legend={INVITE_CREATE_ELIGIBILITY_LEGEND}
-          description={inviteCreateEligibility(kind === 'assessment' ? 'an assessment' : 'an AI interview', MAX_VERSIONS[kind], maxVersionsLabel(kind))}
-        />
+        {!browse && (
+          <JobEligibilityNote
+            className="mb-1"
+            showLegend
+            legend={INVITE_CREATE_ELIGIBILITY_LEGEND}
+            description={inviteCreateEligibility(kind === 'assessment' ? 'an assessment' : 'an AI interview', MAX_VERSIONS[kind], maxVersionsLabel(kind))}
+          />
+        )}
         {/* "Select a Job" + count left, Search Jobs right — one line from md. */}
         <div className="flex flex-col gap-2 border-b border-[var(--border)] pb-3 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -211,7 +218,7 @@ export default function InviteJobChooser({
             bordered={false}
             illustration={<FolderIconIllustration icon={Search} badge="search" />}
             title={jobs.length === 0 ? 'No published jobs' : 'No jobs found'}
-            description={jobs.length === 0 ? 'Publish a job first, then create for it here.' : 'Try a different JD number, role, department or location.'}
+            description={jobs.length === 0 ? (browse ? 'Publish a job first.' : 'Publish a job first, then create for it here.') : 'Try a different JD number, role, department or location.'}
           />
         ) : (
           <div className="space-y-3" role="radiogroup" aria-label="Job">

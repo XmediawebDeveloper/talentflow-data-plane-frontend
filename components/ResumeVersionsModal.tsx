@@ -144,14 +144,11 @@ export default function ResumeVersionsModal({
   /** Extracted text lives on the version-detail endpoint, not the list one. */
   const textFor = async (version: ResumeVersion): Promise<string> => {
     if (version.extracted_text) return version.extracted_text;
-    try {
-      // Only reached from a user-initiated Compare click, so this counts as
-      // the user viewing that version's content.
-      const detail = await resumeService.get(version.id, true);
-      return detail?.extracted_text || '';
-    } catch {
-      return '';
-    }
+    // Only reached from a user-initiated Compare click, so this counts as
+    // the user viewing that version's content. A failure is left to
+    // openComparison, which shows the error toast with a Retry.
+    const detail = await resumeService.get(version.id, true);
+    return detail?.extracted_text || '';
   };
 
   const openComparison = async (a: ResumeVersion, b: ResumeVersion) => {

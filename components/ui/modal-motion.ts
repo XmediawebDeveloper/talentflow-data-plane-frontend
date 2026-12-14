@@ -11,6 +11,11 @@
  *   and fades out over 150ms, then removes itself. Skipped for overlays
  *   holding media (iframe, video, canvas …), which a copy would reload or blank.
  * - Nothing runs under reduced motion, or on an overlay marked `data-no-motion`.
+ * - Hand-over: a popup that hides its own dimmed backdrop to let another modal
+ *   open over it marks that backdrop `data-backdrop-handoff`. The next modal to
+ *   enter then skips its backdrop fade (the page was dimmed all along, so a
+ *   fade from 0 flashed it undimmed) and takes the mark, so later ones fade
+ *   as usual. Its panel still scales in.
  *
  * The `scale` property (not `transform`) composes with a panel centred by
  * translate, so the panel never drifts.
@@ -34,10 +39,12 @@ function panelOf(overlay: HTMLElement): HTMLElement | null {
 }
 
 export function playModalEnter(overlay: HTMLElement): void {
+  const handoff = document.querySelector('[data-backdrop-handoff]');
+  handoff?.removeAttribute('data-backdrop-handoff');
   if (reducedMotion() || overlay.hasAttribute('data-no-motion') || typeof overlay.animate !== 'function') return;
   const panel = panelOf(overlay);
   if (hasOwnAnimation(overlay) || (panel && hasOwnAnimation(panel))) return;
-  overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+  if (!handoff) overlay.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
   panel?.animate(
     [{ opacity: 0, scale: '0.95' }, { opacity: 1, scale: '1' }],
     { duration: 200, easing: 'cubic-bezier(.22,1,.36,1)' },

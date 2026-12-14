@@ -1,7 +1,9 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Shield, Clock, CheckCircle2, XCircle, AlertCircle, ExternalLink, RefreshCw, Plus, Copy, HelpCircle } from 'lucide-react';
+import { Shield, Clock, CheckCircle2, XCircle, AlertCircle, ExternalLink, RefreshCw, Plus, HelpCircle } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '@/lib/services/api';
 import { isAxiosError } from 'axios';
@@ -11,6 +13,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import ListPagination from '@/components/ListPagination';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Badge } from '@/components/ui/badge';
 import AppModal from '@/components/ui/app-modal';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
@@ -155,6 +158,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const canExportDisputes = isTenantAdmin || hasPermissionCode('usage:export');
   const canFileDispute = hasPermission('canUpgradePlan');
   const [loading, setLoading] = useState(true);
+  const [refCopied, flashRef] = useCopiedFlag();
   const [showExportModal, setShowExportModal] = useState(false);
   const [disputes, setDisputes] = useState<UnitDispute[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -315,7 +319,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   const copyRef = (id: string) => {
     navigator.clipboard.writeText(shortRef(id))
-      .then(() => toast.success('Reference copied'))
+      .then(() => { flashRef(); toast.success('Reference copied'); })
       .catch(err => showErrorToast(err, "Couldn't copy the reference"));
   };
 
@@ -551,7 +555,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
         />
         )}
 
-        {loading && (
+        {loading && disputes.length === 0 && (
           <div className="tf-panel overflow-hidden">
             {/* Phones / tablets: card-shaped rows like the record cards below lg. */}
             <div className="divide-y divide-gray-100 dark:divide-slate-700/60 lg:hidden">
@@ -607,8 +611,8 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
           </IllustratedEmptyState>
         )}
 
-        {!loading && !error && filteredDisputes.length > 0 && (
-          <div className="tf-card overflow-hidden">
+        {!error && filteredDisputes.length > 0 && (
+          <KeepHeight settled={!loading} resetKey={`${itemsPerPage}-${filteredDisputes.length}`} className={`tf-card overflow-hidden${loading ? ' tf-table-refreshing' : ''}`} aria-busy={loading || undefined}>
             <div className="flex items-center justify-between gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 px-4 py-4 sm:px-6">
               <div>
                 <h2 className="tf-row-title">Disputes</h2>
@@ -696,10 +700,10 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                 />
               ))}
             </MobileRecordList>
-          </div>
+          </KeepHeight>
         )}
 
-        {!loading && !error && filteredDisputes.length > 0 && (
+        {!error && filteredDisputes.length > 0 && (
           <ListPagination
             currentPage={currentPage}
             itemsPerPage={itemsPerPage}
@@ -761,7 +765,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                   onClick={() => copyRef(selectedDispute.id)}
                   className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-brand-blue/[0.06] hover:text-brand-blue"
                 >
-                  <Copy className="h-3.5 w-3.5" />
+                  <CopyIcon copied={refCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                 </IconButton>
               </div>
             </div>

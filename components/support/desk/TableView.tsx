@@ -12,6 +12,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListPagination from '@/components/ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { can, categoryLabel, statusLabel, type Status, type Ticket } from './model';
 import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
@@ -131,14 +132,14 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
         </div>
         )}
 
-        {desk.state === 'loading' ? <LoadingRows /> : desk.state === 'error' ? <ErrorState message={desk.error} onRetry={desk.retry} /> : desk.rows.length === 0 ? (
+        {desk.state === 'loading' && desk.rows.length === 0 ? <LoadingRows /> : desk.state === 'error' ? <ErrorState message={desk.error} onRetry={desk.retry} /> : desk.rows.length === 0 ? (
           <EmptyState
             title={filtered ? 'No tickets match' : 'No tickets yet'}
             hint={filtered ? 'Clear a filter or try another search.' : scope === 'team' ? 'Requests your team raises show up here.' : 'Tickets you raise show up here.'}
             action={!filtered && can.create(scope) ? <Button size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button> : undefined}
           />
         ) : (
-          <>
+          <KeepHeight settled={desk.state !== 'loading'} resetKey={`${desk.pageSize}-${desk.total}`} className={desk.state === 'loading' ? 'tf-table-refreshing' : undefined} aria-busy={desk.state === 'loading' || undefined}>
           {/* Phones / tablets: cards (the list rule — table from lg). The
               760px table scrolled sideways on a phone with Category, Priority
               and Status off-screen. */}
@@ -207,9 +208,9 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
               </tbody>
             </table>
           </div>
-          </>
+          </KeepHeight>
         )}
-        {desk.state === 'ready' && desk.total > 0 && (
+        {desk.state !== 'error' && desk.total > 0 && (
           <div className="border-t border-gray-200 px-3 py-2 dark:border-slate-700">
             <ListPagination currentPage={desk.page} itemsPerPage={desk.pageSize} totalItems={desk.total}
               onPageChange={desk.setPage} onItemsPerPageChange={desk.setPageSize} itemLabel="tickets" />

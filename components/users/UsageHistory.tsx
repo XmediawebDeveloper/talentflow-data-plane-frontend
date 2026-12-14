@@ -51,6 +51,7 @@ import { featurePermissionService, UserLimitsResponse } from '@/lib/services/fea
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
 import { Button } from '@/components/ui/button';
@@ -512,7 +513,7 @@ function FeatureWiseTab({
     />
   );
 
-  if (isLoading) {
+  if (isLoading && !items.length) {
     // Feature, User, Entity, Units, Status, Balance After, Date & Time (+ action).
     return <UsageTableSkeleton cols={['w-24', 'w-24', 'w-20', 'w-12', 'w-16', 'w-20', 'w-24', ...(canFileDispute ? ['w-16'] : [])]} />;
   }
@@ -528,7 +529,7 @@ function FeatureWiseTab({
   }
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${total}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
       <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
         <table className="w-full text-sm">
           <thead>
@@ -618,7 +619,7 @@ function FeatureWiseTab({
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={total} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="records" />
       )}
       {disputeModal}
-    </div>
+    </KeepHeight>
   );
 }
 
@@ -704,7 +705,7 @@ function UserWiseTab({
   });
   const paginatedUsers = users.slice((page - 1) * pageSize, page * pageSize);
 
-  if (isLoading) {
+  if (isLoading && !users.length) {
     // #, User, RU, RS, AS, AIU, Total, Success / Failed, Last Active.
     return <UsageTableSkeleton cols={['w-6', 'w-24', 'w-14', 'w-14', 'w-14', 'w-14', 'w-14', 'w-20', 'w-20']} />;
   }
@@ -720,7 +721,7 @@ function UserWiseTab({
   }
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${users.length}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
       {/* Below lg: one card per user — name + total, the 4-unit breakdown,
           then success/failed and last active. */}
       <MobileRecordList className={`p-3 ${PHONE_CARD_TEXT}`}>
@@ -875,7 +876,7 @@ function UserWiseTab({
       {(
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={users.length} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="users" />
       )}
-    </div>
+    </KeepHeight>
   );
 }
 
@@ -911,7 +912,7 @@ function TeamWiseTab({
   };
   const tableSort = { ...sort, toggleSort: handleSort };
 
-  if (isLoading) {
+  if (isLoading && !teamsData?.teams?.length) {
     return <UsageTableSkeleton cols={['w-6', 'w-28', 'w-14', 'w-14', 'w-14', 'w-14']} />;
   }
 
@@ -949,7 +950,7 @@ function TeamWiseTab({
   );
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${teamsData?.teams?.length}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
       {/* Below lg: one card per team. Tap to open its members (also cards);
           a totals card closes the list. */}
       <div className={`tf-record-list p-3 lg:hidden ${PHONE_CARD_TEXT}`}>
@@ -1114,7 +1115,7 @@ function TeamWiseTab({
       {(
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={totalTeams} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="teams" />
       )}
-    </div>
+    </KeepHeight>
   );
 }
 
@@ -1374,7 +1375,7 @@ function RefundsTab({
   // Types that put units back into the pool (shown as +).
   const POSITIVE_TYPES = ['REFUND', 'ADJUST_ADD', 'REPLENISH', 'UPGRADE', 'INIT', 'ADD_ON'];
 
-  if (isLoading) {
+  if (isLoading && !items.length) {
     return <UsageTableSkeleton cols={['w-16', 'w-20', 'w-12', 'w-14', 'w-14', 'w-24', 'w-28', 'w-20']} />;
   }
 
@@ -1399,7 +1400,7 @@ function RefundsTab({
   }
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${total}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
       <p className="tf-hint px-1 pb-3">Units added, refunded, reset or expired: every balance change outside normal usage.</p>
       <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
         <table className="w-full text-sm">
@@ -1485,7 +1486,7 @@ function RefundsTab({
       {(
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={total} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="entries" />
       )}
-    </div>
+    </KeepHeight>
   );
 }
 
