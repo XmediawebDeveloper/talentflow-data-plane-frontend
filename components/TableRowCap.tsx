@@ -42,7 +42,11 @@ function clear(shell: HTMLElement) {
   shell.style.removeProperty(FLOOR_VAR);
 }
 
-function measure(shell: HTMLElement) {
+/** TableMotion sets this on a shell while a detail row opens or closes, so the cap holds
+ *  still (it was measured once, at the final layout) instead of chasing every frame. */
+export const SLIDING_ATTR = 'data-tf-sliding';
+
+export function measure(shell: HTMLElement) {
   if (shell.matches(EXEMPT_SELECTOR) || shell.closest(OVERLAY_SELECTOR)) return clear(shell);
 
   const table = shell.querySelector('table');
@@ -92,7 +96,7 @@ export default function TableRowCap() {
           if (table) resizeObserver.observe(table);
           observed.set(shell, table);
         }
-        measure(shell);
+        if (!shell.hasAttribute(SLIDING_ATTR)) measure(shell);
       });
     };
 

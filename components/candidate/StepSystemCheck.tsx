@@ -2775,12 +2775,23 @@ export default function StepSystemCheck({
                 {voiceEnrollStatus === 'idle' && micAcquireFailed && (
                   <VoiceNotice>Couldn&apos;t access your microphone. Check your browser&apos;s site permissions, or pick a different device in Device Settings, then retry.</VoiceNotice>
                 )}
+                {voiceEnrollStatus === 'failed' && (
+                  <VoiceNotice>We didn&apos;t hear any speech. Please speak clearly for a few seconds, then record again.</VoiceNotice>
+                )}
                 {/* Device Settings stays hidden until the voice sample is in, so
                     with 2+ mics the pick happens here; it writes the same
-                    selection the Device Settings picker shows later. */}
-                {((voiceEnrollStatus === 'idle' && !selectedMicId) || voiceEnrollStatus === 'disconnected') && !micAcquireFailed && micDevices.length > 1 && (
+                    selection the Device Settings picker shows later. It also stays
+                    after "didn't hear any speech" (and once a mic was just picked):
+                    the usual cause is speaking into a different device than the
+                    one selected, so it can be changed right here. */}
+                {(voiceEnrollStatus === 'idle' || voiceEnrollStatus === 'failed' || voiceEnrollStatus === 'disconnected') && !micAcquireFailed && micDevices.length > 1 && (
                   <div className="space-y-2">
-                    <VoiceNotice>More than one microphone is connected. Choose the one you&apos;ll speak into, then click Start recording.</VoiceNotice>
+                    {((voiceEnrollStatus === 'idle' && !selectedMicId) || voiceEnrollStatus === 'disconnected') && (
+                      <VoiceNotice>More than one microphone is connected. Choose the one you&apos;ll speak into, then click Start recording.</VoiceNotice>
+                    )}
+                    {voiceEnrollStatus === 'failed' && (
+                      <p className="tf-meta">Speaking into a different microphone? Choose it below, then record again.</p>
+                    )}
                     <div className="flex items-center gap-2 max-w-md">
                       <Mic className="w-4 h-4 text-brand-blue flex-shrink-0" />
                       <label htmlFor="tf-voice-mic-select" className="sr-only">Microphone</label>
@@ -2795,9 +2806,6 @@ export default function StepSystemCheck({
                       />
                     </div>
                   </div>
-                )}
-                {voiceEnrollStatus === 'failed' && (
-                  <VoiceNotice>We didn&apos;t hear any speech. Please speak clearly for a few seconds, then record again.</VoiceNotice>
                 )}
                 {voiceEnrollStatus === 'disconnected' && (
                   <VoiceNotice>

@@ -14,7 +14,8 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, Copy, Maximize2, Minimize2, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, Maximize2, Minimize2, type LucideIcon } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/components/ui/utils';
 
@@ -136,7 +137,7 @@ export function CopyButton({ value, label = 'Copy' }: { value: string; label?: s
       aria-label={copied ? 'Copied' : label}
       title={copied ? 'Copied' : label}
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+      <CopyIcon copied={copied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
     </button>
   );
 }

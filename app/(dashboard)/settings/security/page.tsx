@@ -2,7 +2,8 @@
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import SettingsPageHeader, { SettingsIconTile } from '@/components/settings/SettingsPageHeader';
-import { Lock, Shield, Smartphone, Tablet, Monitor, Copy, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Info, AlertCircle, ArrowLeft, ArrowRight, RefreshCw, Mail } from 'lucide-react';
+import { Lock, Shield, Smartphone, Tablet, Monitor, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Info, AlertCircle, ArrowLeft, ArrowRight, RefreshCw, Mail } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { useState, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { HoverCard, HoverCardTrigger, HoverCardContent } from '@/components/ui/hover-card';
 import { userSettingsApi, sessionsApi, Session, UserSettings } from '@/lib/services/settingsService';
@@ -849,12 +850,12 @@ export default function SecurityPage() {
                             await navigator.clipboard.writeText(twoFASecret);
                             setSecretCopied(true);
                             toast.success('Secret key copied');
-                            setTimeout(() => setSecretCopied(false), 2000);
+                            setTimeout(() => setSecretCopied(false), 1500);
                           } catch {
                             toast.error('Couldn\'t copy — select the key and copy it manually');
                           }
                         }}
-                        icon={secretCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                        icon={<CopyIcon copied={secretCopied} className="w-4 h-4" />}
                         className="h-auto shrink-0"
                       >
                         {secretCopied ? 'Copied' : 'Copy'}

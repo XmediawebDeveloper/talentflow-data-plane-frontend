@@ -1,7 +1,9 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Shield, Clock, CheckCircle2, XCircle, AlertCircle, ExternalLink, RefreshCw, Plus, Copy, HelpCircle } from 'lucide-react';
+import { Shield, Clock, CheckCircle2, XCircle, AlertCircle, ExternalLink, RefreshCw, Plus, HelpCircle } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import api from '@/lib/services/api';
 import { isAxiosError } from 'axios';
@@ -156,6 +158,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
   const canExportDisputes = isTenantAdmin || hasPermissionCode('usage:export');
   const canFileDispute = hasPermission('canUpgradePlan');
   const [loading, setLoading] = useState(true);
+  const [refCopied, flashRef] = useCopiedFlag();
   const [showExportModal, setShowExportModal] = useState(false);
   const [disputes, setDisputes] = useState<UnitDispute[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -316,7 +319,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
 
   const copyRef = (id: string) => {
     navigator.clipboard.writeText(shortRef(id))
-      .then(() => toast.success('Reference copied'))
+      .then(() => { flashRef(); toast.success('Reference copied'); })
       .catch(err => showErrorToast(err, "Couldn't copy the reference"));
   };
 
@@ -762,7 +765,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
                   onClick={() => copyRef(selectedDispute.id)}
                   className="inline-flex h-7 w-7 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-brand-blue/[0.06] hover:text-brand-blue"
                 >
-                  <Copy className="h-3.5 w-3.5" />
+                  <CopyIcon copied={refCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                 </IconButton>
               </div>
             </div>

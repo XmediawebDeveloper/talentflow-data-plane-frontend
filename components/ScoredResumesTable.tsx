@@ -1280,7 +1280,7 @@ Best regards`);
 
   // Matched trimmed, so a stray leading / trailing space doesn't empty the list.
   const searchNeedle = searchTerm.trim();
-  const filteredResumes = resumes.filter(resume => {
+  const passesFilters = (resume: ScoredResume, ignoreStatus = false) => {
     const matchesSearch =
       resume.candidateName.toLowerCase().includes(searchNeedle.toLowerCase()) ||
       resume.email.toLowerCase().includes(searchNeedle.toLowerCase()) ||
@@ -1291,7 +1291,7 @@ Best regards`);
        already one verdict, and a value left over from an unscoped view must not
        keep narrowing them from behind a control that is no longer rendered. */
     const matchesStatus =
-      hideMatchStatusFilter || filterMatchStatus === 'all' || resume.matchStatus === filterMatchStatus;
+      ignoreStatus || hideMatchStatusFilter || filterMatchStatus === 'all' || resume.matchStatus === filterMatchStatus;
 
     // Score range filter
     // Rounded to the one decimal shown, so a row printed "7.0" passes a
@@ -1337,7 +1337,8 @@ Best regards`);
 
     return matchesSearch && matchesStatus && matchesScore && matchesDate && matchesRecruiter
       && matchesJdId && matchesJobTitle && matchesJobVersion && matchesCid && matchesResumeVersion;
-  });
+  };
+  const filteredResumes = resumes.filter((r) => passesFilters(r));
 
   // "View by Candidate" — a cross-job list spans every job, so the same
   // person can appear several times: once per job, or once per resume
@@ -1399,20 +1400,20 @@ Best regards`);
       },
       { exact: 0, partial: 0, none: 0 },
     );
-  /* A candidate's counts across ALL their scores (verdictCountRows), keyed
-     like the groups; falls back to the listed rows when the host gives none. */
-  const fullTallyByCandidate = useMemo(() => {
+  /* A candidate's counts across all verdicts (verdictCountRows) under the
+     table's other filters, keyed like the groups; falls back to the listed
+     rows when the host gives none. */
+  const fullTallyByCandidate = (() => {
     if (!verdictCountRows) return null;
     const byKey = new Map<string, ScoredResume[]>();
-    verdictCountRows.forEach((r) => {
+    verdictCountRows.filter((r) => passesFilters(r, true)).forEach((r) => {
       const k = candidateGroupKey(r);
       const list = byKey.get(k);
       if (list) list.push(r);
       else byKey.set(k, [r]);
     });
     return new Map(Array.from(byKey.entries()).map(([k, rows]) => [k, tallyVerdicts(rows)]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verdictCountRows]);
+  })();
   const groupTally = (rows: ScoredResume[]) =>
     (rows.length > 0 && fullTallyByCandidate?.get(candidateGroupKey(rows[0]))) || tallyVerdicts(rows);
   const VERDICT_OF_KIND = { exact: 'Exact Match', partial: 'Partial Match', none: 'No Match' } as const;

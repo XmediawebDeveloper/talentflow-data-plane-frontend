@@ -1,6 +1,7 @@
 'use client';
 
-import { Building2, Save, Edit2, Loader2, X, AlertCircle, CheckCircle2, MapPin, FileText, Globe, Mail, Phone, Briefcase, Users, CalendarDays, ExternalLink, Copy, Check, Navigation, Map as MapIcon, LocateFixed, ChevronRight, RefreshCw, type LucideIcon } from 'lucide-react';
+import { Building2, Save, Edit2, Loader2, X, AlertCircle, CheckCircle2, MapPin, FileText, Globe, Mail, Phone, Briefcase, Users, CalendarDays, ExternalLink, Check, Navigation, Map as MapIcon, LocateFixed, ChevronRight, RefreshCw, type LucideIcon } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -1409,7 +1410,7 @@ function CopyButton({ text, label, showText }: { text: string; label: string; sh
       aria-label={`Copy ${label}`}
       className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-600 dark:hover:text-slate-300"
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-brand-teal" /> : <Copy className="h-3.5 w-3.5" />}
+      <CopyIcon copied={copied} className="h-3.5 w-3.5" checkClassName="text-brand-teal" />
       {showText && <span>{copied ? 'Copied' : `Copy ${label}`}</span>}
     </button>
   );

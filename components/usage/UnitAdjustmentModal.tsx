@@ -32,6 +32,7 @@ import {
 } from '@/lib/services/unitPoolService';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface UnitAdjustmentModalProps {
   tenantId: string;
@@ -198,8 +199,12 @@ export default function UnitAdjustmentModal({
 
         <div className="flex-1 overflow-y-auto p-6">
           {isLoading ? (
-            <div className="flex items-center justify-center py-12 tf-loader-center tf-loader-center--compact">
-              <Loader2 className="w-8 h-8 animate-spin text-gray-500 dark:text-slate-500" />
+            <div className="space-y-4 py-2" role="status" aria-label="Loading">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-10 w-full rounded-lg" />
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-10 w-full rounded-lg" />
+              <Skeleton className="h-24 w-full rounded-lg" />
             </div>
           ) : showHistory ? (
             <div>

@@ -2,6 +2,7 @@
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { TrendingUp, Zap, Calendar, Clock, DollarSign, X, AlertCircle, CheckCircle2, Loader2, AlertTriangle, ArrowUpRight, Plus, Minus, Sparkles, ShoppingCart, RefreshCw, BarChart3, Package, CreditCard, Info, Lock, FileText, Target, Users, Briefcase, PieChart, ShieldCheck, Check, XCircle, type LucideIcon } from 'lucide-react';
+import { CountUp } from '@/components/ui/count-up';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useModalA11y } from '@/components/ui/modal-a11y';
 // QuotaDisplay was an earlier inline widget that has since been folded into the
@@ -1378,7 +1379,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                     <div className="mt-3 flex items-baseline justify-between gap-2">
                       <div className="flex min-w-0 items-baseline gap-1">
                         <span className={`text-xl font-bold tabular-nums tracking-tight ${unitSt === 'out' ? 'text-red-700' : 'text-gray-900 dark:text-slate-50'}`}>
-                          {isUnlimited ? '∞' : formatNum(quota.used)}
+                          {isUnlimited ? '∞' : <CountUp value={quota.used} format={formatNum} />}
                         </span>
                         <span className="tf-label tabular-nums">
                           / {isUnlimited ? '∞' : formatNum(quota.limit)}

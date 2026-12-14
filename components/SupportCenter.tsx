@@ -17,6 +17,8 @@ import {
   Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, MoreVertical, Lock,
   Headphones, CircleDashed, BarChart3, Eye, ChevronRight, Check, ChevronLeft, Copy, Flag, Settings2, Info, UploadCloud, History, Bold, Italic, List, ListOrdered, Link2, Smile, Forward, Shield
 } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
@@ -382,6 +384,7 @@ interface SupportCenterProps {
 }
 
 export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
+  const [ticketIdCopied, flashTicketId] = useCopiedFlag();
   // Active tab: 'external' for Talent72 support, 'team' for internal team tickets,
   // 'unit-disputes' for the shared Unit Disputes screen (also under Subscription).
   const [activeTab, setActiveTab] = useState<'external' | 'team' | 'unit-disputes'>('external');
@@ -2462,7 +2465,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           };
           const copyTicketId = () => {
             navigator.clipboard?.writeText(selectedTicket.ticketNumber)
-              .then(() => toast.success('Ticket ID copied'))
+              .then(() => { flashTicketId(); toast.success('Ticket ID copied'); })
               .catch((err) => showErrorToast(err, "Couldn't copy the ticket ID"));
           };
           const detailTab = detailTabState.id === selectedTicket.id ? detailTabState.tab : 'conversation';
@@ -2630,7 +2633,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     <div className="flex items-center gap-1.5 tf-meta">
                       <span>{selectedTicket.ticketNumber}</span>
                       <IconButton bare label="Copy ticket ID" type="button" onClick={copyTicketId} className="rounded p-0.5 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                        <Copy className="h-3.5 w-3.5" />
+                        <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                       </IconButton>
                     </div>
                     <h2 className="mt-1 break-words text-xl font-bold tracking-tight text-gray-900 dark:text-slate-50 sm:text-2xl">{selectedTicket.title}</h2>
@@ -3011,7 +3014,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       <span className="inline-flex items-center gap-1.5">
                         <span className="truncate">{selectedTicket.ticketNumber}</span>
                         <IconButton bare label="Copy ticket ID" type="button" onClick={copyTicketId} className="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                          <Copy className="h-3.5 w-3.5" />
+                          <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                         </IconButton>
                       </span>
                     ))}
@@ -3273,8 +3276,13 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               </div>
 
               {internalLoading ? (
-                <div className="flex items-center justify-center py-8 sm:py-12 tf-loader-center">
-                  <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 animate-spin text-brand-blue" />
+                <div className="space-y-3 py-2" role="status" aria-label="Loading team tickets">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="space-y-2 rounded-lg border border-gray-100 p-3 dark:border-slate-800">
+                      <Skeleton className="h-4 w-2/5" />
+                      <Skeleton className="h-3 w-4/5" />
+                    </div>
+                  ))}
                 </div>
               ) : internalTickets.length === 0 ? (
                 <NoTeamTicketsState />
@@ -3672,7 +3680,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
 
           const copyId = () => {
             navigator.clipboard?.writeText(t.ticket_number)
-              .then(() => toast.success('Ticket ID copied'))
+              .then(() => { flashTicketId(); toast.success('Ticket ID copied'); })
               .catch((err) => showErrorToast(err, "Couldn't copy the ticket ID"));
           };
           const downloadInternalTranscript = () => {
@@ -3803,7 +3811,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     <div className="flex items-center gap-1.5 tf-meta">
                       <span>{t.ticket_number}</span>
                       <IconButton bare label="Copy ticket ID" type="button" onClick={copyId} className="rounded p-0.5 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                        <Copy className="h-3.5 w-3.5" />
+                        <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                       </IconButton>
                     </div>
                     <h2 className="mt-1 break-words text-xl font-bold tracking-tight text-gray-900 dark:text-slate-50 sm:text-2xl">{t.title}</h2>
@@ -4092,7 +4100,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       <span className="inline-flex items-center gap-1.5">
                         <span className="truncate">{t.ticket_number}</span>
                         <IconButton bare label="Copy ticket ID" type="button" onClick={copyId} className="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                          <Copy className="h-3.5 w-3.5" />
+                          <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                         </IconButton>
                       </span>
                     ))}

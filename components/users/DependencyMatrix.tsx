@@ -9,7 +9,6 @@ import { getCatalogDependencyMatrix, ENTRY_POINT_GROUPS, getPermissionLabel, get
 import { getAllCatalogCodes, getCrossSectionDependents } from '@/lib/permissions/permissionRules';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Loader2,
   ArrowRight,
   Link2,
   AlertTriangle,
@@ -25,6 +24,7 @@ import type { DependencyMatrixResponse } from '@/lib/services/featurePermissionS
 import { FEATURE_METADATA, PERMISSION_DEPENDENCIES } from '@/lib/types/tenant';
 import AppModal from '@/components/ui/app-modal';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface DependencyMatrixProps {
   isOpen: boolean;
@@ -156,8 +156,17 @@ export default function DependencyMatrix({ isOpen, onClose }: DependencyMatrixPr
     >
         <div className="flex-1 min-h-[50dvh] overflow-hidden flex flex-col lg:flex-row bg-gray-50/40">
           {isLoading ? (
-            <div className="flex-1 flex items-center justify-center">
-              <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
+            <div className="flex-1 space-y-4 p-3 sm:p-6" role="status" aria-label="Loading dependencies">
+              <Skeleton className="h-16 w-full rounded-xl" />
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex items-center gap-3 rounded-lg border border-gray-100 bg-white p-3">
+                  <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-4 w-1/3" />
+                    <Skeleton className="h-3 w-3/5" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : (
             <div className="flex-1 overflow-auto p-3 sm:p-6">
