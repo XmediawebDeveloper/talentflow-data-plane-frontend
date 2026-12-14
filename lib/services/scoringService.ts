@@ -310,6 +310,16 @@ export interface ScoredJdListParams {
   job_type?: string;
   industry?: string;
   match_status?: 'exact_match' | 'partial_match' | 'no_match';
+  /** View by Candidates' More Filters, on jobs. Job-level, exact: */
+  job_code?: string;
+  job_title?: string;
+  job_version?: number;
+  /** Resume-level: a job stays when any of its scores matches. */
+  cid?: string;
+  /** 0.0–10.0, the rating the Score column prints. */
+  score_min?: number;
+  score_max?: number;
+  resume_version?: number;
   sort_by?: 'scored' | 'title' | 'jdId' | 'candidates' | 'exact' | 'partial' | 'none';
   sort_dir?: 'asc' | 'desc';
   include_facets?: boolean;
@@ -330,7 +340,11 @@ export interface ScoredJdListResponse {
   page: number;
   page_size: number;
   total_pages: number;
-  facets?: { locations: string[]; industries: string[]; work_modes: string[]; job_types: string[]; creators: string[] };
+  facets?: {
+    locations: string[]; industries: string[]; work_modes: string[]; job_types: string[]; creators: string[];
+    /** More Filters' Job ID / Job Title / Job Version / Resume Version (absent on an older backend). */
+    job_ids?: string[]; job_titles?: string[]; job_versions?: number[]; resume_versions?: number[];
+  };
   /** `include_lineages` only: GET /jd/lineages' answer for the rows' jd_id.
    *  Absent when the user lacks jd:read or the server could not build it. */
   lineages?: Record<string, JDLineageVersion[]>;

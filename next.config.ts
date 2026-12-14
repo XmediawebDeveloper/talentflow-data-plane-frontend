@@ -30,6 +30,13 @@ const nextConfig: NextConfig = {
        process.cwd() is the project directory because `next dev` is launched
        from this package's own script. */
     root: process.cwd(),
+    /* docx's ESM build embeds a bundler `__require` shim (typeof require …)
+       that Turbopack can't analyse statically and flags as "Critical
+       dependency" on every compile. It is never called in the browser; docx
+       is loaded with a dynamic import() only when a user downloads a file. */
+    ignoreIssue: [
+      { path: '**/node_modules/docx/**' },
+    ],
   },
 
   experimental: {
