@@ -813,21 +813,27 @@ function JDCreationContent() {
   //
   // The remembered origin is dropped either way: the flow is over, so it must
   // not colour the next JD the recruiter creates.
-  const handleJDPublish = () => {
+  const handleJDPublish = (job?: { id: string }) => {
+    // `created` opens the picker on page 1 with the new job highlighted
+    // (useCreatedJobHighlight).
+    const withCreated = (href: string) => {
+      if (!job?.id) return href;
+      return `${href}${href.includes('?') ? '&' : '?'}created=${encodeURIComponent(job.id)}`;
+    };
     if (fromAiInterview) {
-      router.push('/recruitment/ai-interviews/jd-selection');
+      router.push(withCreated('/recruitment/ai-interviews/jd-selection'));
       return;
     }
     if (fromAssessment) {
-      router.push(ASSESSMENT_CREATE_HREF);
+      router.push(withCreated(ASSESSMENT_CREATE_HREF));
       return;
     }
     if (fromResumeScoring) {
-      router.push(RESUME_SCORING_JD_SELECTION_HREF);
+      router.push(withCreated(RESUME_SCORING_JD_SELECTION_HREF));
       return;
     }
     if (fromAiTalentMatch) {
-      router.push(AI_TALENT_MATCH_JD_SELECTION_HREF);
+      router.push(withCreated(AI_TALENT_MATCH_JD_SELECTION_HREF));
     }
   };
 
