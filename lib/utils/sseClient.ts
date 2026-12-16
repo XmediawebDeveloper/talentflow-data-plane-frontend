@@ -119,10 +119,17 @@ export class JDStreamClient {
           if (typeof detail === 'string' && detail.trim()) {
             message = detail;
           } else if (Array.isArray(detail) && detail[0]?.msg) {
-            message = detail[0].msg;
+            // Pydantic prefixes a validator's ValueError with "Value error, " - not for users.
+            message = String(detail[0].msg).replace(/^Value error,\s*/i, '');
           }
         } catch {
           // Ignore parse errors and use the default HTTP message.
+        }
+        // A 4xx (e.g. a non-English Job Title) fails the same way every time:
+        // retrying only delayed the error by ~7s and sent the request 4 times.
+        if (response.status >= 400 && response.status < 500) {
+          callbacks.onError?.(message);
+          throw Object.assign(new Error(message), { noRetry: true });
         }
         throw new Error(message);
       }
@@ -221,6 +228,9 @@ export class JDStreamClient {
       if (this.isAborted) {
         console.log('[Stream] Aborted by user');
         return;
+      }
+      if ((error as { noRetry?: boolean })?.noRetry) {
+        throw error; // onError was already called
       }
 
       console.error('[Stream] Error:', error);

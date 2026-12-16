@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { X, History, FileText, Check, Plus, Minus, Pencil, ChevronUp, ChevronDown, ArrowUpDown, Info, AlertTriangle } from 'lucide-react';
 import { buildUnifiedDiff, buildWordDiff, buildWordMatchLines, buildDiffSidePairs, buildWordCompareRows, diffLineWords, type DiffLine, type CompareRow, type CompareRowType } from '@/lib/utils/textDiff';
 import ReactMarkdown from 'react-markdown';
@@ -93,11 +93,29 @@ type ChangeType = Exclude<CompareRowType, 'unchanged'>;
 /** How each kind of change reads in the résumé version comparison: a tinted
  *  line, a small marker (so the meaning never rests on colour alone) and a
  *  label for the legend, the count pills and screen readers. */
-const CHANGE_STYLE: Record<ChangeType, { box: string; mark: string; tag: string; label: string; Icon: typeof Plus }> = {
-  added: { box: 'bg-green-50 border-green-500 text-green-900', mark: 'bg-green-600', tag: 'bg-green-100 text-green-800', label: 'Added', Icon: Plus },
-  removed: { box: 'bg-red-50 border-red-400 text-red-800', mark: 'bg-red-600', tag: 'bg-red-100 text-red-800', label: 'Removed', Icon: Minus },
-  modified: { box: 'bg-amber-50 border-amber-400 text-gray-800', mark: 'bg-amber-500', tag: 'bg-amber-100 text-amber-800', label: 'Edited', Icon: Pencil },
-  moved: { box: 'bg-blue-50 border-blue-400 text-gray-800', mark: 'bg-blue-600', tag: 'bg-blue-100 text-blue-800', label: 'Moved', Icon: ArrowUpDown },
+const CHANGE_STYLE: Record<ChangeType, { box: string; mark: string; tag: string; pill: string; label: string; Icon: typeof Plus }> = {
+  added: { box: 'bg-green-50 border-green-500 text-green-900', mark: 'bg-green-600', tag: 'bg-green-100 text-green-800', pill: 'bg-green-700', label: 'Added', Icon: Plus },
+  removed: { box: 'bg-red-50 border-red-400 text-red-800', mark: 'bg-red-600', tag: 'bg-red-100 text-red-800', pill: 'bg-red-700', label: 'Removed', Icon: Minus },
+  modified: { box: 'bg-amber-50 border-amber-400 text-gray-800', mark: 'bg-amber-500', tag: 'bg-amber-100 text-amber-800', pill: 'bg-amber-700', label: 'Changed', Icon: Pencil },
+};
+
+/** Summary view: plain-language meaning of each change type, for first-time readers. */
+const CHANGE_MEANING: Record<ChangeType, string> = {
+  added: 'only in the newer version',
+  removed: 'was in the older version, now gone',
+  modified: 'still there, but reworded',
+};
+
+const TOP_SECTION_TITLE = 'Name & contact';
+
+const niceTitle = (t: string) =>
+  t.toLowerCase().replace(/[:\-_]+/g, ' ').trim().replace(/\b\w/g, (c) => c.toUpperCase());
+
+const joinList = (xs: string[]) =>
+  xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+
+type SummaryItem = { row: CompareRow; changeId: number };
+type SummarySection = { title: string; status: 'same' | 'added' | 'removed'; items: SummaryItem[]   moved: { box: 'bg-blue-50 border-blue-400 text-gray-800', mark: 'bg-blue-600', tag: 'bg-blue-100 text-blue-800', label: 'Moved', Icon: ArrowUpDown },
 };
 
 /** What each kind of change means, in a few words, for the colour key. */
@@ -259,6 +277,13 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
   const [openedFolds, setOpenedFolds] = useState<Set<number>>(() => new Set());
   const [cursor, setCursor] = useState(-1);
   const contentRef = useRef<HTMLDivElement>(null);
+  const [summaryOpen, setSummaryOpen] = useState(true);
+  const [summaryFilter, setSummaryFilter] = useState<ChangeType | 'all'>('all');
+  const showSummary = enhanced && summaryOpen;
+  const compareRows = useMemo(
+    () => (enhanced ? buildWordCompareRows(olderText, newerText) : []),
+    [enhanced, olderText, newerText],
+  );
 
   type HeaderRow = { kind: 'header'; row: CompareRow; changes: number };
   type ViewRow =
@@ -302,7 +327,53 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
   const changeCount = (t: ChangeType) => changeTypes.filter(c => c === t).length;
   /* Moves are rare — only listed (count, key) when there is one. */
   const shownChangeTypes: ChangeType[] = changeCount('moved') ? ['added', 'removed', 'modified', 'moved'] : ['added', 'removed', 'modified'];
-  const showChangeBar = enhanced && hasContent && totalChanges > 0;
+  const showChangeBar = enhanced && hasContent && totalChanges > 0 && !showSummary;
+
+  /* Summary view: the same rows grouped by resume section; change ids follow the viewRows numbering. */
+  const summarySections: SummarySection[] = [];
+  if (enhanced) {
+    let current: SummarySection = { title: TOP_SECTION_TITLE, status: 'same', items: [] };
+    let hasLines = false;
+    let nextId = 0;
+    compareRows.forEach((row) => {
+      const text = (row.right ?? row.left ?? '').trim();
+      if (row.type !== 'modified' && isSectionHeader(text)) {
+        if (hasLines || current.items.length || current.title !== TOP_SECTION_TITLE) summarySections.push(current);
+        current = { title: niceTitle(text), status: row.type === 'added' ? 'added' : row.type === 'removed' ? 'removed' : 'same', items: [] };
+        hasLines = false;
+      } else {
+        if (text) hasLines = true;
+        if (row.type !== 'unchanged') current.items.push({ row, changeId: nextId++ });
+      }
+    });
+    if (hasLines || current.items.length || current.title !== TOP_SECTION_TITLE) summarySections.push(current);
+  }
+  const changedSections = summarySections.filter((s) => s.items.length > 0 || s.status !== 'same');
+  const unchangedSections = summarySections.filter((s) => s.items.length === 0 && s.status === 'same');
+  const summarySentence = (() => {
+    if (totalChanges === 0 && changedSections.length === 0) return `${newerLabel} has the same text as ${olderLabel}. Nothing was added, removed or changed.`;
+    const lines = (n: number) => `${n} line${n === 1 ? '' : 's'}`;
+    const verbs = [
+      changeCount('added') && `adds ${lines(changeCount('added'))}`,
+      changeCount('removed') && `removes ${lines(changeCount('removed'))}`,
+      changeCount('modified') && `changes ${lines(changeCount('modified'))}`,
+    ].filter(Boolean) as string[];
+    const parts = [verbs.length ? `Compared with ${olderLabel}, ${newerLabel} ${joinList(verbs)}.` : ''];
+    const added = changedSections.filter((s) => s.status === 'added').map((s) => s.title);
+    const removed = changedSections.filter((s) => s.status === 'removed').map((s) => s.title);
+    const edited = changedSections.filter((s) => s.status === 'same').map((s) => s.title);
+    if (edited.length) parts.push(`The changes are in ${joinList(edited)}.`);
+    if (added.length) parts.push(`New ${added.length === 1 ? 'section' : 'sections'}: ${joinList(added)}.`);
+    if (removed.length) parts.push(`${removed.length === 1 ? 'Section' : 'Sections'} taken out: ${joinList(removed)}.`);
+    if (unchangedSections.length) parts.push(`Nothing changed in ${joinList(unchangedSections.map((s) => s.title))}.`);
+    return parts.filter(Boolean).join(' ');
+  })();
+  const openInDocument = (changeId: number) => {
+    setSummaryOpen(false);
+    setViewMode(window.matchMedia('(max-width: 639.98px)').matches ? 'unified' : 'side-by-side');
+    setShowChangesOnly(false);
+    setCursor(changeId);
+  };
   /* Little of the text in common: more likely a rewritten or a different
      résumé than a few edits — worth saying before the reader works through
      a document that is colour from top to bottom. */
@@ -317,7 +388,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
       block: 'center',
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
-  }, [cursor, view]);
+  }, [cursor, view, showSummary]);
 
   /* J / K step through the changes, unless the reader is typing somewhere. */
   useEffect(() => {
@@ -609,9 +680,150 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
     </div>
   );
 
+  /** Summary: a plain-language answer first, then each section's changes as Before / After. */
+  const renderSummary = () => {
+    const visible = (s: SummarySection) => s.items.filter((it) => summaryFilter === 'all' || it.row.type === summaryFilter);
+    const sections = changedSections.filter((s) => summaryFilter === 'all' || visible(s).length > 0);
+    const versionLine = (label: string, name: string | undefined, isOld: boolean) => (
+      <div className={`flex-1 min-w-0 rounded-xl border bg-white px-4 py-3 ${isOld ? 'border-gray-200' : 'border-brand-blue'}`}>
+        <p className={`text-2xs font-bold uppercase tracking-wide ${isOld ? 'text-gray-500' : 'text-brand-blue'}`}>{isOld ? 'Before (older)' : 'After (newer)'}</p>
+        <p className="tf-row-title truncate" title={label}>{label}</p>
+        {name && <p className="tf-meta truncate" title={name}>{name}</p>}
+      </div>
+    );
+    const card = (key: ChangeType | 'same', count: number, label: string, hint: string) => {
+      const active = key !== 'same' && summaryFilter === key;
+      const style = key === 'same' ? null : CHANGE_STYLE[key];
+      const Icon = style?.Icon ?? Check;
+      return (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={key === 'same' ? undefined : active}
+          disabled={key !== 'same' && count === 0}
+          onClick={() => setSummaryFilter(key === 'same' || active ? 'all' : key)}
+          className={`flex items-center gap-3 rounded-xl border-2 bg-white px-4 py-3 text-left transition-colors motion-reduce:transition-none disabled:opacity-60 ${active ? 'border-brand-blue bg-blue-50' : 'border-gray-200 enabled:hover:border-gray-300'}`}
+        >
+          <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white ${style ? style.pill : 'bg-gray-500'}`}>
+            <Icon className="h-4 w-4" strokeWidth={3} />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-xl font-bold leading-none text-gray-900">{count}</span>
+            <span className="block text-sm font-semibold text-gray-700">{label}</span>
+            <span className="block text-xs text-gray-500">{hint}</span>
+          </span>
+        </button>
+      );
+    };
+    const tag = (t: ChangeType) => {
+      const { pill, label, Icon } = CHANGE_STYLE[t];
+      return (
+        <span className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-full px-2 py-0.5 text-2xs font-bold uppercase tracking-wide text-white ${pill}`}>
+          <Icon aria-hidden="true" className="h-3 w-3" strokeWidth={3} />{label}
+        </span>
+      );
+    };
+    return (
+      <div className="h-full max-sm:h-auto overflow-y-auto max-sm:overflow-visible p-4 sm:p-6 max-sm:p-2">
+        <div className="mx-auto flex max-w-4xl flex-col gap-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+            {versionLine(olderLabel, older.name, true)}
+            {versionLine(newerLabel, newer.name, false)}
+          </div>
+
+          <section className="tf-card-soft flex flex-col gap-4 p-5 max-sm:p-3" aria-labelledby="compare-summary-title">
+            <div>
+              <h3 id="compare-summary-title" className="tf-section-title">What changed, in short</h3>
+              <p className="mt-1 text-sm leading-relaxed text-gray-700">{summarySentence}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {card('added', changeCount('added'), 'Added', `New in ${newerLabel}`)}
+              {card('removed', changeCount('removed'), 'Removed', `No longer in ${newerLabel}`)}
+              {card('modified', changeCount('modified'), 'Changed', 'Reworded or updated')}
+              {card('same', unchangedSections.length, unchangedSections.length === 1 ? 'Section unchanged' : 'Sections unchanged', 'Same in both versions')}
+            </div>
+          </section>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-gray-700" aria-label="How to read this">
+            <span className="font-semibold">How to read this:</span>
+            {(['added', 'removed', 'modified'] as const).map((t) => (
+              <span key={t} className="inline-flex items-center gap-1.5">{tag(t)}{CHANGE_MEANING[t]}</span>
+            ))}
+          </div>
+
+          {summaryFilter !== 'all' && (
+            <div className="flex flex-wrap items-center gap-2 px-1 text-sm text-gray-700">
+              <span>Showing only <strong>{CHANGE_STYLE[summaryFilter].label.toLowerCase()}</strong> lines.</span>
+              <button type="button" onClick={() => setSummaryFilter('all')} className="font-semibold text-brand-blue hover:underline">Show all changes</button>
+            </div>
+          )}
+
+          {sections.map((s) => {
+            const items = visible(s);
+            const n = s.items.length;
+            return (
+              <section key={s.title + (s.items[0]?.changeId ?? s.status)} className="tf-card-soft overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-4 py-3">
+                  <h4 className="tf-row-title">{s.title}</h4>
+                  <div className="flex items-center gap-2">
+                    {s.status === 'added' && <span className="tf-badge bg-green-50 text-green-800">New section</span>}
+                    {s.status === 'removed' && <span className="tf-badge bg-red-50 text-red-800">Section taken out</span>}
+                    <span className="tf-badge bg-blue-50 text-brand-blue">{n} {n === 1 ? 'change' : 'changes'}</span>
+                    {n > 0 && (
+                      <button type="button" onClick={() => openInDocument(s.items[0].changeId)} className="text-xs font-semibold text-brand-blue hover:underline whitespace-nowrap">
+                        See in full resume
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <ul>
+                  {items.map(({ row, changeId }) => {
+                    const t = row.type as ChangeType;
+                    return (
+                      <li key={changeId} className="flex items-start gap-3 border-t border-gray-100 px-4 py-3 first:border-t-0 max-sm:flex-col max-sm:gap-1.5">
+                        <span className="w-24 shrink-0 max-sm:w-auto">{tag(t)}</span>
+                        <div className="min-w-0 flex-1 text-sm leading-relaxed [overflow-wrap:anywhere]">
+                          {t === 'modified' ? (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <div className="rounded-lg border border-red-200 bg-red-50/40 px-3 py-2">
+                                <p className="mb-0.5 text-2xs font-bold uppercase tracking-wide text-red-800">Before</p>
+                                <EditedWords older={row.left ?? ''} newer={row.right ?? ''} show="older" />
+                              </div>
+                              <div className="rounded-lg border border-green-200 bg-green-50/40 px-3 py-2">
+                                <p className="mb-0.5 text-2xs font-bold uppercase tracking-wide text-green-800">After</p>
+                                <EditedWords older={row.left ?? ''} newer={row.right ?? ''} show="newer" />
+                              </div>
+                            </div>
+                          ) : t === 'added' ? (
+                            <p className="font-medium text-green-900">{row.right}</p>
+                          ) : (
+                            <p className="text-red-800 line-through decoration-red-400">{row.left}</p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+
+          {summaryFilter === 'all' && unchangedSections.length > 0 && (
+            <div className="flex items-start gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
+              <Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />
+              <p><span className="font-semibold">No changes in:</span> {joinList(unchangedSections.map((s) => s.title))}</p>
+            </div>
+          )}
+
+          <p className="px-1 text-xs text-gray-500">Compares the text read from each file. Fonts, layout and formatting are not compared.</p>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <ModalA11y><div className={`fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 ${zIndexClassName} p-3 sm:p-4`}>
-      <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full ${view === 'side-by-side' ? 'max-w-7xl' : 'max-w-4xl'} h-[85dvh] max-sm:h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden transition-all duration-300`}>
+      <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full ${showSummary ? 'max-w-5xl' : view === 'side-by-side' ? 'max-w-7xl' : 'max-w-4xl'} h-[85dvh] max-sm:h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden transition-all duration-300`}>
         {/* Stacks below sm: title + view toggle + diff counts in one row
             pushed the close button off a phone screen. On phones the close
             button is pinned to the top-right corner (`relative` here). */}
@@ -630,10 +842,22 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
           <div className="flex flex-wrap items-center gap-3 max-sm:gap-2">
             {!unreadable && (<>
             <div className="flex bg-slate-100 rounded-lg p-0.5">
+              {enhanced && (
+                <button
+                  onClick={() => setSummaryOpen(true)}
+                  className={`px-3 max-sm:px-2.5 py-1.5 text-xs rounded-md transition-colors font-medium whitespace-nowrap ${
+                    showSummary
+                      ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15'
+                      : 'text-gray-500 hover:text-brand-blue'
+                  }`}
+                >
+                  Summary
+                </button>
+              )}
               <button
-                onClick={() => setViewMode('side-by-side')}
+                onClick={() => { setViewMode('side-by-side'); setSummaryOpen(false); }}
                 className={`px-3 max-sm:px-2.5 py-1.5 text-xs rounded-md transition-colors font-medium whitespace-nowrap ${
-                  viewMode === 'side-by-side'
+                  viewMode === 'side-by-side' && !showSummary
                     ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15'
                     : 'text-gray-500 hover:text-brand-blue'
                 }`}
@@ -641,9 +865,9 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
                 Side by Side
               </button>
               <button
-                onClick={() => setViewMode('unified')}
+                onClick={() => { setViewMode('unified'); setSummaryOpen(false); }}
                 className={`px-3 max-sm:px-2.5 py-1.5 text-xs rounded-md transition-colors font-medium whitespace-nowrap ${
-                  viewMode === 'unified'
+                  viewMode === 'unified' && !showSummary
                     ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15'
                     : 'text-gray-500 hover:text-brand-blue'
                 }`}
@@ -663,7 +887,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
                     {differingCount} different
                   </span>
                 </>
-              ) : enhanced ? (
+              ) : showSummary ? null : enhanced ? (
                 /* Say what each number counts, count edits on their own, and
                    jump to the first change of that kind. */
                 shownChangeTypes.map((t) => {
@@ -803,7 +1027,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
               <p>Extracted text not available for comparison.</p>
             </div>
           ) : enhanced ? (
-            view === 'side-by-side' ? renderEnhancedSideBySide() : renderEnhancedUnified()
+            showSummary ? renderSummary() : view === 'side-by-side' ? renderEnhancedSideBySide() : renderEnhancedUnified()
           ) : view === 'side-by-side' ? (
             /* Phones: the two versions stack (older above, newer below), each
                at full width, instead of two unreadably narrow columns. */
