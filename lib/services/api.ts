@@ -1025,7 +1025,8 @@ export const handleApiError = (error: unknown): never => {
     if (typeof detail === 'string') {
       message = detail;
     } else if (Array.isArray(detail)) {
-      message = detail[0]?.msg || 'Validation error';
+      // Pydantic prefixes a validator's ValueError with "Value error, " - not for users.
+      message = String(detail[0]?.msg || 'Validation error').replace(/^Value error,\s*/i, '');
     } else if (detail && typeof detail === 'object') {
       // Handle object detail (e.g., quota errors with error_code)
       if (detail.error_code === 'QUOTA_EXCEEDED') {
