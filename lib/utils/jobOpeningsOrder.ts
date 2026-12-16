@@ -40,6 +40,8 @@ const inCountRange = (n: number, min?: string, max?: string) =>
    sorted and paged locally. */
 export const filtersLocally = (q: JobListBase) =>
   q.sort_by === 'updated' ||
+  // GET /jd sorts the stored status code; the list sorts by the badge it shows.
+  q.sort_by === 'status' ||
   !!(q.updated_from || q.updated_to || q.assessed_min || q.assessed_max || q.interviewed_min || q.interviewed_max);
 
 export const fetchLocallyFiltered = async (q: JobListBase): Promise<JobRow[]> => {

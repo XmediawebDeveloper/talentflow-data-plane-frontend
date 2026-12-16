@@ -1359,11 +1359,10 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
           <button
             onClick={handleValidateAndUpload}
             disabled={isUploading || isCheckingQuota || (quotaInfo?.status === 'EXCEEDED') || selectedFiles.length === 0}
-            className={`px-4 py-2 rounded-lg transition-all flex items-center justify-center gap-2 text-sm font-medium ${
-              selectedFiles.length === 0 && !isUploading && !isCheckingQuota
-                ? 'bg-gray-400 text-white hover:bg-gray-500 cursor-pointer'
-                : 'bg-brand-blue text-white hover:bg-brand-blue-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 hover:shadow-md hover:shadow-brand-blue/30'
-            }`}
+            /* Disabled until a file is picked: the primary button at half
+               strength, like every other popup (tf-btn) — not a solid grey
+               that still reacted to hover and looked clickable. */
+            className="px-4 py-2 rounded-lg transition-all motion-reduce:transition-none flex items-center justify-center gap-2 text-sm font-medium bg-brand-blue text-white shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 enabled:hover:bg-brand-blue-2 enabled:hover:shadow-md enabled:hover:shadow-brand-blue/30 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {/* Icon only in the idle states — the spinners below bring their own. */}
             {!isCheckingQuota && !isUploading && <Upload className="w-4 h-4" />}

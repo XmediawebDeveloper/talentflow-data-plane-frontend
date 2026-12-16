@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { X, History, FileText, Check, Plus, Minus, Pencil, ChevronUp, ChevronDown } from 'lucide-react';
+import { X, History, FileText, Check, Plus, Minus, Pencil, ChevronUp, ChevronDown, ArrowUpDown, Info, AlertTriangle } from 'lucide-react';
 import { buildUnifiedDiff, buildWordDiff, buildWordMatchLines, buildDiffSidePairs, buildWordCompareRows, diffLineWords, type DiffLine, type CompareRow, type CompareRowType } from '@/lib/utils/textDiff';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -97,7 +97,20 @@ const CHANGE_STYLE: Record<ChangeType, { box: string; mark: string; tag: string;
   added: { box: 'bg-green-50 border-green-500 text-green-900', mark: 'bg-green-600', tag: 'bg-green-100 text-green-800', label: 'Added', Icon: Plus },
   removed: { box: 'bg-red-50 border-red-400 text-red-800', mark: 'bg-red-600', tag: 'bg-red-100 text-red-800', label: 'Removed', Icon: Minus },
   modified: { box: 'bg-amber-50 border-amber-400 text-gray-800', mark: 'bg-amber-500', tag: 'bg-amber-100 text-amber-800', label: 'Edited', Icon: Pencil },
+  moved: { box: 'bg-blue-50 border-blue-400 text-gray-800', mark: 'bg-blue-600', tag: 'bg-blue-100 text-blue-800', label: 'Moved', Icon: ArrowUpDown },
 };
+
+/** What each kind of change means, in a few words, for the colour key. */
+const CHANGE_MEANING: Record<ChangeType, ReactNode> = {
+  added: 'new text',
+  removed: 'taken out',
+  modified: <>words changed <del className="bg-red-200 !text-red-900 rounded px-0.5">old</del> → <ins className="no-underline bg-green-200 !text-green-900 rounded px-0.5">new</ins></>,
+  moved: 'same text, new place',
+};
+
+/** A moved line at its old place: shown for reference, not counted — the
+ *  move is counted once, where the line is now. */
+const isMovedFrom = (row: CompareRow) => row.type === 'moved' && row.right === null;
 
 /** The slot opposite a line that exists on one side only: striped, so it reads
  *  as "nothing here" rather than as a blank line of the document. */
@@ -131,8 +144,8 @@ function EditedWords({ older, newer, show }: { older: string; newer: string; sho
         <Fragment key={i}>
           {i > 0 && ' '}
           {r.op === 'same' ? r.words.join(' ')
-            : r.op === 'removed' ? <del className="bg-red-200 text-red-900 rounded px-0.5">{r.words.join(' ')}</del>
-            : <ins className="no-underline bg-green-200 text-green-900 rounded px-0.5">{r.words.join(' ')}</ins>}
+            : r.op === 'removed' ? <del className="bg-red-200 !text-red-900 rounded px-0.5">{r.words.join(' ')}</del>
+            : <ins className="no-underline bg-green-200 !text-green-900 rounded px-0.5">{r.words.join(' ')}</ins>}
         </Fragment>
       ))}
     </>
@@ -256,6 +269,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
      structure, never counted — they are never tinted either). */
   const changeTypes: ChangeType[] = [];
   const viewRows: ViewRow[] = [];
+  const compareRows = enhanced ? buildWordCompareRows(olderText, newerText) : [];
   if (enhanced) {
     let header: HeaderRow | null = null;
     let run: { row: CompareRow; idx: number }[] = [];
@@ -265,13 +279,16 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
       else run.forEach(({ row }) => viewRows.push({ kind: 'line', row, changeId: null }));
       run = [];
     };
-    buildWordCompareRows(olderText, newerText).forEach((row, idx) => {
+    compareRows.forEach((row, idx) => {
       if (row.type !== 'modified' && isSectionHeader((row.right ?? row.left ?? '').trim())) {
         flush();
         header = { kind: 'header', row, changes: 0 };
         viewRows.push(header);
       } else if (row.type === 'unchanged') {
         run.push({ row, idx });
+      } else if (isMovedFrom(row)) {
+        flush();
+        viewRows.push({ kind: 'line', row, changeId: null });
       } else {
         flush();
         if (header) header.changes++;
@@ -283,7 +300,14 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
   }
   const totalChanges = changeTypes.length;
   const changeCount = (t: ChangeType) => changeTypes.filter(c => c === t).length;
+  /* Moves are rare — only listed (count, key) when there is one. */
+  const shownChangeTypes: ChangeType[] = changeCount('moved') ? ['added', 'removed', 'modified', 'moved'] : ['added', 'removed', 'modified'];
   const showChangeBar = enhanced && hasContent && totalChanges > 0;
+  /* Little of the text in common: more likely a rewritten or a different
+     résumé than a few edits — worth saying before the reader works through
+     a document that is colour from top to bottom. */
+  const keptLines = compareRows.filter(r => r.type === 'unchanged').length;
+  const mostlyDifferent = showChangeBar && compareRows.length >= 5 && keptLines / compareRows.length < 0.3;
 
   /* Bring the picked change into view (Prev / Next, a count pill, J / K). */
   useEffect(() => {
@@ -427,6 +451,12 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
   const sectionCount = (n: number) => (
     <span className="normal-case tracking-normal font-medium text-gray-500">· {n ? plural(n, 'change') : 'no changes'}</span>
   );
+  /* A whole section that is new, or gone — say so at its heading. */
+  const sectionTag = (row: CompareRow) => (row.type === 'added' || row.type === 'removed') && (
+    <span className={`shrink-0 self-center px-1.5 rounded text-2xs font-bold tracking-wide ${CHANGE_STYLE[row.type].tag}`}>
+      {row.type === 'added' ? 'New section' : 'Section removed'}
+    </span>
+  );
   const foldButton = (key: number, count: number) => (
     <button
       type="button"
@@ -444,14 +474,16 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
       return (
         <div {...changeAttr(changeId)} className={`flex-1 flex items-center gap-2 px-2 py-0.5 my-0.5 rounded border-l-4 border-transparent text-xs italic text-gray-500 ${GAP_STRIPES}${focusRing(changeId)}`}>
           <ChangeMark />
-          {row.type === 'added' ? `Not in ${olderLabel}` : `Removed in ${newerLabel}`}
+          {row.type === 'moved'
+            ? (side === 'left' ? 'Was in a different place' : 'Moved to a different place')
+            : row.type === 'added' ? 'Not in this version' : 'Removed in this version'}
         </div>
       );
     }
     const type = row.type === 'unchanged' ? undefined : row.type;
     const bullet = /^[•\-*]/.test(text);
     return (
-      <div {...changeAttr(changeId)} className={`flex-1 flex items-start gap-2 px-2 py-0.5 my-0.5 rounded border-l-4 text-xs leading-relaxed [overflow-wrap:anywhere] ${type ? CHANGE_STYLE[type].box : 'border-transparent text-gray-800'}${focusRing(changeId)}`}>
+      <div {...changeAttr(changeId)} className={`flex-1 flex items-start gap-2 px-2 py-0.5 my-0.5 rounded border-l-4 text-xs leading-relaxed [overflow-wrap:anywhere] ${type ? CHANGE_STYLE[type].box : 'border-transparent text-gray-800'}${isMovedFrom(row) ? ' opacity-70' : ''}${focusRing(changeId)}`}>
         <ChangeMark type={type} />
         <span className={`flex-1 min-w-0${bullet ? ' pl-3' : ''}${type === 'removed' ? ' line-through decoration-red-400' : ''}`}>
           {type && <span className="sr-only">{CHANGE_STYLE[type].label}: </span>}
@@ -469,13 +501,16 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
   const paneHeader = (side: 'left' | 'right', className = '') => {
     const isOld = side === 'left';
     return (
-      <div className={`px-4 max-sm:px-3 py-2.5 max-sm:py-2 border-b border-gray-200 ${isOld ? 'bg-red-50' : 'bg-green-50'} ${className}`}>
-        <div className="flex items-center gap-2 whitespace-nowrap">
-          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${isOld ? 'bg-red-400' : 'bg-green-400'}`}></span>
-          <span className={`text-sm max-sm:text-xs font-semibold ${isOld ? 'text-red-800' : 'text-green-800'}`}>{isOld ? olderLabel : newerLabel}</span>
-          <span className={`text-xs ml-1 ${isOld ? 'text-red-600' : 'text-green-600'}`}>{isOld ? '(older)' : '(newer)'}</span>
+      /* Neutral: red / green here read as "this whole side was removed /
+         added", and green on the version already on file confused people —
+         colour is kept for the lines that changed. */
+      <div className={`px-4 max-sm:px-3 py-2.5 max-sm:py-2 border-b border-gray-200 bg-gray-50 ${className}`}>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${isOld ? 'bg-gray-400' : 'bg-brand-blue'}`}></span>
+          <span className="text-sm max-sm:text-xs font-semibold text-gray-900 truncate">{isOld ? olderLabel : newerLabel}</span>
+          <span className="tf-badge shrink-0 bg-white border border-gray-200 text-gray-600">{isOld ? 'Before' : 'After'}</span>
         </div>
-        <p className={`text-xs mt-0.5 truncate ${isOld ? 'text-red-600' : 'text-green-600'}`}>{isOld ? older.name : newer.name}</p>
+        <p className="tf-meta mt-0.5 truncate" title={(isOld ? older.name : newer.name) || undefined}>{isOld ? older.name : newer.name}</p>
       </div>
     );
   };
@@ -507,8 +542,8 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
               }
               if (vr.kind === 'header') {
                 const heading = (text: string | null) => text !== null && (
-                  <h3 className="flex items-baseline gap-2 text-xs font-bold mt-4 mb-1.5 pb-1 border-b border-gray-300 uppercase tracking-wide text-gray-900">
-                    {text}{sectionCount(vr.changes)}
+                  <h3 className="flex flex-wrap items-baseline gap-2 text-xs font-bold mt-4 mb-1.5 pb-1 border-b border-gray-300 uppercase tracking-wide text-gray-900">
+                    {text}{sectionCount(vr.changes)}{sectionTag(vr.row)}
                   </h3>
                 );
                 return (
@@ -540,8 +575,8 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
           if (vr.kind === 'fold') return <Fragment key={`f${vr.key}`}>{foldButton(vr.key, vr.count)}</Fragment>;
           if (vr.kind === 'header') {
             return (
-              <h3 key={i} className="flex items-baseline gap-2 tf-section-title mt-5 mb-2 pb-1 border-b border-gray-300 uppercase tracking-wide">
-                {(vr.row.right ?? vr.row.left ?? '').trim()}{sectionCount(vr.changes)}
+              <h3 key={i} className="flex flex-wrap items-baseline gap-2 tf-section-title mt-5 mb-2 pb-1 border-b border-gray-300 uppercase tracking-wide">
+                {(vr.row.right ?? vr.row.left ?? '').trim()}{sectionCount(vr.changes)}{sectionTag(vr.row)}
               </h3>
             );
           }
@@ -556,14 +591,17 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
             );
           }
           const style = CHANGE_STYLE[row.type];
+          const movedFrom = isMovedFrom(row);
           return (
-            <div key={i} {...changeAttr(changeId)} className={`flex items-start gap-2 px-2 py-0.5 my-0.5 rounded border-l-4 text-sm leading-relaxed [overflow-wrap:anywhere] ${style.box}${focusRing(changeId)}`}>
+            <div key={i} {...changeAttr(changeId)} className={`flex items-start gap-2 px-2 py-0.5 my-0.5 rounded border-l-4 text-sm leading-relaxed [overflow-wrap:anywhere] ${style.box}${movedFrom ? ' opacity-70' : ''}${focusRing(changeId)}`}>
               <ChangeMark type={row.type} />
               <span className={`flex-1 min-w-0${bullet ? ' pl-4' : ''}${row.type === 'removed' ? ' line-through decoration-red-400' : ''}`}>
-                <span className="sr-only">{style.label}: </span>
+                <span className="sr-only">{row.type === 'moved' ? (movedFrom ? 'Moved from here' : 'Moved here') : style.label}: </span>
                 {row.type === 'modified' ? <EditedWords older={row.left ?? ''} newer={row.right ?? ''} show="both" /> : text}
               </span>
-              <span aria-hidden="true" className={`shrink-0 mt-0.5 px-1.5 rounded text-2xs font-bold uppercase tracking-wide ${style.tag}`}>{style.label}</span>
+              <span aria-hidden="true" className={`shrink-0 mt-0.5 px-1.5 rounded text-2xs font-bold uppercase tracking-wide ${style.tag}`}>
+                {row.type === 'moved' ? (movedFrom ? 'Moved from here' : 'Moved here') : style.label}
+              </span>
             </div>
           );
         })}
@@ -628,10 +666,11 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
               ) : enhanced ? (
                 /* Say what each number counts, count edits on their own, and
                    jump to the first change of that kind. */
-                (['added', 'removed', 'modified'] as const).map((t) => {
+                shownChangeTypes.map((t) => {
                   const n = changeCount(t);
                   const [tone, dot] = t === 'added' ? ['bg-green-50 border-green-200 text-green-700', 'bg-green-500']
                     : t === 'removed' ? ['bg-red-50 border-red-200 text-red-700', 'bg-red-500']
+                    : t === 'moved' ? ['bg-blue-50 border-blue-200 text-blue-700', 'bg-blue-500']
                     : ['bg-amber-50 border-amber-200 text-amber-700', 'bg-amber-500'];
                   return (
                     <button
@@ -670,47 +709,51 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
           </div>
         </div>
 
-        {/* What the colours mean, in words, plus the ways through the changes:
-            fold the unchanged text away, or step from one change to the next. */}
+        {/* What is being compared and what the colours mean, plus the ways
+            through the changes: fold the unchanged text away, or step from
+            one change to the next. */}
         {showChangeBar && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 max-sm:px-3 py-2 border-b border-gray-200 bg-white text-xs text-gray-700 flex-shrink-0">
+          <div className="flex flex-col gap-1.5 px-6 max-sm:px-3 py-2 border-b border-gray-200 bg-white text-xs text-gray-700 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <p className="flex items-center gap-1.5 min-w-0">
+                <Info className="w-4 h-4 shrink-0 text-brand-blue" aria-hidden="true" />
+                <span>
+                  Changes from <span className="font-semibold">{olderLabel}</span> to <span className="font-semibold">{newerLabel}</span>
+                </span>
+              </p>
+              <div className="flex-1" />
+              <label className="inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="tf-checkbox"
+                  checked={showChangesOnly}
+                  onChange={(e) => { setShowChangesOnly(e.target.checked); setOpenedFolds(new Set()); }}
+                />
+                Show changes only
+              </label>
+              <div className="inline-flex items-center gap-1 whitespace-nowrap">
+                <IconButton bare label="Previous change (K)" onClick={() => setCursor(c => stepChange(c, -1, totalChanges))}
+                  className="h-7 w-7 flex items-center justify-center border border-gray-200 rounded-md bg-white hover:border-brand-blue hover:text-brand-blue">
+                  <ChevronUp className="w-4 h-4" />
+                </IconButton>
+                <span className="min-w-[6.5rem] text-center font-medium" aria-live="polite">
+                  {cursor < 0 ? plural(totalChanges, 'change') : `Change ${cursor + 1} of ${totalChanges}`}
+                </span>
+                <IconButton bare label="Next change (J)" onClick={() => setCursor(c => stepChange(c, 1, totalChanges))}
+                  className="h-7 w-7 flex items-center justify-center border border-gray-200 rounded-md bg-white hover:border-brand-blue hover:text-brand-blue">
+                  <ChevronDown className="w-4 h-4" />
+                </IconButton>
+              </div>
+            </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Colour key">
-              {(['added', 'removed', 'modified'] as const).map((t) => (
+              {shownChangeTypes.map((t) => (
                 <span key={t} className="inline-flex items-center gap-1.5">
                   <ChangeMark type={t} />
-                  <span>
-                    <span className="font-semibold">{CHANGE_STYLE[t].label}</span>
-                    <span className="max-md:hidden">
-                      {t === 'added' && ` — new in ${newerLabel}`}
-                      {t === 'removed' && ` — taken out of ${olderLabel}`}
-                      {t === 'modified' && <> — reworded; <del className="bg-red-200 text-red-900 rounded px-0.5">old</del> → <ins className="no-underline bg-green-200 text-green-900 rounded px-0.5">new</ins> words marked</>}
-                    </span>
-                  </span>
+                  <span className="font-semibold">{CHANGE_STYLE[t].label}</span>
+                  <span className="text-gray-500">{CHANGE_MEANING[t]}</span>
                 </span>
               ))}
-            </div>
-            <div className="flex-1" />
-            <label className="inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
-              <input
-                type="checkbox"
-                className="tf-checkbox"
-                checked={showChangesOnly}
-                onChange={(e) => { setShowChangesOnly(e.target.checked); setOpenedFolds(new Set()); }}
-              />
-              Show changes only
-            </label>
-            <div className="inline-flex items-center gap-1 whitespace-nowrap">
-              <IconButton bare label="Previous change (K)" onClick={() => setCursor(c => stepChange(c, -1, totalChanges))}
-                className="h-7 w-7 flex items-center justify-center border border-gray-200 rounded-md bg-white hover:border-brand-blue hover:text-brand-blue">
-                <ChevronUp className="w-4 h-4" />
-              </IconButton>
-              <span className="min-w-[6.5rem] text-center font-medium" aria-live="polite">
-                {cursor < 0 ? plural(totalChanges, 'change') : `Change ${cursor + 1} of ${totalChanges}`}
-              </span>
-              <IconButton bare label="Next change (J)" onClick={() => setCursor(c => stepChange(c, 1, totalChanges))}
-                className="h-7 w-7 flex items-center justify-center border border-gray-200 rounded-md bg-white hover:border-brand-blue hover:text-brand-blue">
-                <ChevronDown className="w-4 h-4" />
-              </IconButton>
+              <span className="text-gray-500">No colour = unchanged</span>
             </div>
           </div>
         )}
@@ -737,7 +780,20 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
             <div className="flex-shrink-0 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-4 py-2.5 max-sm:px-3 max-sm:py-2 max-sm:text-center border-b border-green-200 bg-green-50">
               <Check className="w-4 h-4 text-green-600 flex-shrink-0" />
               <p className="text-sm font-medium text-green-800">No changes detected</p>
-              <p className="text-xs text-green-700">Content is identical between these versions.</p>
+              <p className="text-xs text-green-700">
+                {shouldRenderMarkdown
+                  ? 'Content is identical between these versions.'
+                  : 'The text is the same. File type, layout, spacing, capital letters and punctuation are not compared.'}
+              </p>
+            </div>
+          )}
+          {mostlyDifferent && (
+            <div role="status" className="flex-shrink-0 flex items-start justify-center gap-2 px-4 py-2.5 max-sm:px-3 max-sm:py-2 border-b border-amber-200 bg-amber-50">
+              <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-600 flex-shrink-0" aria-hidden="true" />
+              <p className="text-xs text-amber-800">
+                <span className="font-semibold">Most of the text is different.</span>
+                {' '}This looks like a rewritten or a different resume rather than a few edits — check that both belong to the same candidate.
+              </p>
             </div>
           )}
           <div className="flex-1 overflow-hidden max-sm:flex-none max-sm:overflow-visible">
