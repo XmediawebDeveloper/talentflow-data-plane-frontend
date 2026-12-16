@@ -5995,6 +5995,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setGeneratedJD((prev) => prev + content);
     };
 
+    // The SSE client calls onError AND then throws the same error. Without this
+    // flag both onError and the catch below ran the fallback, so a single failure
+    // showed its error toast twice.
+    let streamErrorHandled = false;
+    let fallbackPromise: Promise<void> | null = null;
+
     try {
       await jdService.generateStream(generationInput, {
         onChunk: (content: string) => {
@@ -6070,6 +6076,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           }
         },
         onError: (message: string, errorCode?: string) => {
+          streamErrorHandled = true;
           flushChunks();
           console.error('[TalentFlow] Stream error:', message, 'Code:', errorCode);
           setStreamError(message);
@@ -6094,7 +6101,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             return;
           }
 
-          fallbackToNonStreaming().catch(() => {
+          fallbackPromise = fallbackToNonStreaming().catch(() => {
             // Error already handled in fallback function
           });
         }
@@ -6102,6 +6109,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       flushChunks(); // a stream that ended without a complete event
     } catch (streamErr) {
       flushChunks();
+      if (streamErrorHandled) {
+        // onError already showed the toast / ran the fallback for this error.
+        await fallbackPromise;
+        return;
+      }
       console.error('[TalentFlow] Streaming failed, falling back:', streamErr);
       setIsStreaming(false);
 
