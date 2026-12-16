@@ -623,6 +623,9 @@ export const needsVersionPicker = (
 export type JobSortBy = 'date' | 'updated' | 'applicants' | 'assessed' | 'interviewed' | 'title' | 'status' | 'industry';
 export type JobSortOrder = 'asc' | 'desc';
 
+/** Status sort, 'asc': live jobs first, archived last. */
+const STATUS_SORT_ORDER = ['Published', 'Republished', 'Draft', 'Disabled', 'Closed', 'Archived'];
+
 /** The listing's sort. 'desc' inverts the natural order (newest/largest first). */
 export const sortJobs = (list: Job[], sortBy: JobSortBy, sortOrder: JobSortOrder): Job[] =>
   [...list].sort((a, b) => {
@@ -653,9 +656,16 @@ export const sortJobs = (list: Job[], sortBy: JobSortBy, sortOrder: JobSortOrder
       case 'title':
         comparison = a.title.localeCompare(b.title);
         break;
-      case 'status':
-        comparison = a.status.localeCompare(b.status);
+      case 'status': {
+        // Lifecycle order of the badge the card shows (Republished is derived, not
+        // stored), live jobs first. Ties keep the incoming newest-first order.
+        const rank = (j: Job) => {
+          const i = STATUS_SORT_ORDER.indexOf(getDisplayStatus(j.status, j.currentVersion));
+          return i === -1 ? STATUS_SORT_ORDER.length : i;
+        };
+        comparison = rank(a) - rank(b);
         break;
+      }
       case 'industry': {
         // Case-insensitive, with jobs that have no industry always last.
         const indA = (a.industry_type || '').trim().toLowerCase();

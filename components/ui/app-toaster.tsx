@@ -2,7 +2,7 @@
 
 import { Toaster, toast } from 'sonner';
 
-const DEFAULT_MS = 4500; // keep in step with `duration` below and --tf-toast-ms in globals.css
+const DEFAULT_MS = 3000; // keep in step with `duration` below and --tf-toast-ms in globals.css
 
 /* The timer bar under a toast (see "Toasts" in globals.css) runs for the toast's
    own duration. Sonner doesn't expose that to CSS, so every toast helper is

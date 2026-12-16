@@ -3130,8 +3130,9 @@ button, a, [role="button"], [data-slot="select-trigger"], [data-slot="tabs-trigg
 
 /* ── Small "Add" pill button ─────────────────────────────────
    Low-emphasis add action with clear default / hover / active /
-   focus states. Brand-blue tinted and token-based (dark mode
-   handled automatically via the brand palette). */
+   focus states. Brand-blue tinted and token-based. --brand-blue is
+   the same navy in both themes, so dark mode gets its own lifted
+   blue below (navy on the dark page was barely visible). */
 .btn-add {
   display: inline-flex;
   flex-shrink: 0;
@@ -3158,6 +3159,22 @@ button, a, [role="button"], [data-slot="select-trigger"], [data-slot="tabs-trigg
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-blue) 40%, transparent);
   outline-offset: 1px;
+}
+/* Dark: the same light blue as `.dark .text-brand-blue`, on a stronger tint. */
+.dark .btn-add {
+  color: var(--raw-93c5fd);
+  border-color: color-mix(in srgb, var(--raw-60a5fa) 50%, transparent);
+  background-color: color-mix(in srgb, var(--raw-2563eb) 18%, transparent);
+}
+.dark .btn-add:hover {
+  border-color: color-mix(in srgb, var(--raw-60a5fa) 75%, transparent);
+  background-color: color-mix(in srgb, var(--raw-2563eb) 28%, transparent);
+}
+.dark .btn-add:active {
+  background-color: color-mix(in srgb, var(--raw-2563eb) 36%, transparent);
+}
+.dark .btn-add:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--raw-60a5fa) 60%, transparent);
 }
 
 /* ── iOS auto-zoom on input focus ─────────────────────────────
@@ -5194,7 +5211,7 @@ html { @variant short { font-size: 14px; } }
     transition: transform 0.2s ease-in, opacity 0.2s ease-in, height 0.2s ease;
   }
   [data-sonner-toaster] [data-sonner-toast][data-styled='true']:not([data-type='loading']):not(.tf-toast-persist) {
-    animation: tf-toast-timer var(--tf-toast-ms, 4500ms) linear forwards;
+    animation: tf-toast-timer var(--tf-toast-ms, 3000ms) linear forwards;
   }
   /* Same selector as the animation above, plus the hover state, so it wins: the bar holds
      still exactly while sonner holds the toast open. */

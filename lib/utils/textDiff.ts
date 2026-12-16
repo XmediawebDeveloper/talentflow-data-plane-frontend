@@ -310,10 +310,11 @@ export function buildWordDiff(olderText: string, newerText: string): UnifiedDiff
  * line is one 'modified' row, shown with only the words that changed marked.
  */
 
-export type CompareRowType = 'unchanged' | 'added' | 'removed' | 'modified';
+export type CompareRowType = 'unchanged' | 'added' | 'removed' | 'modified' | 'moved';
 
 /** One row of the version comparison: both sides of one line. A null side is
- *  the slot opposite a line that exists on the other side only. */
+ *  the slot opposite a line that exists on the other side only. A 'moved'
+ *  line appears twice: where it was (right null) and where it is now (left null). */
 export interface CompareRow {
   type: CompareRowType;
   left: string | null;
@@ -452,10 +453,26 @@ export function buildWordCompareRows(olderText: string, newerText: string): Comp
   }
   while (r < removed.length) lines.push({ type: 'removed', left: removed[r++].text, right: null });
 
+  // A removed line whose words come back word for word as an added line was
+  // moved, not deleted and retyped: mark both places as 'moved'.
+  const removedByWords = new Map<string, CompareRow[]>();
+  for (const row of lines) {
+    if (row.type !== 'removed') continue;
+    const key = wordTokens(row.left ?? '').join(' ');
+    if (!key) continue;
+    const list = removedByWords.get(key);
+    if (list) list.push(row); else removedByWords.set(key, [row]);
+  }
+  for (const row of lines) {
+    if (row.type !== 'added') continue;
+    const from = removedByWords.get(wordTokens(row.right ?? '').join(' '))?.shift();
+    if (from) { from.type = 'moved'; row.type = 'moved'; }
+  }
+
   // Pair what is left within each run of plain additions / removals.
   const rows: CompareRow[] = [];
   for (let i = 0; i < lines.length;) {
-    if (lines[i].type === 'unchanged' || lines[i].type === 'modified') { rows.push(lines[i++]); continue; }
+    if (lines[i].type === 'unchanged' || lines[i].type === 'modified' || lines[i].type === 'moved') { rows.push(lines[i++]); continue; }
     const rem: string[] = [], add: string[] = [];
     for (; i < lines.length && (lines[i].type === 'removed' || lines[i].type === 'added'); i++) {
       if (lines[i].type === 'removed') rem.push(lines[i].left ?? ''); else add.push(lines[i].right ?? '');

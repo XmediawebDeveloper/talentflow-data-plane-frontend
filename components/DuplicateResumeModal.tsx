@@ -277,7 +277,6 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
           </div>
         ),
       } : comparePair.newer}
-      highlightMode="matches"
       zIndexClassName="z-[80]"
       onClose={() => setComparePair(null)}
     />
