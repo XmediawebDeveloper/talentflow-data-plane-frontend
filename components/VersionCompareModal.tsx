@@ -97,13 +97,15 @@ const CHANGE_STYLE: Record<ChangeType, { box: string; mark: string; tag: string;
   added: { box: 'bg-green-50 border-green-500 text-green-900', mark: 'bg-green-600', tag: 'bg-green-100 text-green-800', pill: 'bg-green-700', label: 'Added', Icon: Plus },
   removed: { box: 'bg-red-50 border-red-400 text-red-800', mark: 'bg-red-600', tag: 'bg-red-100 text-red-800', pill: 'bg-red-700', label: 'Removed', Icon: Minus },
   modified: { box: 'bg-amber-50 border-amber-400 text-gray-800', mark: 'bg-amber-500', tag: 'bg-amber-100 text-amber-800', pill: 'bg-amber-700', label: 'Changed', Icon: Pencil },
+  moved: { box: 'bg-blue-50 border-blue-400 text-gray-800', mark: 'bg-blue-600', tag: 'bg-blue-100 text-blue-800', pill: 'bg-blue-700', label: 'Moved', Icon: ArrowUpDown },
 };
 
 /** Summary view: plain-language meaning of each change type, for first-time readers. */
-const CHANGE_MEANING: Record<ChangeType, string> = {
+const SUMMARY_MEANING: Record<ChangeType, string> = {
   added: 'only in the newer version',
   removed: 'was in the older version, now gone',
   modified: 'still there, but reworded',
+  moved: 'same text, in a different place',
 };
 
 const TOP_SECTION_TITLE = 'Name & contact';
@@ -115,8 +117,7 @@ const joinList = (xs: string[]) =>
   xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
 type SummaryItem = { row: CompareRow; changeId: number };
-type SummarySection = { title: string; status: 'same' | 'added' | 'removed'; items: SummaryItem[]   moved: { box: 'bg-blue-50 border-blue-400 text-gray-800', mark: 'bg-blue-600', tag: 'bg-blue-100 text-blue-800', label: 'Moved', Icon: ArrowUpDown },
-};
+type SummarySection = { title: string; status: 'same' | 'added' | 'removed'; items: SummaryItem[] };
 
 /** What each kind of change means, in a few words, for the colour key. */
 const CHANGE_MEANING: Record<ChangeType, ReactNode> = {
@@ -294,7 +295,6 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
      structure, never counted — they are never tinted either). */
   const changeTypes: ChangeType[] = [];
   const viewRows: ViewRow[] = [];
-  const compareRows = enhanced ? buildWordCompareRows(olderText, newerText) : [];
   if (enhanced) {
     let header: HeaderRow | null = null;
     let run: { row: CompareRow; idx: number }[] = [];
@@ -343,7 +343,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
         hasLines = false;
       } else {
         if (text) hasLines = true;
-        if (row.type !== 'unchanged') current.items.push({ row, changeId: nextId++ });
+        if (row.type !== 'unchanged' && !isMovedFrom(row)) current.items.push({ row, changeId: nextId++ });
       }
     });
     if (hasLines || current.items.length || current.title !== TOP_SECTION_TITLE) summarySections.push(current);
@@ -747,7 +747,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-gray-700" aria-label="How to read this">
             <span className="font-semibold">How to read this:</span>
             {(['added', 'removed', 'modified'] as const).map((t) => (
-              <span key={t} className="inline-flex items-center gap-1.5">{tag(t)}{CHANGE_MEANING[t]}</span>
+              <span key={t} className="inline-flex items-center gap-1.5">{tag(t)}{SUMMARY_MEANING[t]}</span>
             ))}
           </div>
 
