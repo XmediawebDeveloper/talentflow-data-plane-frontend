@@ -41,6 +41,7 @@ import JobEligibilityNote, { ASSESSMENT_ELIGIBILITY_LEGEND } from '@/components/
 import { PageHeader } from '@/components/ui/page-header';
 import JobVersionHistoryPanel from '@/components/jobs/JobVersionHistoryPanel';
 import ListPagination from '@/components/ListPagination';
+import { useCreatedJobHighlight, CREATED_JOB_HIGHLIGHT_CLASS } from '@/lib/hooks/useCreatedJobHighlight';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
 import {
   inactiveAssessmentRepresentative,
@@ -1369,6 +1370,8 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
      no longer reads them itself): the mount effect raises it anyway, and
      starting false painted "No jobs available" for the frame before it ran. */
   const [isLoadingJobs, setIsLoadingJobs] = useState(jobs.length === 0);
+  /* Back from Create New Job (`?created=<id>`): outline the new job's card. */
+  const createdJobId = useCreatedJobHighlight(!isLoadingJobs);
   /* True while the first screen of jobs is showing and the rest are still
      loading — the empty state and the count wait for the full list. */
   const [isLoadingMoreJobs, setIsLoadingMoreJobs] = useState(false);
@@ -4018,7 +4021,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                           : lineageSelected
                             ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10'
                             : 'bg-white border-gray-200 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]'
-                      }`}
+                      } ${createdJobId === job.id ? CREATED_JOB_HIGHLIGHT_CLASS : ''}`}
                     >
                       {/* An archived / unpublished job fades only its radio
                           and details, so the eye and expanded Version History

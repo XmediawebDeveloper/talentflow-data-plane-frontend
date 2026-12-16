@@ -4775,10 +4775,15 @@ export default function ResumeScoringPage({
                         })
                         .map(item => ({ jdId: item.jobId, jdCode: jdCodeOf(item) || undefined, jdTitle: item.jobTitle, status: statusOf(item) }));
                       const selectionJobLock = resolveSelectionJobLock(tickedJobs);
-                      const assessmentAllowed = jobActionPerms.canCreateAssessments && !selectionJobLock;
-                      const assessmentReason = selectionJobLock ?? jobActionPerms.assessmentDeniedReason;
-                      const interviewAllowed = jobActionPerms.mayInviteAIInterview && !selectionJobLock;
-                      const interviewReason = selectionJobLock ?? jobActionPerms.aiInterviewDeniedReason;
+                      // Two or more jobs ticked (e.g. Select all): both invites go
+                      // to one job, so they stay greyed with why.
+                      const multiJob = tickedJobs.length > 1;
+                      const baseAssessmentAllowed = jobActionPerms.canCreateAssessments && !selectionJobLock;
+                      const assessmentAllowed = baseAssessmentAllowed && !multiJob;
+                      const assessmentReason = selectionJobLock ?? (baseAssessmentAllowed ? 'Select a single job to create or send an AI Assessment' : jobActionPerms.assessmentDeniedReason);
+                      const baseInterviewAllowed = jobActionPerms.mayInviteAIInterview && !selectionJobLock;
+                      const interviewAllowed = baseInterviewAllowed && !multiJob;
+                      const interviewReason = selectionJobLock ?? (baseInterviewAllowed ? 'Select a single job to create or send an AI Interview' : jobActionPerms.aiInterviewDeniedReason);
                       /* THE invite popup with the ticked jobs' candidates:
                          for the one ticked job (its latest version — the one
                          the row shows), or with several on the popup's own

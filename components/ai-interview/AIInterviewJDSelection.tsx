@@ -18,6 +18,7 @@ import ListPagination from '@/components/ListPagination';
 import JobVersionHistoryPanel from '@/components/jobs/JobVersionHistoryPanel';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { useCreatedJobHighlight, CREATED_JOB_HIGHLIGHT_CLASS } from '@/lib/hooks/useCreatedJobHighlight';
 import { lineageKey, isSelectableVersion, mapJDToJob, jobSearchMatcher, sortJobs, buildAssessmentJobList, maxedOutRepresentative, needsVersionPicker, newerVersionsNote, groupByLineage } from '@/lib/utils/jobOpeningDisplay';
 import type { Job } from '@/lib/types/types';
 import { publishedJdToJob } from '@/lib/utils/publishedJdToJob';
@@ -124,6 +125,13 @@ export default function AIInterviewJDSelection() {
       if (typeof s.jdPage === 'number' && s.jdPage >= 1) setJdPage(s.jdPage);
     },
   );
+  /* Back from Create New Job (`?created=<id>`): the newest job sits first, so
+     open page 1 with no search instead of the remembered page, and outline the
+     new card for a moment. Runs after the restore above, so it wins. */
+  const createdJobId = useCreatedJobHighlight(!loadingJds, () => {
+    setJdSearch('');
+    setJdPage(1);
+  });
   const [versionHistoryFor, setVersionHistoryFor] = useState<{ id: string; title: string } | null>(null);
   const [versionHistoryVersion, setVersionHistoryVersion] = useState<number | null>(null);
   const jdLineage = useJobVersionLineage();
@@ -545,7 +553,7 @@ export default function AIInterviewJDSelection() {
                               : lineageSelected
                                 ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10'
                                 : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]'
-                          }`}
+                          } ${createdJobId === job.id ? CREATED_JOB_HIGHLIGHT_CLASS : ''}`}
                         >
                           {/* An archived job fades only its radio and details, so
                               the eye and expanded Version History stay normal. */}
