@@ -2184,7 +2184,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   ? versionLineage.lineages[versionKey]?.filter((v) => !deletedVersionIds.has(v.id))
                   : versionLineage.lineages[versionKey];
                 /* A Draft only opens in the JD editor, so without Edit permission
-                   the card and its View icon are greyed and do nothing (RBAC:
+                   the card is greyed and does nothing (RBAC:
                    tooltip only) — the user stays on this list. */
                 const draftLocked = job.status.toLowerCase() === 'draft' && !canUpdateJd;
                 const versionsExpanded = versionLineage.isExpanded(versionKey);
@@ -2260,16 +2260,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       );
                     })()}
 
-                    {/* View Button - icon only. Shown on every row for a
-                        consistent action set. */}
-                    <IconButton label="View" tooltip={draftLocked ? 'You do not have permission to edit draft job descriptions' : 'View'}
-                      variant="secondary"
-                      onClick={(e) => { e.stopPropagation(); if (!draftLocked) onViewJob(job); }}
-                      aria-disabled={draftLocked || undefined}
-                      className={`!h-7 !w-7 !p-0 rounded-md ${draftLocked ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </IconButton>
+                    {/* View Button - icon only. Not shown on Draft rows. */}
+                    {job.status.toLowerCase() !== 'draft' && (
+                      <IconButton label="View" tooltip="View"
+                        variant="secondary"
+                        onClick={(e) => { e.stopPropagation(); onViewJob(job); }}
+                        className="!h-7 !w-7 !p-0 rounded-md"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </IconButton>
+                    )}
 
                     <div className="relative">
                       {/* Same Button (secondary, h-9 w-9) as Edit and View, so

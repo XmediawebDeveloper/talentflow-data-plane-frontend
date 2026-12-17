@@ -29,7 +29,7 @@ const SUB_ROUTES: Record<string, string> = {
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
-function moduleOf(pathname: string | null | undefined) {
+export function moduleOf(pathname: string | null | undefined) {
   if (!pathname) return undefined;
   const sub = Object.keys(SUB_ROUTES).find((root) => under(pathname, root));
   if (sub) return MODULES.find((m) => m.id === SUB_ROUTES[sub]);
