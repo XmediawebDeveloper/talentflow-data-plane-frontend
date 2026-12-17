@@ -18,6 +18,7 @@ import ResumeTable from './ResumeTable';
 import MoveToFolderList from '@/components/resumes/MoveToFolderList';
 import { MAX_FOLDER_DEPTH } from '@/components/FolderTree';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import type { ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
 import FolderTree, { FOLDER_NAME_MAX_LENGTH } from './FolderTree';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
@@ -636,17 +637,19 @@ export default function SelectSourceModal({
      identically in both places. */
   const [previewResume, setPreviewResume] = useState<{ id: string; name: string; fileName?: string } | null>(null);
 
-  const handleArchiveResume = async (resumeId: string) => {
+  // `version`: one version picked in the Archive popup — only it is archived
+  // and the row stays (another version becomes the latest), as Delete does.
+  const handleArchiveResume = async (resumeId: string, version?: ArchiveResumeVersionTarget) => {
     try {
       // Same destination as My Resumes: flagged AND filed into the one
       // Archived Resumes folder, not left in its folder with just the flag.
-      await archiveResumeToArchivedFolder(resumeId, rowOf(resumeId)?.folder_id);
+      await archiveResumeToArchivedFolder(version?.id ?? resumeId, rowOf(resumeId)?.folder_id, undefined, { onlyThisVersion: !!version });
       setSelectedResumes(prev => prev.filter(id => id !== resumeId));
-      toast.success('Resume archived');
+      toast.success(version ? `Version ${version.version} archived` : 'Resume archived');
       await fetchData();
       refreshTabCounts();
     } catch (error: any) {
-      showErrorToast(error, "Couldn't archive the resume");
+      showErrorToast(error, version ? `Couldn't archive version ${version.version}` : "Couldn't archive the resume");
     }
   };
 

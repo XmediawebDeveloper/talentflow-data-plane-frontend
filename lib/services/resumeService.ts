@@ -953,11 +953,13 @@ export const resumeService = {
   /**
    * Archive or unarchive a resume
    */
-  async archive(resumeId: string, isArchived: boolean): Promise<{ message: string; is_archived: boolean }> {
+  async archive(resumeId: string, isArchived: boolean, opts?: { onlyThisVersion?: boolean }): Promise<{ message: string; is_archived: boolean }> {
     try {
+      // onlyThisVersion: the Archive popup's version picker — archive just
+      // this version; the newest remaining one becomes the latest (as Delete).
       const response = await api.put(`/resumes/${resumeId}/archive`, {
         is_archived: isArchived,
-      });
+      }, opts?.onlyThisVersion ? { params: { only_this_version: true } } : undefined);
       // Archiving/unarchiving moves the resume in or out of RU's active
       // count server-side — refresh the header immediately.
       dispatchUnitsConsumed();
@@ -1156,12 +1158,14 @@ export function ensureArchivedFolder(): Promise<Folder> {
  * Archive a resume the same way from anywhere: flag it, file it into the
  * shared Archived Resumes folder, and remember where it came from so
  * Unarchive (My Resumes) can put it back. `fromFolderId` is the folder it sits
- * in now, when the caller knows it.
+ * in now, when the caller knows it. `onlyThisVersion`: `resumeId` is one
+ * version picked in the Archive popup; only it is archived.
  */
 export async function archiveResumeToArchivedFolder(
   resumeId: string,
   fromFolderId?: string | null,
   archivedFolderId?: string,
+  opts?: { onlyThisVersion?: boolean },
 ): Promise<string> {
   const folderId = archivedFolderId ?? (await ensureArchivedFolder()).id;
   if (fromFolderId && fromFolderId !== folderId) {
@@ -1174,7 +1178,7 @@ export async function archiveResumeToArchivedFolder(
   }
   // skipAudit on the move: the archive endpoint logs "Resume archived"
   // itself; this filing move is a side effect, not a folder move.
-  await resumeService.archive(resumeId, true);
+  await resumeService.archive(resumeId, true, opts);
   await resumeService.move(resumeId, folderId, true);
   return folderId;
 }
