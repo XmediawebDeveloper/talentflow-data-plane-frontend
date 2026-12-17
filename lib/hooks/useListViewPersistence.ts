@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { usePathname } from 'next/navigation';
+import { syncListModule } from '@/lib/navigation/listStateScope';
 
 /**
  * Find the element that actually scrolls this page's content.
@@ -54,6 +56,7 @@ export function useScrollRestoration<T extends HTMLElement = HTMLDivElement>(
   const rootRef = useRef<T>(null);
   const restoredRef = useRef(false);
   const storageKey = `listScroll:${key}`;
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!ready) return;
@@ -70,6 +73,8 @@ export function useScrollRestoration<T extends HTMLElement = HTMLDivElement>(
       // had just scrolled to — yanking the page back on top of in-page
       // scrolling such as jump-to-list on a stat-card click.
       restoredRef.current = true;
+      // Arriving from another module: its saved offsets are dropped first.
+      syncListModule(pathname);
       let saved = 0;
       try { saved = Number(sessionStorage.getItem(storageKey) || '0'); } catch { /* ignore */ }
       if (saved > 0) {
@@ -133,10 +138,14 @@ export function useListStatePersistence<T extends Record<string, unknown>>(
   const [restored, setRestored] = useState(false);
   const restoreRef = useRef(restore);
   restoreRef.current = restore;
+  const pathname = usePathname();
 
   // Restore once on mount. Declared BEFORE the persist effect so, on the mount
   // commit, restore's setState calls are queued before persist first fires.
   useEffect(() => {
+    // A page's effects run before the layout's: drop the saved state here when
+    // arriving from another module, so it is never restored.
+    syncListModule(pathname);
     try {
       const raw = sessionStorage.getItem(storageKey);
       if (raw) restoreRef.current(JSON.parse(raw));
