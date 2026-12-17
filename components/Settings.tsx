@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, SlidersHorizontal, Camera, Trash2, Phone, Globe, Clock, AlertCircle } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -92,7 +91,6 @@ function ProfileSection({ icon: Icon, title, description, children }: {
 
 export default function Settings() {
   const { user, logout, hasPermission, hasPermissionCode, isTenantAdmin, refreshUser } = useAuth();
-  const router = useRouter();
   const [activeTab, setActiveTab] = useState('profile');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -183,7 +181,7 @@ export default function Settings() {
   const isProfileDirty = isAvatarDirty || (Object.keys(emptyProfile) as (keyof typeof emptyProfile)[])
     .some(k => (profileData[k] || '') !== savedProfile[k]);
   // Unsaved My Profile changes: browser prompt on reload / close, Leave dialog (below) on in-app links.
-  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave } = useLeaveGuard(isProfileDirty);
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave, leave: leavePage } = useLeaveGuard(isProfileDirty);
 
   const nameError = (profileData.full_name || '').trim() ? null : 'Full name is required';
   const shownNameError = (nameTouched || triedSave) ? nameError : null;
@@ -1588,11 +1586,7 @@ export default function Settings() {
         cancelLabel="Stay"
         actions={[{
           label: 'Leave',
-          onClick: () => {
-            const href = pendingLeaveHref;
-            clearPendingLeave();
-            if (href) router.push(href);
-          },
+          onClick: leavePage,
         }]}
       >
         <p className="tf-body-secondary">Click Stay, then Save Changes to keep them.</p>
