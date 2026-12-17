@@ -26,6 +26,7 @@ import SuccessAnimation from '@/components/ui/success-animation';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import UnsavedChangesModal from '@/components/UnsavedChangesModal';
+import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
 import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import CodingRoundLanguageModal from '@/components/assessments/CodingRoundLanguageModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
@@ -2981,6 +2982,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     if (isEditMode && !editLoadSettled) return false;
     return true;
   }, [step, readOnly, isEditMode, editLoadSettled]);
+
+  /* Side-menu / other in-app links and the browser's Back button get the same
+     prompt as the crumbs. Not in the popup (it is not the page), and reload is
+     left to this component's own beforeunload below, which saves a draft. */
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave, leave: leavePage } =
+    useLeaveGuard(isDirty && !embedded, { unload: false });
 
   // The root "Assessments" breadcrumb (and the popup chrome's own close
   // button, via the imperative handle below). Route it through here instead
@@ -6024,12 +6031,13 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         )}
 
         <UnsavedChangesModal
-          isOpen={showUnsavedDialog}
+          isOpen={showUnsavedDialog || !!pendingLeaveHref}
           description="Save your configuration as a draft before leaving?"
           discardLabel="Discard"
-          onClose={() => setShowUnsavedDialog(false)}
+          onClose={() => { setShowUnsavedDialog(false); clearPendingLeave(); }}
           onDiscard={() => {
             setShowUnsavedDialog(false);
+            if (pendingLeaveHref) { leavePage(); return; }
             const leave = pendingLeaveActionRef.current;
             pendingLeaveActionRef.current = null;
             (leave || onBack)();
