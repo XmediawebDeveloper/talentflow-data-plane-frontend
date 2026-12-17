@@ -9,7 +9,7 @@ import InviteFolderTree, { flattenTree, isArchivedFolder, isRootFolder } from '.
 import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import ResumeRowMenu, { type ResumeRowAction } from './ResumeRowMenu';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import ArchiveResumeDialog from '@/components/resumes/ArchiveResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
 import type { ExtraMode } from './ExtraCandidatesInput';
 import { useAuth } from '@/lib/hooks/useAuth';
 import FilterSelect from '@/components/ui/filter-select';
@@ -1031,16 +1031,18 @@ export default function ServerCandidatePicker({
       });
     }
   };
-  const archiveResume = async (id: string) => {
+  // `version`: one version picked in the Archive popup — only it is archived;
+  // the candidate stays, another version becomes the latest (as Delete).
+  const archiveResume = async (id: string, version?: ArchiveResumeVersionTarget) => {
     try {
       // Where it lived, so Unarchive can put it back (the page's stash).
       let from: string | undefined = filters.folder_id || undefined;
       if (!from) { try { from = (await resumeService.get(id)).folder_id; } catch { /* unknown: unarchive goes to root */ } }
-      await archiveResumeToArchivedFolder(id, from, archivedFolderId ?? undefined);
+      await archiveResumeToArchivedFolder(version?.id ?? id, from, archivedFolderId ?? undefined, { onlyThisVersion: !!version });
       unpick(id);
-      toast.success('Resume archived successfully');
+      toast.success(version ? `Version ${version.version} archived` : 'Resume archived successfully');
     } catch (err) {
-      showErrorToast(err, "Couldn't archive resume");
+      showErrorToast(err, version ? `Couldn't archive version ${version.version}` : "Couldn't archive resume");
     } finally {
       setReloadTick((n) => n + 1);
       void reloadFolders();
@@ -1798,8 +1800,9 @@ export default function ServerCandidatePicker({
       {archiveAsk && typeof document !== 'undefined' && createPortal(
         <ArchiveResumeDialog
           name={archiveAsk.name || 'this candidate'}
+          resumeId={archiveAsk.id}
           onCancel={() => doneAsking(setArchiveAsk)}
-          onConfirm={() => { const a = archiveAsk; doneAsking(setArchiveAsk); void archiveResume(a.id); }}
+          onConfirm={(version) => { const a = archiveAsk; doneAsking(setArchiveAsk); void archiveResume(a.id, version); }}
         />,
         document.body,
       )}

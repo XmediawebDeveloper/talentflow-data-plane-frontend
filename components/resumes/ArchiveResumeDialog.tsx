@@ -1,24 +1,82 @@
 'use client';
 
-import { Archive } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Archive, Eye, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { Skeleton } from '@/components/ui/skeleton';
+import { resumeService } from '@/lib/services/resumeService';
+import type { DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+
+/** A single version picked in the version picker. Absent → the resume (as before). */
+export type ArchiveResumeVersionTarget = DeleteResumeVersionTarget;
+
+interface VersionRow {
+  id: string;
+  version: number;
+  created_at?: string | null;
+  file_name?: string | null;
+  is_archived?: boolean;
+}
+
+const uploadedOn = (iso?: string | null) => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+};
 
 /**
  * The one Archive Resume confirmation — the Resume Database row ⋮ menu
  * (ResumeTable) and the resume page (resume-view) both render this, so the
  * wording, layout and buttons can't drift apart. Render it while open.
+ *
+ * Given `resumeId`, its versions are loaded and, when there are two or more,
+ * the user picks which one to archive — the same picker as Delete Resume.
  */
 export default function ArchiveResumeDialog({
   name,
+  resumeId,
   onCancel,
   onConfirm,
 }: {
   /** The candidate's name, as "Archive {name}'s resume?". */
   name: string;
+  /** The resume being archived. Its versions are listed when there are two or more. */
+  resumeId?: string;
   onCancel: () => void;
-  onConfirm: () => void;
+  /** No argument: archive the resume, as before. A target: archive only that
+   *  version (resumeService.archive(id, true, { onlyThisVersion: true })). */
+  onConfirm: (version?: ArchiveResumeVersionTarget) => void;
 }) {
+  /* Versions of the resume. Loaded once per resume; the picker shows only when
+     there are two or more. */
+  const [versions, setVersions] = useState<{ for: string; rows: VersionRow[] } | null>(null);
+  const [choice, setChoice] = useState<'all' | string>('all');
+  useEffect(() => {
+    if (!resumeId) return;
+    let alive = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setChoice('all');
+    resumeService.getVersions(resumeId)
+      .then((data: VersionRow[]) => {
+        if (!alive) return;
+        const rows = (Array.isArray(data) ? data : [])
+          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived }))
+          .sort((a, b) => b.version - a.version);
+        setVersions({ for: resumeId, rows });
+      })
+      .catch(() => { if (alive) setVersions({ for: resumeId, rows: [] }); });
+    return () => { alive = false; };
+  }, [resumeId]);
+  const rows = resumeId && versions && versions.for === resumeId ? versions.rows : null;
+  const loadingVersions = !!resumeId && rows === null;
+  const multi = !!rows && rows.length > 1;
+  const picked = multi && choice !== 'all' ? rows.find((r) => r.id === choice) ?? null : null;
+  const pickedLabel = picked ? `Version ${picked.version}` : null;
+  /* The newest version not archived yet: archiving it alone hands "latest" to
+     the next one down, as Delete does. */
+  const newestActiveId = rows?.find((r) => !r.is_archived)?.id;
+
   return (
     <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
       <div className="bg-white rounded-xl shadow-2xl max-w-[95vw] sm:max-w-md w-full max-h-[90dvh] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
@@ -31,29 +89,103 @@ export default function ArchiveResumeDialog({
               <h2 className="text-gray-900">Archive Resume</h2>
             </div>
             <p className="tf-body-secondary">
-              Archive {name}&apos;s resume?
+              {picked ? <>Archive {pickedLabel} of {name}&apos;s resume?</> : <>Archive {name}&apos;s resume?</>}
             </p>
           </div>
         </div>
-        <div className="p-6 overflow-y-auto flex-1">
+        <div className="p-6 overflow-y-auto flex-1 space-y-4">
           <div className="bg-brand-orange/5 border border-brand-orange/20 rounded-lg p-4">
             <p className="tf-body">
               <strong>What happens when you archive?</strong>
             </p>
             <ul className="tf-body mt-2 space-y-1 ml-4 list-disc">
-              <li>Resume moved to archived section</li>
-              <li>Removed from active database</li>
+              <li>{picked ? `${pickedLabel} moved to archived section` : 'Resume moved to archived section'}</li>
+              <li>{picked ? 'Other versions stay active' : 'Removed from active database'}</li>
               <li>All data preserved</li>
               <li>Can be restored anytime</li>
             </ul>
           </div>
+          {loadingVersions && (
+            <div aria-busy="true" aria-label="Loading versions" className="space-y-2">
+              <Skeleton className="mb-2 h-4 w-64 max-w-full" />
+              {[0, 1].map((i) => (
+                <div key={i} className="flex items-start gap-3 rounded-lg border border-gray-200 px-3 py-2">
+                  <Skeleton className="mt-1 h-4 w-4 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3 w-48 max-w-full" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {multi && rows && (
+            <fieldset className="space-y-2">
+              <legend className="mb-2 flex items-center gap-2 tf-row-title">
+                <Layers className="h-4 w-4 text-brand-blue" />
+                This resume has {rows.length} versions — which one do you want to archive?
+              </legend>
+              {[{ id: 'all', title: `All versions (${rows.length})`, sub: 'Archives the whole resume', archived: false },
+                ...rows.map((r, i) => ({
+                  id: r.id,
+                  title: `Version ${r.version}${i === 0 ? ' · Latest' : ''}${r.is_archived ? ' · Archived' : ''}`,
+                  sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.file_name].filter(Boolean).join(' · ')
+                    + (r.id === newestActiveId && rows.some((o) => o.id !== r.id && !o.is_archived) ? ' — the previous version becomes the latest' : ''),
+                  archived: !!r.is_archived,
+                }))].map((o) => (
+                <label
+                  key={o.id}
+                  className={`flex items-start gap-3 rounded-lg border px-3 py-2 transition-colors ${o.archived
+                    ? 'cursor-not-allowed border-gray-200 opacity-60'
+                    : choice === o.id
+                      ? 'cursor-pointer border-brand-orange/40 bg-brand-orange/5'
+                      : 'cursor-pointer border-gray-200 hover:bg-gray-50'}`}
+                >
+                  <input
+                    type="radio"
+                    name="archive-resume-version"
+                    value={o.id}
+                    checked={choice === o.id}
+                    disabled={o.archived}
+                    onChange={() => setChoice(o.id)}
+                    className="mt-1 accent-brand-orange"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-gray-900">{o.title}</span>
+                    {o.sub && <span className="block text-xs text-gray-500 [overflow-wrap:anywhere]">{o.sub}</span>}
+                  </span>
+                  {/* Look at this version before deciding — new tab, so
+                      this dialog (and the pick) stays as it is. */}
+                  {o.id !== 'all' && (
+                    <a
+                      href={`/recruitment/resume-view/${encodeURIComponent(o.id)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      title="View this version in a new tab"
+                      className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 self-center rounded-md border border-gray-200 bg-white px-2 text-xs font-medium text-brand-blue hover:bg-brand-blue/5"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> View
+                    </a>
+                  )}
+                </label>
+              ))}
+            </fieldset>
+          )}
         </div>
         <div className="flex gap-3 p-6 border-t border-gray-200 shrink-0">
           <Button variant="secondary" size="md" onClick={onCancel} className="flex-1">
             Cancel
           </Button>
-          <Button variant="primary" size="md" onClick={onConfirm} icon={<Archive className="w-4 h-4" />} className="flex-1">
-            Archive
+          <Button
+            variant="primary"
+            size="md"
+            onClick={() => onConfirm(picked ? { id: picked.id, version: picked.version } : undefined)}
+            disabled={loadingVersions}
+            icon={<Archive className="w-4 h-4" />}
+            className="flex-1"
+          >
+            {picked ? `Archive ${pickedLabel}` : 'Archive'}
           </Button>
         </div>
       </div>
