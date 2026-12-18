@@ -1072,6 +1072,8 @@ const STEP2_REQUIRED_MESSAGES = {
   mustHaveSkills: 'At least one must-have skill required',
   experience: 'Experience is required',
   industryType: 'Industry Type is required',
+  locations: 'At least one location is required',
+  locationNotAdded: 'Click Add to use the city you selected',
 } as const;
 const STEP2_REQUIRED_FIELD_ORDER = [
   'mustHaveSkills', 'experience', 'industryType', 'salaryRange', 'allowOverqualified', 'locations',
@@ -4825,7 +4827,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       if (prev.mustHaveSkills === STEP2_REQUIRED_MESSAGES.mustHaveSkills && (extractedData.mustHaveSkills?.length ?? 0) > 0) next.mustHaveSkills = undefined;
       if (prev.experience === STEP2_REQUIRED_MESSAGES.experience && extractedData.experience?.trim()) next.experience = undefined;
       if (prev.industryType === STEP2_REQUIRED_MESSAGES.industryType && extractedData.industryType?.trim()) next.industryType = undefined;
-      if (prev.locations && (!extractedData.locationsRequired || (extractedData.locations?.length ?? 0) > 0)) next.locations = undefined;
+      if ((prev.locations === STEP2_REQUIRED_MESSAGES.locations || prev.locations === STEP2_REQUIRED_MESSAGES.locationNotAdded)
+          && (extractedData.locations?.length ?? 0) > 0) next.locations = undefined;
       if (prev.allowOverqualified
           && (!experienceHasCeiling || (extractedData.allowOverqualified !== null && extractedData.allowOverqualified !== undefined))) {
         next.allowOverqualified = undefined;
@@ -7745,10 +7748,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       errors.salaryRange = salaryRangeError;
     }
 
-    // Location validation - if location is marked as required but no locations added, show error
-    if (extractedData.locationsRequired && (!extractedData.locations || extractedData.locations.length === 0)) {
+    // Every job needs at least one location, whether or not "Required field" is
+    // ticked. A city picked but not added gets its own hint.
+    if (!extractedData.locations || extractedData.locations.length === 0) {
       missingFields.push('At least one Location');
-      errors.locations = 'Location is marked as required but no locations added';
+      errors.locations = newLocation.city.trim()
+        ? STEP2_REQUIRED_MESSAGES.locationNotAdded
+        : STEP2_REQUIRED_MESSAGES.locations;
     }
 
     // Allow Overqualified Candidates is a required Yes/No choice - the recruiter must

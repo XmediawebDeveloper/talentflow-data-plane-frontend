@@ -17,6 +17,7 @@ import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
 import { IconButton } from '@/components/ui/icon-button';
 import AppModal from '@/components/ui/app-modal';
+import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
 import { MiniPagination } from '@/components/ui/mini-pagination';
 
 // Neutral-gray skeleton that mirrors the Security page: password form card,
@@ -192,6 +193,8 @@ export default function SecurityPage() {
   // Inline errors under the password fields: after typing, or after a Change attempt.
   const [passwordTried, setPasswordTried] = useState(false);
   const isPasswordDirty = !!(passwordForm.currentPassword || passwordForm.newPassword || passwordForm.confirmPassword);
+  // A half-typed password change asks before the page is left (links, Back, reload).
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave, leave: leavePage } = useLeaveGuard(isPasswordDirty);
   const currentPasswordError = passwordTried && !passwordForm.currentPassword ? 'Enter your current password' : null;
   const newPasswordError = passwordForm.newPassword
     ? (!passwordChecks.length ? 'Use at least 8 characters'
@@ -1443,6 +1446,20 @@ export default function SecurityPage() {
           <p className="tf-body-secondary">
             This will sign you out from all other devices and browsers. Only your current session will remain active.
           </p>
+        </AppModal>
+
+        <AppModal
+          open={!!pendingLeaveHref}
+          onCancel={clearPendingLeave}
+          size="sm"
+          tone="warning"
+          icon={<AlertCircle />}
+          title="Leave without saving?"
+          subtitle="Your password change has not been saved."
+          cancelLabel="Stay"
+          actions={[{ label: 'Leave', onClick: leavePage }]}
+        >
+          <p className="tf-body-secondary">Click Stay, then Change Password to keep it.</p>
         </AppModal>
       </div>
       </div>
