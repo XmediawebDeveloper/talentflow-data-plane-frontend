@@ -861,6 +861,8 @@ export default function ResumeViewPage() {
       location: v.location,
       professionalSummary: v.professional_summary,
       extractedText: v.extracted_text || '',
+      // Archived on its own, or the whole resume is archived (its latest row is).
+      isArchived: !!v.is_archived || versionsData.some((o: { is_latest_version?: boolean; is_archived?: boolean }) => o.is_latest_version && o.is_archived),
     })),
     versionCount: r.version_count || versionsData.length || 1,
     extractedText: r.extracted_text,
@@ -1214,8 +1216,9 @@ Best regards`);
       }
     }
     setAiMatchScoringJob(null);
-    // If resume has multiple versions, show version selection first
-    if (resume && resume.versions && resume.versions.length > 1) {
+    // If resume has other versions not archived, show version selection first
+    // (archived versions can't be applied to a job).
+    if (resume && resume.versions && resume.versions.some(v => v.id !== resumeId && !v.isArchived)) {
       setSelectedVersionForApply(resumeId); // Default to current version
       setShowVersionSelectModal(true);
     } else {
@@ -1549,7 +1552,16 @@ Best regards`);
                               an eye, right of the name — the candidate page's
                               version badge. */}
                           <VersionEyeBadge
-                            label={`Version ${Math.max(resume.versionCount || 1, ...(resume.versions ?? []).map(v => v.version || 1))}`}
+                            label={`Version ${(() => {
+                              /* The version this page shows (the latest active one when
+                                 opened from the list) — not the highest number, which
+                                 may be an archived version. */
+                              const vs = resume.versions ?? [];
+                              const own = vs.find(v => v.id === resumeId)?.version;
+                              if (own) return own;
+                              const active = vs.filter(v => !v.isArchived);
+                              return vs.length ? Math.max(...(active.length ? active : vs).map(v => v.version || 1)) : (resume.versionCount || 1);
+                            })()}`}
                             onView={() => handleVersionPreview(resumeId, resume?.name || 'Resume')}
                             size="md"
                           />
@@ -2766,7 +2778,7 @@ Best regards`);
                   </div>
                 </label>
 
-                {resume.versions.filter(v => v.id !== resumeId).map((version, index) => (
+                {resume.versions.filter(v => v.id !== resumeId && !v.isArchived).map((version, index) => (
                   <label
                     key={version.id}
                     className={`block p-4 rounded-lg border-2 cursor-pointer transition-all ${
@@ -2812,11 +2824,18 @@ Best regards`);
               </div>
             </div>
 
-            <div className="flex-shrink-0 flex items-center justify-end gap-3 p-4 sm:p-6 border-t border-gray-100 bg-slate-50">
+            <div className="flex-shrink-0 flex items-center justify-end gap-3 p-4 sm:p-6 border-t border-gray-100 bg-slate-50 max-sm:flex-col-reverse max-sm:items-stretch">
+              <button
+                type="button"
+                onClick={() => setShowVersionSelectModal(false)}
+                className="tf-btn tf-btn-secondary px-4 py-2 text-sm max-sm:w-full"
+              >
+                Cancel
+              </button>
               <button
                 onClick={() => selectedVersionForApply && handleVersionSelectForApply(selectedVersionForApply)}
                 disabled={!selectedVersionForApply}
-                className="tf-btn tf-btn-primary px-4 py-2 text-sm bg-brand-blue hover:bg-brand-blue-2 flex shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal justify-start font-normal"
+                className="tf-btn tf-btn-primary px-4 py-2 text-sm bg-brand-blue hover:bg-brand-blue-2 flex shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal justify-start font-normal max-sm:w-full max-sm:justify-center"
               >
                 <Send className="w-4 h-4" />
                 Continue to Score Resume
