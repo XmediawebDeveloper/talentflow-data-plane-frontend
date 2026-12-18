@@ -8,6 +8,7 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
 import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
+import UnarchiveResumeDialog from '@/components/resumes/UnarchiveResumeDialog';
 import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeQuickStats from '@/components/resumes/ResumeQuickStats';
@@ -2209,6 +2210,20 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // handleArchiveResumes). Falls back to Root for resumes with no stash
   // entry (archived before this fix, or stash cleared).
   const handleUnarchiveResumes = async (resumeIds: string[]) => {
+    /* One resume with several versions: the Unarchive popup lists them and
+       restores only the ticked ones (nothing ticked by default). */
+    if (resumeIds.length === 1) {
+      try {
+        const versions = await resumeService.getVersions(resumeIds[0]);
+        if (Array.isArray(versions) && versions.length > 1) {
+          const r = rowById(resumeIds[0]);
+          setUnarchiveOne({ id: resumeIds[0], name: r?.candidate_name || r?.file_name || 'this resume' });
+          return;
+        }
+      } catch {
+        // Versions unknown: unarchive it as before.
+      }
+    }
     try {
       const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
       if (!rootFolder) {
@@ -2292,6 +2307,42 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       );
     } catch (error) {
       showErrorToast(error, "Couldn't unarchive the resumes");
+    }
+  };
+
+  /* The Unarchive popup's ticked versions: only they are restored (the rest
+     stay archived, the newest restored one becomes the latest). The ones still
+     filed in Archived Resumes go back to the folder they were archived from,
+     else Root — as above. The move / unarchive fire RESUMES_CHANGED, which
+     refetches the list and every count. */
+  const [unarchiveOne, setUnarchiveOne] = useState<{ id: string; name: string } | null>(null);
+  const handleUnarchiveVersions = async (resumeId: string, versions: ArchiveResumeVersionTarget[]) => {
+    try {
+      const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
+      const archivedFolder = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
+      const { restored } = await resumeService.unarchiveVersions(resumeId, versions.map(v => v.id));
+      let stash: Record<string, string> = {};
+      try { stash = JSON.parse(localStorage.getItem('archivedResumePrevFolder') || '{}'); } catch { stash = {}; }
+      const validFolderIds = new Set(folders.map(f => f.id));
+      const targetFolderFor = (id: string): string | undefined => {
+        const prev = stash[id];
+        return prev && validFolderIds.has(prev) && prev !== archivedFolder?.id ? prev : rootFolder?.id;
+      };
+      await Promise.all(restored
+        .filter(r => !r.folder_id || r.folder_id === archivedFolder?.id)
+        .map(async (r) => {
+          const target = targetFolderFor(r.id);
+          if (target) await resumeService.move(r.id, target, true);
+        }));
+      try {
+        restored.forEach(r => { delete stash[r.id]; });
+        localStorage.setItem('archivedResumePrevFolder', JSON.stringify(stash));
+      } catch {
+      }
+      setSelectedResumes(prev => prev.filter(id => id !== resumeId));
+      toast.success(`${versionsLabel(versions)} unarchived`);
+    } catch (error) {
+      showErrorToast(error, `Couldn't unarchive ${versionsLabel(versions).toLowerCase()}`);
     }
   };
 
@@ -4483,6 +4534,15 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         </>
       )}
 
+
+      {unarchiveOne && (
+        <UnarchiveResumeDialog
+          name={unarchiveOne.name}
+          resumeId={unarchiveOne.id}
+          onCancel={() => setUnarchiveOne(null)}
+          onConfirm={(versions) => { const id = unarchiveOne.id; setUnarchiveOne(null); void handleUnarchiveVersions(id, versions); }}
+        />
+      )}
 
       {archiveOne && (
         <ArchiveResumeDialog
