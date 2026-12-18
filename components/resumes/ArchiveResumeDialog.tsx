@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { Archive, Eye, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { Skeleton } from '@/components/ui/skeleton';
 import { resumeService } from '@/lib/services/resumeService';
+import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import type { DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
 
 /** A single version picked in the version picker. Absent → the resume (as before). */
@@ -53,6 +53,8 @@ export default function ArchiveResumeDialog({
      there are two or more. */
   const [versions, setVersions] = useState<{ for: string; rows: VersionRow[] } | null>(null);
   const [choice, setChoice] = useState<'all' | string>('all');
+  /* The version shown in the preview popup (View). */
+  const [preview, setPreview] = useState<{ id: string; title: string; fileName?: string } | null>(null);
   useEffect(() => {
     if (!resumeId) return;
     let alive = true;
@@ -77,6 +79,17 @@ export default function ArchiveResumeDialog({
   /* The newest version not archived yet: archiving it alone hands "latest" to
      the next one down, as Delete does. */
   const newestActiveId = rows?.find((r) => !r.is_archived)?.id;
+
+  if (preview) {
+    return (
+      <ResumeTextPreviewModal
+        resumeId={preview.id}
+        title={preview.title}
+        subtitle={preview.fileName}
+        onClose={() => setPreview(null)}
+      />
+    );
+  }
 
   return (
     <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
@@ -155,17 +168,17 @@ export default function ArchiveResumeDialog({
                     <span className="block text-sm font-medium text-gray-900">{o.title}</span>
                     {o.sub && <span className="block text-xs text-gray-500 [overflow-wrap:anywhere]">{o.sub}</span>}
                   </span>
-                  {/* Look at this version before deciding — opens in this
-                      tab, like every other View in the app. */}
+                  {/* Look at this version before deciding — in the resume preview
+                      popup; closing it comes back here with the choice kept. */}
                   {o.id !== 'all' && (
-                    <Link
-                      href={`/recruitment/resume-view/${encodeURIComponent(o.id)}`}
-                      onClick={(e) => e.stopPropagation()}
+                    <button
+                      type="button"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); const r = rows?.find((x) => x.id === o.id); setPreview({ id: o.id, title: o.title, fileName: r?.file_name ?? undefined }); }}
                       title="View this version"
                       className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 self-center rounded-md border border-gray-200 bg-white px-2 text-xs font-medium text-brand-blue hover:bg-brand-blue/5"
                     >
                       <Eye className="h-3.5 w-3.5" /> View
-                    </Link>
+                    </button>
                   )}
                 </label>
               ))}
