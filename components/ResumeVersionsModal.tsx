@@ -32,6 +32,8 @@ interface ResumeVersion {
   current_company?: string;
   location?: string;
   professional_summary?: string;
+  /** Archived on its own or with the resume (GET /resumes/{id}/versions). */
+  is_archived?: boolean;
 }
 
 interface MatchedCandidate {
@@ -306,6 +308,11 @@ export default function ResumeVersionsModal({
                               Latest
                             </span>
                           )}
+                          {version.is_archived && (
+                            <span className="px-2 py-0.5 bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/30 rounded text-xs font-medium dark:text-orange-300">
+                              Archived
+                            </span>
+                          )}
                         </div>
                         {version.file_name && (
                           <p className="tf-body-secondary truncate">{version.file_name}</p>
@@ -367,8 +374,9 @@ export default function ResumeVersionsModal({
                         >
                           <Eye className="w-4 h-4" />
                         </IconButton>
-                        {/* Read it, then act on it — the eye leads. */}
-                        {onApplyToJob && (
+                        {/* Read it, then act on it — the eye leads. Not for an
+                            archived version: unarchive it first. */}
+                        {onApplyToJob && !version.is_archived && (
                           <IconButton bare label="Apply to Job" tooltip={onApplyToJobDisabled ? (onApplyToJobDisabledReason || 'You do not have permission to score resumes') : 'Apply to Job'}
                             onClick={(e) => {
                               e.stopPropagation();
