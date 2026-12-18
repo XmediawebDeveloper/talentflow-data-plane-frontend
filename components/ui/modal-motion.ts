@@ -75,6 +75,10 @@ export function playModalExit(overlay: HTMLElement): void {
     // uncheck, a group on the page); typed values and ticks shown as they were.
     dst.removeAttribute('id');
     dst.removeAttribute('name');
+    // The copy is a new node, so CSS enter animations on it (`animate-in
+    // fade-in zoom-in-95` …) would play again from opacity 0: the popup
+    // vanished, then grew back while fading out. Stop them on the copy.
+    dst.style.animation = 'none';
     if (src instanceof HTMLInputElement && dst instanceof HTMLInputElement) {
       dst.value = src.value;
       dst.checked = src.checked;

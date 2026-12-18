@@ -1,8 +1,11 @@
 'use client';
 
-import { Trash2, Briefcase, Loader2 } from 'lucide-react';
+import { Trash2, Briefcase, Info, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import JobIdBadge from '@/components/jobs/JobIdBadge';
+import { VersionPill } from '@/components/assessments/AllAssessmentsTable';
+import type { Job } from '@/lib/types/types';
 
 export interface DeleteJobModalProps {
   isOpen: boolean;
@@ -12,6 +15,14 @@ export interface DeleteJobModalProps {
    * summary such as "12 Job Description Selected".
    */
   jobLabel: string;
+  /**
+   * The ONE job version being deleted (the row menu's Delete Job). Given, the
+   * popup reads like DisableJobModal: Job ID badge, job name and version pill
+   * in the header, and a red callout saying what deleting it removes. A later
+   * version (V2+) is worded as deleting that version only. Bulk delete leaves
+   * it out and keeps the grey selection pill.
+   */
+  job?: Pick<Job, 'job_id' | 'title' | 'versionNumber'> | null;
   /** How many JDs this will delete — switches the copy to the plural. */
   count?: number;
   /** Optional warning under the JD chip — e.g. which selected jobs a bulk
@@ -32,6 +43,7 @@ export interface DeleteJobModalProps {
 export default function DeleteJobModal({
   isOpen,
   jobLabel,
+  job,
   count = 1,
   note,
   onConfirm,
@@ -41,6 +53,8 @@ export default function DeleteJobModal({
   if (!isOpen) return null;
 
   const many = count > 1;
+  const single = job && !many ? job : null;
+  const laterVersion = single && (single.versionNumber ?? 1) > 1 ? single.versionNumber : null;
 
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200 max-sm:items-end max-sm:p-0">
@@ -53,18 +67,31 @@ export default function DeleteJobModal({
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-slate-50 leading-snug">
-                Delete Job Openings
+                {single ? (laterVersion ? `Delete Version V${laterVersion}?` : 'Delete Job?') : 'Delete Job Openings'}
               </h2>
               <p className="mt-1.5 tf-body-secondary sm:text-base">
-                Are you sure you want to delete the following job opening{many ? 's' : ''}? This action cannot be undone.
+                {single
+                  ? `Are you sure you want to delete ${laterVersion ? `version V${laterVersion} of ` : ''}the following job description?`
+                  : `Are you sure you want to delete the following job opening${many ? 's' : ''}? This action cannot be undone.`}
               </p>
-              {/* The house grey pill, so the selection reads as a chip and not as body copy. */}
+              {single ? (
+                /* Wraps on a phone: the version pill drops below a long name. */
+                <div className="mt-3 flex flex-wrap items-center gap-2 min-w-0">
+                  {single.job_id && <JobIdBadge className="flex-shrink-0">{single.job_id}</JobIdBadge>}
+                  <span className="min-w-0 [overflow-wrap:anywhere] tf-row-name sm:text-base">
+                    {single.title || 'Untitled'}
+                  </span>
+                  {single.versionNumber ? <VersionPill kind="job" version={single.versionNumber} /> : null}
+                </div>
+              ) : (
+              /* The house grey pill, so the selection reads as a chip and not as body copy. */
               <span className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg bg-gray-100 dark:bg-slate-800 px-3 py-1.5 ring-1 ring-gray-200 dark:ring-slate-700">
                 <Briefcase className="w-4 h-4 shrink-0 text-gray-500 dark:text-slate-400" />
                 <span className="truncate tf-row-title">
                   {jobLabel}
                 </span>
               </span>
+              )}
               {note && (
                 <p className="mt-3 rounded-lg border border-warning-line bg-warning-subtle/60 px-3 py-2 tf-body">
                   {note}
@@ -72,6 +99,25 @@ export default function DeleteJobModal({
               )}
             </div>
           </div>
+
+          {single && (
+            <div className="mt-5 flex items-start gap-3 rounded-xl border border-destructive-line bg-destructive-subtle/70 px-4 py-3">
+              <Info className="w-5 h-5 shrink-0 text-destructive mt-0.5" />
+              <p className="tf-body">
+                {laterVersion ? (
+                  <>
+                    Only V{laterVersion} is deleted. The earlier versions of {single.job_id || 'this job'} and everything they were used in are kept.
+                  </>
+                ) : (
+                  <>
+                    Deleting this job opening will{' '}
+                    <span className="font-semibold text-destructive">permanently</span>{' '}
+                    remove it from your job openings and cannot be restored.
+                  </>
+                )}
+              </p>
+            </div>
+          )}
         </div>
 
         <div className="px-5 sm:px-8 py-4 border-t border-gray-100 dark:border-slate-700/60 flex flex-col-reverse sm:flex-row sm:justify-end gap-3 shrink-0">
@@ -94,6 +140,8 @@ export default function DeleteJobModal({
                 <Loader2 className="w-4 h-4 animate-spin" />
                 Deleting...
               </span>
+            ) : single ? (
+              laterVersion ? 'Yes, Delete Version' : 'Yes, Delete'
             ) : (
               'Delete'
             )}

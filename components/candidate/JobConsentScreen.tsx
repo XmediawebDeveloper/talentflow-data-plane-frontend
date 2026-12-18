@@ -52,6 +52,7 @@ import {
 } from '@/lib/constants/candidateLayout';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 /**
  * Step 1 of the candidate assessment flow — "Job & Consent".
@@ -512,7 +513,7 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                               id="candidate-jd-description"
                               className={`prose prose-sm max-w-none min-w-0 break-words text-gray-700 leading-relaxed prose-headings:font-semibold prose-headings:text-gray-900 prose-strong:text-gray-900 prose-p:my-1.5 prose-li:my-0.5 prose-a:text-brand-blue prose-pre:overflow-x-auto ${jdDescriptionLong && !jdDescriptionExpanded ? 'max-h-96 overflow-hidden' : ''}`}
                             >
-                              <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{jdDescription}</ReactMarkdown>
+                              <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{jdDescription}</ReactMarkdown>
                             </div>
                             {jdDescriptionLong && !jdDescriptionExpanded && (
                               <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-50 to-transparent" />
@@ -535,7 +536,7 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                       {jdAdditionalDetails && (
                         <div className="rounded-xl bg-white ring-1 ring-gray-200 p-4">
                           <h3 className={`${T_EYEBROW} mb-2`}>Additional Details</h3>
-                          <p className={`${T_BODY} whitespace-pre-wrap break-words`}>{jdAdditionalDetails}</p>
+                          <p className={`${T_BODY} whitespace-pre-wrap break-words`}><LinkifiedText text={jdAdditionalDetails} /></p>
                         </div>
                       )}
                     </div>
