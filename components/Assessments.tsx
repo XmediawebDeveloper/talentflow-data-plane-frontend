@@ -6408,10 +6408,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               }}
               aria-expanded={openVersionsFor === assessment.id}
               title={openVersionsFor === assessment.id ? 'Hide version history' : 'View version history'}
+              /* Same colours as AI Interview's View Versions: solid brand blue
+                 while closed, the version table's brand-sky tint while open. */
               className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
                 openVersionsFor === assessment.id
-                  ? 'bg-brand-blue/10 text-brand-blue border-brand-blue/30'
-                  : 'bg-white dark:bg-slate-900 text-brand-blue border-brand-blue/30 hover:bg-brand-blue/5'
+                  ? 'bg-brand-sky text-brand-blue border-brand-blue/30 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-800 dark:text-slate-100 dark:border-brand-blue/50 dark:ring-brand-blue/30 dark:shadow-black/20 dark:hover:bg-slate-700'
+                  : 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/30 hover:bg-brand-blue-2 dark:bg-brand-blue dark:text-white dark:border-brand-blue dark:hover:bg-brand-blue-2'
               }`}
             >
               {openVersionsFor === assessment.id ? 'Hide' : 'View'} Versions
@@ -6477,7 +6479,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 /* Coloured only while enabled - the same token the version
                    panel's Track menu item uses; a disabled button keeps the
                    button's own grey. */
-                icon={<Radar className={`w-3.5 h-3.5${hasInvitations ? ' text-menu-icon-secondary' : ''}`} />}
+                /* Same colours as AI Interview's Track: cyan text + border while enabled. */
+                className={hasInvitations ? '!bg-white dark:!bg-slate-900 !text-brand-cyan !border-brand-cyan/30 hover:!bg-brand-cyan/5' : undefined}
+                icon={<Radar className="w-3.5 h-3.5" />}
                 aria-label={reason}
                 title={reason}
               >
@@ -6535,7 +6539,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   openJobResults(`/recruitment/assessments/${assessment.id}/results?job_version_id=all&assessment_version=all&view=total`);
                 }}
                 /* Same rule, with the version panel's Result colour. */
-                icon={<BarChart className={`w-3.5 h-3.5${hasCompleted ? ' text-menu-icon-score' : ''}`} />}
+                /* Same colours as AI Interview's Result: brand-blue text + border while enabled. */
+                className={hasCompleted ? '!bg-white dark:!bg-slate-900 !text-brand-blue !border-brand-blue/30 hover:!bg-brand-blue/5' : undefined}
+                icon={<BarChart className="w-3.5 h-3.5" />}
                 aria-label={reason}
                 title={reason}
               >

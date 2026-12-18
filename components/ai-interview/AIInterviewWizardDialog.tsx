@@ -1,7 +1,8 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Brain } from 'lucide-react';
+import { Brain, X } from 'lucide-react';
+import { IconButton } from '@/components/ui/icon-button';
 import { Button } from '@/components/ui/button';
 import AssessmentJobBinding from '@/components/assessments/AssessmentJobBinding';
 import AIInterviewConfig from './AIInterviewConfig';
@@ -80,6 +81,12 @@ export default function AIInterviewWizardDialog({
   }, [href, stack.length, footerStartEl, footerEndEl]);
 
   const handleCancel = () => (cancelHandlerRef.current ?? onCloseRef.current)();
+  /* The header names the step on screen and what it is for. */
+  const stepHeading = step === 'clusters'
+    ? { title: 'Review Question Clusters', purpose: 'Step 3 of 4 · Check the question groups the AI interview will ask' }
+    : step === 'preview'
+      ? { title: 'Preview & Publish', purpose: 'Step 4 of 4 · Check everything, then publish the interview' }
+      : { title: 'Configure AI Interview', purpose: 'Step 2 of 4 · Set up how the interview runs' };
 
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0">
@@ -91,9 +98,10 @@ export default function AIInterviewWizardDialog({
               <Brain className="w-5 h-5 text-brand-blue" />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="tf-section-title sm:text-xl tracking-tight min-w-0 truncate">
-                Configure AI Interview
+              <h2 className="tf-section-title sm:text-xl tracking-tight min-w-0 truncate" title={stepHeading.title}>
+                {stepHeading.title}
               </h2>
+              <p className="tf-meta font-medium text-brand-blue">{stepHeading.purpose}</p>
               {/* The job as JD ID · role · job version — the Assessment
                   Configure popup's line. Wraps, so the version is never cut. */}
               <p className="tf-body-secondary min-w-0 break-words">
@@ -105,6 +113,10 @@ export default function AIInterviewWizardDialog({
               </p>
             </div>
           </div>
+          {/* Same handler as Cancel, so a step's unsaved-changes prompt still runs. */}
+          <IconButton label="Close" variant="secondary" size="sm" onClick={handleCancel} className="h-8 w-8 px-0 shrink-0">
+            <X className="w-4 h-4" />
+          </IconButton>
         </div>
 
         {/* The step itself. Its page shell (grey page, centred card, shadow,
@@ -125,7 +137,8 @@ export default function AIInterviewWizardDialog({
             the step first when it has its own answer (unsaved changes). */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 flex-shrink-0">
           <div ref={setFooterStartEl} className="flex items-center gap-2 empty:hidden" />
-          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 sm:ml-auto">
+          {/* Phones: stacked full width, main action on top (bottom-sheet rule). */}
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3 sm:ml-auto max-sm:flex-col-reverse max-sm:items-stretch">
             <Button variant="secondary" type="button" onClick={handleCancel} className="flex-1 sm:flex-none !h-9">
               Cancel
             </Button>

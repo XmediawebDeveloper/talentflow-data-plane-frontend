@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { Columns2, Copy, Download, History, Lock, MoreVertical, Pencil, Plus, Search, Shield, Trash2 } from 'lucide-react';
+import { AlertTriangle, Columns2, Copy, Download, History, Info, Lock, MoreVertical, Pencil, Plus, Search, Shield, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
@@ -13,6 +13,10 @@ import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import authService from '@/lib/services/authService';
 import rbacService from '@/lib/services/rbacService';
+import { userService } from '@/lib/services/userService';
+import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
+import { Tooltip } from '@/components/ui/tooltip';
 import { accessCounts, copyBlockedReason, describeModule, SHOWN_MODULES } from '@/lib/permissions/moduleLevels';
 import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
 import { exportRows } from '@/lib/utils/exportUtils';
@@ -38,6 +42,13 @@ const DEFAULT_ROLE_LIMIT = 25;
 const NO_MANAGE_PERMISSION = 'You do not have permission to manage roles';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** First-visit explainer (system vs custom roles): hidden once dismissed. */
+const INTRO_DISMISSED_KEY = 'tf:role-management:intro-dismissed';
+const noopSubscribe = () => () => {};
+const readIntroDismissed = () => {
+  try { return localStorage.getItem(INTRO_DISMISSED_KEY) === '1'; } catch { return false; }
+};
 
 type RoleFilter = 'all' | 'system' | 'custom' | 'unused';
 type RoleSort = 'name' | 'users-desc' | 'users-asc';
@@ -81,7 +92,7 @@ const getActionBadgeClass = (action: string) => {
 
 export default function RoleManagement() {
   const router = useRouter();
-  const { hasPermission, isTenantAdmin } = useAuth();
+  const { hasPermission, hasPermissionCode, isTenantAdmin } = useAuth();
   // The activity log API (GET /rbac/audit-logs) is owner-only: others get the
   // tab greyed with the reason instead of an empty "no activity" list.
   const canViewActivity = isTenantAdmin;
@@ -89,6 +100,9 @@ export default function RoleManagement() {
   // (create/edit/duplicate/delete) additionally require the manage permission.
   // Without it they stay visible but greyed (RBAC: grey out, never hide).
   const canManageRoles = hasPermission('canManagePermissionsRoles');
+  // Moving people off a role before deleting it uses PUT /rbac/users/{id}/roles,
+  // which needs users:assign_role (same rule as RoleMembers).
+  const canAssignRoles = isTenantAdmin || hasPermissionCode('users:assign_role');
   const [activeTab, setActiveTab] = useState<TabType>('roles');
   const [roles, setRoles] = useState<RoleListItem[]>([]);
   const [roleLimit, setRoleLimit] = useState(DEFAULT_ROLE_LIMIT);
@@ -96,6 +110,8 @@ export default function RoleManagement() {
   // The activity log loads on the first visit to its tab — skeleton until then, not "No audit logs".
   const [auditLoaded, setAuditLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  // The roles list failed to load: an error with Retry, not "No roles yet".
+  const [loadError, setLoadError] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [roleSort, setRoleSort] = useState<RoleSort>('name');
@@ -112,6 +128,17 @@ export default function RoleManagement() {
   const [editor, setEditor] = useState<{ mode: RoleEditorMode; role: RoleListItem | null } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RoleListItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+  // Delete a role that people still have: move them to this role first.
+  const [moveToId, setMoveToId] = useState('');
+  const [moveProgress, setMoveProgress] = useState<{ done: number; total: number } | null>(null);
+
+  const introDismissedStored = useSyncExternalStore(noopSubscribe, readIntroDismissed, () => true);
+  const [introDismissed, setIntroDismissed] = useState(false);
+  const showIntro = !introDismissedStored && !introDismissed;
+  const dismissIntro = () => {
+    setIntroDismissed(true);
+    try { localStorage.setItem(INTRO_DISMISSED_KEY, '1'); } catch { /* storage blocked */ }
+  };
 
   const rootRef = useScrollRestoration<HTMLDivElement>('org-role-management', !isLoading, [activeTab]);
   useListStatePersistence(
@@ -157,11 +184,13 @@ export default function RoleManagement() {
     try {
       const data = await rbacService.getRoles();
       setRoles(data.roles);
+      setLoadError(false);
       if (typeof data.role_limit === 'number' && data.role_limit > 0) setRoleLimit(data.role_limit);
     } catch (error) {
       console.error('Failed to load roles:', error);
       showErrorToast(error, "Couldn't load roles", { id: 'roles-load', retry: loadData });
       setRoles([]);
+      setLoadError(true);
     } finally {
       setIsLoading(false);
     }
@@ -294,14 +323,58 @@ export default function RoleManagement() {
       ? 'You do not have permission to delete roles'
       : role.is_system
         ? 'System roles cannot be deleted'
-        : role.user_count > 0
+        // With users:assign_role the delete popup moves them to another role first.
+        : role.user_count > 0 && !canAssignRoles
           ? `${plural(role.user_count, 'user')} still ${role.user_count === 1 ? 'has' : 'have'} this role. Move them to another role first.`
           : undefined;
 
+  const openDelete = (role: RoleListItem) => {
+    setMoveToId('');
+    setMoveProgress(null);
+    setDeleteTarget(role);
+  };
+
+  /** Gives everyone who has `from` the role `toId`, one at a time. Returns the names that failed. */
+  const movePeople = async (from: RoleListItem, toId: number) => {
+    const people: { id: string; name: string; role?: string }[] = [];
+    for (let page = 1; page <= 50; page++) {
+      const res = await userService.listUsersPaged({ role: from.code, page, page_size: 200 }, { fresh: true });
+      people.push(...(res.items || []));
+      if ((res.items || []).length < 200 || people.length >= (res.total ?? 0)) break;
+    }
+    // The account owner is never on a custom role (the server refuses it too).
+    const movable = people.filter((u) => (u.role || '').toLowerCase() !== 'tenant_admin');
+    const failed: string[] = [];
+    let firstError: unknown = null;
+    setMoveProgress({ done: 0, total: movable.length });
+    for (const [i, u] of movable.entries()) {
+      try {
+        await rbacService.assignUserRoles(u.id, { role_ids: [toId] });
+      } catch (error) {
+        failed.push(u.name || u.id);
+        firstError ??= error;
+      }
+      setMoveProgress({ done: i + 1, total: movable.length });
+    }
+    return { failed, firstError, moved: movable.length - failed.length };
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
+    const hasPeople = deleteTarget.user_count > 0;
+    const moveTo = roles.find((r) => String(r.id) === moveToId);
+    if (hasPeople && !moveTo) return;
     setDeleting(true);
     try {
+      if (hasPeople && moveTo) {
+        const { failed, firstError, moved } = await movePeople(deleteTarget, moveTo.id);
+        if (failed.length) {
+          showErrorToast(firstError, `Moved ${moved} of ${moved + failed.length} people to ${moveTo.name}. Couldn't move ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}, so "${deleteTarget.name}" was not deleted.`);
+          setDeleteTarget(null);
+          loadData();
+          return;
+        }
+      }
       await rbacService.deleteRole(deleteTarget.id);
       toast.success(`Role "${deleteTarget.name}" deleted`);
       setDeleteTarget(null);
@@ -309,8 +382,11 @@ export default function RoleManagement() {
     } catch (error) {
       console.error('Failed to delete role:', error);
       showErrorToast(error, `Couldn't delete role "${deleteTarget.name}"`);
+      // People may have moved already: refresh the counts.
+      if (deleteTarget.user_count > 0) loadData();
     } finally {
       setDeleting(false);
+      setMoveProgress(null);
     }
   };
 
@@ -436,8 +512,7 @@ export default function RoleManagement() {
         <PageHeader
           icon={<Shield className="h-5 w-5" />}
           title="Role Management"
-          // Hidden on phones — the title is enough there and the line costs rows.
-          description={<span className="hidden sm:inline">A role decides what people can do. Changing a role changes it for everyone who has that role.</span>}
+          description="A role decides what people can do. Changing a role changes it for everyone who has that role."
           actions={
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               {/* Roles / Activity Log — the sliding white-tile toggle from
@@ -459,23 +534,27 @@ export default function RoleManagement() {
                   { id: 'audit', label: 'Activity Log', short: 'Activity', icon: History },
                 ] as const).map((tab) => {
                   const isActive = activeTab === tab.id;
+                  // Locked (not owner): stays focusable so the shared Tooltip
+                  // shows the reason on hover and on keyboard focus.
+                  const locked = tab.id === 'audit' && !canViewActivity;
                   return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={isActive}
-                      disabled={tab.id === 'audit' && !canViewActivity}
-                      title={tab.id === 'audit' && !canViewActivity ? 'Only the account owner can view the activity log' : undefined}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-300 ${
-                        isActive ? 'text-brand-blue' : 'text-gray-600 dark:text-slate-400 hover:text-brand-blue'
-                      } disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-gray-600`}
-                    >
-                      <tab.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      <span className="sm:hidden">{tab.short}</span>
-                      <span className="hidden sm:inline">{tab.label}</span>
-                    </button>
+                    <Tooltip key={tab.id} content={locked ? 'Only the account owner can view the activity log' : ''} position="bottom">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        aria-disabled={locked || undefined}
+                        aria-label={locked ? `${tab.label} (only the account owner can view it)` : undefined}
+                        onClick={() => { if (!locked) setActiveTab(tab.id); }}
+                        className={`relative z-10 inline-flex h-full w-full items-center justify-center gap-1.5 px-3 sm:px-4 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition-colors duration-300 motion-reduce:transition-none ${
+                          isActive ? 'text-brand-blue' : 'text-gray-600 dark:text-slate-400'
+                        } ${locked ? 'opacity-50 cursor-not-allowed' : isActive ? '' : 'hover:text-brand-blue'}`}
+                      >
+                        <tab.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        <span className="sm:hidden">{tab.short}</span>
+                        <span className="hidden sm:inline">{tab.label}</span>
+                      </button>
+                    </Tooltip>
                   );
                 })}
               </div>
@@ -514,6 +593,33 @@ export default function RoleManagement() {
 
         {activeTab === 'roles' && (
           <>
+            {/* First-visit explainer; dismissal is remembered in this browser. */}
+            {showIntro && (
+              <div className="mb-4 flex items-start gap-3 rounded-xl bg-brand-blue/5 px-3.5 py-3 ring-1 ring-brand-blue/10 sm:px-4">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 tf-body-secondary">
+                    <b className="font-semibold text-gray-900 dark:text-slate-100">System roles</b> are built in and can&apos;t be changed;{' '}
+                    <b className="font-semibold text-gray-900 dark:text-slate-100">custom roles</b> are yours to edit. Duplicate a system role to customise it.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className={`mt-2 ${createReason ? 'cursor-not-allowed opacity-60' : ''}`}
+                    aria-disabled={!!createReason || undefined}
+                    title={createReason ?? ''}
+                    icon={<Copy className="h-4 w-4" />}
+                    onClick={() => { if (!createReason) setEditor({ mode: 'new', role: null }); }}
+                  >
+                    Start from a system role
+                  </Button>
+                </div>
+                <IconButton bare label="Dismiss" onClick={dismissIntro} className="-mr-1 -mt-1 grid h-7 w-7 shrink-0 place-items-center rounded-md text-gray-500 hover:bg-brand-blue/10 hover:text-gray-900 dark:hover:text-slate-100">
+                  <X className="h-4 w-4" />
+                </IconButton>
+              </div>
+            )}
+
             {/* Toolbar: search, how many of the role limit are used, dot legend.
                 No roles at all (loaded) → no toolbar: nothing to search or filter. */}
             {(isLoading || roles.length > 0) && (
@@ -597,18 +703,23 @@ export default function RoleManagement() {
                   </div>
                 ))}
               </div>
+            ) : loadError ? (
+              <div className="tf-card-soft" role="alert">
+                <EmptyState
+                  icon={AlertTriangle}
+                  title="Couldn't load roles"
+                  description="Something went wrong while loading the roles. Check your connection and try again."
+                  action={{ label: 'Retry', onClick: () => { void loadData(); } }}
+                />
+              </div>
             ) : filteredRoles.length === 0 ? (
-              <div className="tf-card-soft px-6 py-16 text-center">
-                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
-                  <Shield className="h-6 w-6 text-brand-blue" />
-                </div>
-                <h3 className="tf-section-title max-sm:text-sm">{roles.length === 0 ? 'No roles yet' : 'No roles match'}</h3>
-                <p className="mt-1 tf-body-muted">{roles.length === 0 ? 'Roles you create will appear here.' : 'Try a different search or filter.'}</p>
-                {(searchQuery || roleFilter !== 'all') && (
-                  <Button variant="secondary" size="sm" className="mt-4" onClick={() => { setSearchQuery(''); setRoleFilter('all'); }}>
-                    Clear filters
-                  </Button>
-                )}
+              <div className="tf-card-soft">
+                <EmptyState
+                  icon={Shield}
+                  title={roles.length === 0 ? 'No roles yet' : 'No roles match'}
+                  description={roles.length === 0 ? 'Roles you create will appear here.' : 'Try a different search or filter.'}
+                  action={searchQuery || roleFilter !== 'all' ? { label: 'Clear filters', onClick: () => { setSearchQuery(''); setRoleFilter('all'); }, variant: 'secondary' } : undefined}
+                />
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:[grid-template-columns:repeat(auto-fill,minmax(330px,1fr))]">
@@ -657,22 +768,23 @@ export default function RoleManagement() {
                         {/* Edit / Duplicate / Delete in one menu; the card itself opens View. */}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <button
+                            <IconButton
+                              bare
                               type="button"
                               onClick={(e) => e.stopPropagation()}
                               onKeyDown={(e) => e.stopPropagation()}
-                              aria-label={`Actions for ${role.name}`}
-                              title="Actions"
+                              label={`Role actions for ${role.name}`}
+                              tooltip="Role actions"
                               className="tf-kebab-btn"
                             >
                               <MoreVertical className="w-4 h-4" />
-                            </button>
+                            </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className={`w-64 ${MENU_PANEL_BORDER_CLASS}`} onClick={(e) => e.stopPropagation()}>
                             {([
                               { key: 'edit', label: 'Edit role', icon: <Pencil className="h-4 w-4 text-brand-blue" />, reason: editReason(role), run: () => setEditor({ mode: 'edit', role }) },
                               { key: 'dup', label: 'Duplicate', icon: <Copy className="h-4 w-4 text-brand-teal" />, reason: duplicateReason() || copyBlockedReason(role), run: () => setEditor({ mode: 'dup', role }) },
-                              { key: 'del', label: 'Delete role', icon: <Trash2 className="h-4 w-4 text-destructive" />, reason: deleteReason(role), run: () => setDeleteTarget(role), danger: true },
+                              { key: 'del', label: 'Delete role', icon: <Trash2 className="h-4 w-4 text-destructive" />, reason: deleteReason(role), run: () => openDelete(role), danger: true },
                             ] as { key: string; label: string; icon: React.ReactNode; reason?: string; run: () => void; danger?: boolean }[]).map((a, i) => (
                               <React.Fragment key={a.key}>
                                 {a.danger && i > 0 && <DropdownMenuSeparator />}
@@ -970,16 +1082,38 @@ export default function RoleManagement() {
         icon={<Trash2 className="h-5 w-5" />}
         title="Delete role?"
         actions={[{
-          label: 'Delete Role',
+          label: deleteTarget && deleteTarget.user_count > 0 ? 'Move & Delete Role' : 'Delete Role',
           variant: 'destructive',
           onClick: () => void confirmDelete(),
           loading: deleting,
-          disabled: deleting,
+          disabled: deleting || (!!deleteTarget && deleteTarget.user_count > 0 && !moveToId),
         }]}
       >
         <p className="text-sm text-gray-600 dark:text-slate-300">
           <b className="text-gray-900 dark:text-slate-100">{deleteTarget?.name}</b> will be removed. This cannot be undone.
         </p>
+        {deleteTarget && deleteTarget.user_count > 0 && (
+          <div className="mt-4 space-y-1.5">
+            <label htmlFor="delete-role-move-to" className="block text-[13px] font-medium text-gray-900 dark:text-slate-100">
+              Move {plural(deleteTarget.user_count, 'person').replace(/persons$/, 'people')} to
+            </label>
+            <FilterSelect
+              id="delete-role-move-to"
+              ariaLabel={`Move ${plural(deleteTarget.user_count, 'person').replace(/persons$/, 'people')} to`}
+              value={moveToId}
+              onChange={setMoveToId}
+              disabled={deleting}
+              options={roles.filter((r) => r.id !== deleteTarget.id).sort((a, b) => a.name.localeCompare(b.name)).map((r) => ({ value: String(r.id), label: r.name }))}
+              placeholder="Choose a role"
+              className="w-full sm:w-full"
+            />
+            <p className="m-0 tf-hint">
+              {moveProgress
+                ? `Moving ${moveProgress.done} of ${moveProgress.total}…`
+                : 'They get the chosen role right away, then this role is deleted.'}
+            </p>
+          </div>
+        )}
       </AppModal>
     </div>
   );

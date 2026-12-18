@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Check, Info, Search, Undo2 } from 'lucide-react';
 import { getMainPermission, getPermissionParts } from '@/lib/constants/permissionCategories';
 import {
+  ALWAYS_ON,
   SHOWN_MODULES,
   MODULE_BY_ID,
   MODULE_GROUPS,
@@ -26,6 +27,7 @@ import {
   type AutoMap,
 } from '@/lib/permissions/moduleLevels';
 import { AccessLevelKey, ModuleIcon } from './AccessDots';
+import { Tooltip } from '@/components/ui/tooltip';
 
 interface Notice { kind: 'up' | 'down' | 'neutral'; text: React.ReactNode; snapshot?: Set<string> }
 
@@ -74,7 +76,7 @@ function Chip({ state, label, note, title, onClick }: {
       title={title}
       onClick={clickable ? onClick : undefined}
       onKeyDown={clickable ? (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onClick!(); } } : undefined}
-      className={`inline-flex select-none items-center gap-1.5 text-[12.5px] ${clickable ? 'cursor-pointer' : state === 'na' ? 'cursor-not-allowed text-gray-400 dark:text-slate-500' : 'cursor-default'} ${state === 'off' ? 'text-gray-500 dark:text-slate-400' : 'text-gray-800 dark:text-slate-200'}`}
+      className={`inline-flex select-none items-center gap-1.5 text-[12.5px] ${clickable ? 'cursor-pointer' : state === 'na' ? 'cursor-not-allowed text-gray-500 dark:text-slate-500' : 'cursor-default'} ${state === 'off' ? 'text-gray-500 dark:text-slate-400' : 'text-gray-800 dark:text-slate-200'}`}
     >
       <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] ${box}`}>
         {(state === 'on' || state === 'home') && <Check className="h-[11px] w-[11px]" strokeWidth={3.2} />}
@@ -94,8 +96,10 @@ export interface RoleAccessEditorProps {
 }
 
 /**
- * "What this role can do": one Access / No access choice per area. The
- * per-permission Advanced view was removed from the UI (user decision
+ * "What this role can do": one No access / Partial (view only) / Access choice
+ * per area. Partial is offered only where the area has its own View
+ * permission codes (m.view); elsewhere a line says view-only isn't available.
+ * The per-permission Advanced view was removed from the UI (user decision
  * 2026-11-06). Only used in Create / Edit / Duplicate Role — user screens only
  * SHOW access (RoleAccessSummary).
  */
@@ -161,9 +165,14 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
     const alsoGives = level === 'none'
       ? Array.from(new Set([...moduleNeeds(m).map((n) => n.name), ...(NEEDS_FULL[m.id] ?? []).map((id) => MODULE_BY_ID[id]?.name ?? id)]))
       : [];
+    // View only is pickable where the area has its own View codes (the same
+    // codes the system Viewer role uses); otherwise only Access / No access.
+    // (My Resumes' View code is set by the server, so it has no view-only level.)
+    const viewPickable = !m.always && m.view.some((c) => !ALWAYS_ON.has(c));
+    const levels: AccessLevel[] = viewPickable ? ['none', 'view', 'full'] : PICKABLE_LEVELS;
     let can: React.ReactNode;
     if (level === 'view') {
-      can = <span className="font-medium text-gray-700 dark:text-slate-300">{LEVEL_NAMES.view} · choose {LEVEL_NAMES.full} or {LEVEL_NAMES.none}, or leave it as it is</span>;
+      can = <span className="font-medium text-gray-700 dark:text-slate-300">{LEVEL_NAMES.view} (view only) · {m.can.view}</span>;
     } else if (!adjusted) can = m.about;
     else if (level === 'full') {
       can = (
@@ -178,21 +187,23 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
       const disabled = m.always && v === 'none';
       const on = level === v;
       return (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={on}
-          aria-disabled={disabled || undefined}
-          title={disabled ? 'Everyone always has this' : on && adjusted ? 'Click to turn everything back on' : undefined}
-          onClick={disabled ? undefined : () => setLevel(m, v)}
-          className={`relative z-10 whitespace-nowrap rounded-[7px] px-3 py-1.5 text-center text-[12.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none ${
-            on ? (v === 'full' ? 'text-white' : 'text-gray-900 dark:text-slate-100') : v === 'full' ? 'text-gray-500 hover:text-brand-blue dark:text-slate-400 dark:hover:text-sky-300' : 'text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-100'
-          } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
-        >
-          {LEVEL_LABEL[v]}
-          {on && adjusted && <span className="absolute right-[3px] top-[3px] h-1.5 w-1.5 rounded-full bg-warning ring-1 ring-white dark:ring-[var(--surface)]" />}
-        </button>
+        // Shared Tooltip: the reason shows on hover and on keyboard focus.
+        <Tooltip key={v} content={disabled ? 'Everyone always has this' : on && adjusted ? 'Click to turn everything back on' : ''}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-disabled={disabled || undefined}
+            aria-label={disabled ? `${LEVEL_LABEL[v]} (everyone always has this)` : undefined}
+            onClick={disabled ? undefined : () => setLevel(m, v)}
+            className={`relative z-10 w-full whitespace-nowrap rounded-[7px] px-3 py-1.5 text-center text-[12.5px] font-semibold transition-colors duration-200 motion-reduce:transition-none ${
+              on ? (v === 'full' ? 'text-white' : 'text-gray-900 dark:text-slate-100') : v === 'full' ? 'text-gray-500 hover:text-brand-blue dark:text-slate-400 dark:hover:text-sky-300' : 'text-gray-500 hover:text-gray-900 dark:text-slate-400 dark:hover:text-slate-100'
+            } ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+          >
+            {LEVEL_LABEL[v]}
+            {on && adjusted && <span className="absolute right-[3px] top-[3px] h-1.5 w-1.5 rounded-full bg-warning ring-1 ring-white dark:ring-[var(--surface)]" />}
+          </button>
+        </Tooltip>
       );
     };
     const tone = AREA_TONES[m.id] ?? DEFAULT_TONE;
@@ -216,28 +227,39 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-slate-800 dark:text-slate-300">{LEVEL_NAMES.view}</span>
               )}
               {autoBy.length > 0 && (
-                <span
-                  title={`Turned on automatically because ${autoBy.join(' and ')} ${autoBy.length === 1 ? 'needs' : 'need'} it`}
-                  className="rounded-full bg-brand-blue/[0.06] px-2 py-0.5 text-xs font-medium text-brand-blue ring-1 ring-inset ring-brand-blue/20 dark:text-sky-300"
-                >
-                  Auto
-                </span>
+                <Tooltip content={`Turned on automatically because ${autoBy.join(' and ')} ${autoBy.length === 1 ? 'needs' : 'need'} it`}>
+                  <span
+                    tabIndex={0}
+                    aria-label={`Auto: turned on automatically because ${autoBy.join(' and ')} ${autoBy.length === 1 ? 'needs' : 'need'} it`}
+                    className="inline-block rounded-full bg-brand-blue/[0.06] px-2 py-0.5 text-xs font-medium text-brand-blue ring-1 ring-inset ring-brand-blue/20 focus-visible:ring-2 focus-visible:ring-brand-blue/50 dark:text-sky-300"
+                  >
+                    Auto
+                  </span>
+                </Tooltip>
               )}
               {m.always && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500 dark:bg-slate-800 dark:text-slate-400">Always on</span>}
             </div>
             <div className="text-[13px] text-gray-500 dark:text-slate-400">{can}</div>
           </div>
-          <div role="radiogroup" aria-label={`${m.name} access`} className="relative grid shrink-0 grid-cols-2 rounded-[9px] bg-gray-100 p-[3px] dark:bg-slate-800 max-md:ml-[46px] max-md:w-[calc(100%-46px)]">
-            {/* Sliding pill: white under No access, brand blue under Access. Hidden while the area is Partial. */}
-            {level !== 'view' && (
+          <div role="radiogroup" aria-label={`${m.name} access`} className={`relative grid shrink-0 rounded-[9px] bg-gray-100 p-[3px] dark:bg-slate-800 max-md:ml-[46px] max-md:w-[calc(100%-46px)] ${viewPickable ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            {/* Sliding pill: white under No access / Partial, brand blue under Access.
+                Hidden while the area is Partial and Partial can't be picked here. */}
+            {(level !== 'view' || viewPickable) && (
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-[7px] shadow-sm transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none ${level === 'full' ? 'translate-x-full bg-brand-blue shadow-brand-blue/30' : 'translate-x-0 bg-white dark:bg-slate-900'}`}
+                className={`pointer-events-none absolute inset-y-[3px] left-[3px] rounded-[7px] shadow-sm transition-[transform,background-color] duration-200 ease-out motion-reduce:transition-none ${viewPickable ? 'w-[calc((100%-6px)/3)]' : 'w-[calc(50%-3px)]'} ${
+                  level === 'full'
+                    ? `${viewPickable ? 'translate-x-[200%]' : 'translate-x-full'} bg-brand-blue shadow-brand-blue/30`
+                    : level === 'view' ? 'translate-x-full bg-white dark:bg-slate-900' : 'translate-x-0 bg-white dark:bg-slate-900'
+                }`}
               />
             )}
-            {PICKABLE_LEVELS.map(levelButton)}
+            {levels.map(levelButton)}
           </div>
         </div>
+        {!viewPickable && !m.always && (
+          <div className="ml-[46px] mt-1.5 tf-micro-hint">View-only access isn&apos;t available for this area.</div>
+        )}
         {ownMissing.length > 0 && (
           <div className="ml-[46px] mt-2.5 flex items-start gap-2.5 max-md:flex-col max-md:gap-1">
             <span className="min-w-[86px] pt-px text-[12.5px] text-gray-500 dark:text-slate-400">Turned off</span>

@@ -65,7 +65,7 @@ const BLOCKS: Block[] = [
   },
   {
     title: 'Reading the history',
-    text: 'Filter by team, person, event or date (Today, Last 7 days, Last 30 days, This month or Custom). Bulk changes are grouped into one line you can expand, and lead changes read like "Asha → Priya".',
+    text: 'Filter by team, by who made the change, by event or by date (Today, Last 7 days, Last 30 days, This month or Custom). To find changes made to someone, type their name in the search box. Bulk changes are grouped into one line you can expand, and lead changes read like "Asha → Priya".',
     example: '"5 members added to Sales by Priya" — expand it to see the names.',
   },
 ];

@@ -25,6 +25,8 @@ export type TimelineHistoryRow = {
   description?: string;
   /** The candidate email the audit row recorded, when the API sent one. */
   email?: string;
+  /** A send's kind, shown as a small tag beside "Invited". */
+  tag?: 'Resent' | 'Re-shared';
 };
 
 /** The results tabs' "View History" trigger, under the compact timeline. */
@@ -221,6 +223,13 @@ export function TimelineHistoryDialog({
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-gray-900 dark:text-slate-50 break-words">
                           {row.label}
+                          {row.tag && (
+                            <span className={`ml-2 align-middle tf-badge ${row.tag === 'Re-shared'
+                              ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30'
+                              : 'bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15'}`}>
+                              {row.tag}
+                            </span>
+                          )}
                           {isCurrent && <span className="sr-only"> (current status)</span>}
                         </p>
                         <p className="mt-0.5 text-xs text-gray-500 dark:text-slate-400">{formatIST(row.at)}</p>

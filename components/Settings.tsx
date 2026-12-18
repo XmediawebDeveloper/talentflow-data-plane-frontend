@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, SlidersHorizontal, Camera, Trash2, Phone, Globe, Clock, AlertCircle } from 'lucide-react';
+import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, Camera, Trash2, Phone, Globe, Clock, AlertCircle } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import SettingsPageHeader, { SettingsEmbedContext } from '@/components/settings/SettingsPageHeader';
@@ -431,7 +431,7 @@ export default function Settings() {
     { id: 'notifications', label: 'Notifications', icon: Bell, visible: true, hidden: true },
     { id: 'job-preferences', label: 'Job Preferences', icon: Briefcase, visible: canAccessJobPreferences, hidden: true, deniedMessage: 'You do not have permission to access Job Preferences' },
     { id: 'workflow', label: 'Workflow', icon: Filter, visible: canAccessWorkflow, hidden: true, deniedMessage: 'You do not have permission to access Workflow settings' },
-    { id: 'privacy', label: 'Privacy & Security', icon: Shield, visible: true },
+    { id: 'privacy', label: 'Privacy & Security', icon: Shield, visible: true, hidden: true },
     { id: 'appearance', label: 'Appearance', icon: Palette, visible: true, hidden: true },
     { id: 'change-password', label: 'Change Password', icon: KeyRound, visible: true, hidden: true },
   ];
@@ -472,6 +472,20 @@ export default function Settings() {
       if (typeof s.activeTab === 'string') setActiveTab(s.activeTab);
     },
   );
+
+  // Personal page header (saved values only).
+  const headerName = savedProfile.full_name.trim() || profileData.email || user?.email || 'Your account';
+  const headerEmail = profileData.email || user?.email || '';
+  const headerInitials = (savedProfile.full_name.trim() || headerEmail || 'U')
+    .split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase();
+  const headerJob = [savedProfile.job_title.trim(), savedProfile.department.trim()].filter(Boolean).join(' · ');
+  const canChangePhoto = !isAvatarBusy && !profileLoadError;
+  // Header photo: go to My Profile (where the preview and Save are) and open the picker.
+  // The input is page-level, so this click stays a user gesture.
+  const openPhotoPicker = () => {
+    setActiveTab('profile');
+    if (canChangePhoto) avatarInputRef.current?.click();
+  };
 
   if (isLoading) {
     return (
@@ -567,15 +581,67 @@ export default function Settings() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings' }]} />
 
-      {/* Header panel — design-flow gray header (icon tile + title + subtitle) */}
-      <div className="mb-4 sm:mb-6 flex flex-col gap-4 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-4 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
-            <SlidersHorizontal className="h-5 w-5 text-brand-blue" />
-          </div>
-          <div>
-            <h1 className="tf-page-title">Profile Settings</h1>
-            <p className="mt-1 tf-body-secondary">Your profile, account security and legal documents.</p>
+      {/* Personal header — the signed-in user's photo, name, email and role.
+          Uses the SAVED profile, so it changes on Save Changes, not while typing. */}
+      <div className="mb-4 sm:mb-6 overflow-hidden rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
+        <div className="flex flex-col items-center gap-4 bg-gradient-to-r from-brand-blue/10 via-brand-blue/[0.03] to-transparent p-4 text-center sm:flex-row sm:items-center sm:p-5 sm:text-left">
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            className="hidden"
+            onChange={handleAvatarSelected}
+          />
+          <button
+            type="button"
+            onClick={openPhotoPicker}
+            disabled={!canChangePhoto}
+            aria-label={savedAvatarUrl ? 'Change profile picture' : 'Upload profile picture'}
+            title={savedAvatarUrl ? 'Change photo' : 'Upload photo'}
+            className="group relative h-16 w-16 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+          >
+            {savedAvatarUrl ? (
+              <img
+                src={savedAvatarUrl}
+                alt=""
+                className="h-16 w-16 rounded-full object-cover shadow-md shadow-brand-blue/10 ring-4 ring-white dark:ring-[var(--surface)]"
+              />
+            ) : (
+              <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-blue/10 text-2xl font-semibold text-brand-blue shadow-md shadow-brand-blue/10 ring-4 ring-white dark:ring-[var(--surface)]">
+                {headerInitials}
+              </span>
+            )}
+            <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100 group-disabled:opacity-0">
+              {isAvatarBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}
+            </span>
+            {/* Always-visible badge: touch screens have no hover. */}
+            <span aria-hidden="true" className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-brand-blue text-white ring-2 ring-white dark:ring-[var(--surface)]">
+              <Camera className="h-3 w-3" />
+            </span>
+          </button>
+          <div className="min-w-0 max-w-full flex-1">
+            <p className="tf-meta font-semibold uppercase tracking-[0.1em]">Account settings</p>
+            <h1 className="tf-page-title mt-0.5 truncate" title={headerName}>{headerName}</h1>
+            <div className="mt-1.5 flex flex-col items-center gap-1.5 sm:flex-row sm:flex-wrap sm:gap-3">
+              {headerEmail && (
+                <span className="flex min-w-0 max-w-full items-center gap-1.5 tf-body-secondary">
+                  <Mail aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500" />
+                  <span className="truncate" title={headerEmail}>{headerEmail}</span>
+                </span>
+              )}
+              {(user?.roleDisplay || user?.role) && (
+                <span className="tf-badge shrink-0 bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15">
+                  <Shield aria-hidden="true" className="h-3.5 w-3.5" />
+                  {user?.roleDisplay || prettyRoleName(user?.role)}
+                </span>
+              )}
+              {headerJob && (
+                <span className="flex min-w-0 max-w-full items-center gap-1.5 tf-body-secondary">
+                  <Briefcase aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500" />
+                  <span className="truncate" title={headerJob}>{headerJob}</span>
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -618,9 +684,6 @@ export default function Settings() {
               {shownAdminSettingsLinks.length > 0 && (
                 <>
                   <div className="hidden lg:block my-1.5 border-t border-gray-100 dark:border-slate-700/60" />
-                  <span className="hidden lg:block px-4 pb-1 text-2xs font-semibold text-gray-500 dark:text-slate-500 uppercase tracking-[0.1em]">
-                    Workspace &amp; Admin
-                  </span>
                   {shownAdminSettingsLinks.map((link) => {
                     const Icon = link.icon;
                     const locked = !link.visible;
@@ -739,34 +802,13 @@ export default function Settings() {
                       </span>
                     </div>
 
+                    {/* Name, email and role are in the page header above; this card is for the photo. */}
                     <div className="min-w-0 max-w-full flex-1 sm:pb-1">
-                      <h3 className="tf-page-title truncate" title={profileData.full_name || undefined}>
-                        {profileData.full_name?.trim() || 'Your name'}
-                      </h3>
-                      <div className="mt-1 flex flex-col items-center gap-1.5 sm:flex-row sm:flex-wrap sm:gap-3">
-                        {profileData.email && (
-                          <span className="flex min-w-0 max-w-full items-center gap-1.5 tf-body-secondary">
-                            <Mail aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500" />
-                            <span className="truncate" title={profileData.email}>{profileData.email}</span>
-                          </span>
-                        )}
-                        {(user?.roleDisplay || user?.role) && (
-                          <span className="tf-badge shrink-0 bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15">
-                            <Shield aria-hidden="true" className="h-3.5 w-3.5" />
-                            {user?.roleDisplay || prettyRoleName(user?.role)}
-                          </span>
-                        )}
-                      </div>
+                      <h3 className="tf-row-title">Profile photo</h3>
+                      <p className="mt-1 tf-body-secondary">Shown in the header and to your team.</p>
                     </div>
 
                     <div className="flex flex-col items-center gap-1 sm:basis-full sm:items-start sm:pb-1 xl:basis-auto xl:items-end">
-                      <input
-                        ref={avatarInputRef}
-                        type="file"
-                        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                        className="hidden"
-                        onChange={handleAvatarSelected}
-                      />
                       <div className="flex flex-wrap justify-center gap-2">
                         <Button
                           type="button"

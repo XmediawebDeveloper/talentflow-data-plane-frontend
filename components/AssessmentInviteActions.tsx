@@ -150,6 +150,8 @@ export type TimelineEntry = {
   email?: string;
   /** Why the email bounced (`details.bounce_reason`, from the NDR). */
   reason?: string;
+  /** A send's kind, shown as a tag beside "Invited" in View History. */
+  tag?: 'Resent' | 'Re-shared';
 };
 
 /** Epoch ms for a timeline timestamp, read the way the Timeline column prints
@@ -352,6 +354,20 @@ const buildFullTimeline = (
       const email = typeof detailEmail === 'string' ? detailEmail : undefined;
       const detailReason = log.details?.bounce_reason;
       const reason = typeof detailReason === 'string' && detailReason ? detailReason : undefined;
+      // assessment_invite_resend is a resend or a re-share — the audit details say which.
+      if (log.action === 'assessment_invite_resend' && log.details) {
+        if (log.details.reshare) {
+          const n = Number(log.details.reshare_number);
+          const why = typeof log.details.reshare_reason === 'string' ? log.details.reshare_reason.trim() : '';
+          const free = log.details.cost === 'free' ? 'Free re-share' : '';
+          return {
+            ...describeTimelineAction(log.action), tag: 'Re-shared' as const, at: log.created_at as string,
+            ...(email ? { email } : {}),
+            reason: [Number.isFinite(n) && n > 0 ? `Attempt ${n + 1}` : '', why ? `Reason: ${why}` : '', free].filter(Boolean).join(' · ') || undefined,
+          };
+        }
+        return { ...describeTimelineAction(log.action), tag: 'Resent' as const, at: log.created_at as string, ...(email ? { email } : {}) };
+      }
       return { ...describeTimelineAction(log.action), at: log.created_at as string, ...(email ? { email } : {}), ...(reason ? { reason } : {}) };
     });
 
@@ -482,8 +498,12 @@ const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
 };
 /** The event's one-line description, plus the bounce reason when there is one
  *  ("Invitation email bounced – Email address not found"). */
+const SEND_TAG_DESCRIPTION: Record<string, string> = {
+  'Resent': 'Same invitation sent again — same attempt',
+  'Re-shared': 'Candidate given a new attempt with a fresh link',
+};
 const describeEntry = (entry: TimelineEntry): string | undefined => {
-  const base = TIMELINE_EVENT_DESCRIPTION[entry.label];
+  const base = (entry.tag && SEND_TAG_DESCRIPTION[entry.tag]) || TIMELINE_EVENT_DESCRIPTION[entry.label];
   return entry.reason ? `${base ?? entry.label} – ${entry.reason}` : base;
 };
 

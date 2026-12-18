@@ -233,6 +233,13 @@ export default function UserManagement() {
   // Bumped per loadUsers, so an older /users/count response can't land last.
   const userCountsSeqRef = useRef(0);
   const [isLoading, setIsLoading] = useState(true);
+  // The last user-list load failed: show an error + Retry, not "No users found".
+  const [loadError, setLoadError] = useState(false);
+  // Rows ticked for a bulk action (never the owner or yourself).
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkRoleOpen, setBulkRoleOpen] = useState(false);
+  const [bulkRoleId, setBulkRoleId] = useState<number | null>(null);
   // Users whose Active toggle request is in flight — their switch is locked.
   const [togglingUserIds, setTogglingUserIds] = useState<Set<string>>(() => new Set());
   const [searchQuery, setSearchQuery] = useState('');
@@ -242,7 +249,7 @@ export default function UserManagement() {
   // clicking a stat card re-filters it. `statusFilter` carries the card that was
   // clicked so the list is pre-filtered.
   const [pageView, setPageView] = useState<'cards' | 'list'>('list');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'dormant'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'invited' | 'dormant'>('all');
   // Role filter (client-side, over the already-loaded users). 'all' or a role code (lowercase).
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [roleTypeFilter, setRoleTypeFilter] = useState<'all' | 'system' | 'custom'>('all');
@@ -341,6 +348,10 @@ export default function UserManagement() {
 
   const [seatQuotaRefreshTrigger, setSeatQuotaRefreshTrigger] = useState(0);
   const [showAddSeatsModal, setShowAddSeatsModal] = useState(false);
+  // "All seats in use" notice above the list — focused and flashed when an activation is blocked.
+  const seatBannerRef = useRef<HTMLDivElement>(null);
+  const [seatBannerFlash, setSeatBannerFlash] = useState(false);
+  const [resendingUserId, setResendingUserId] = useState<string | null>(null);
 
   // User details popup (read only): identity, role, status, last login and the role's access.
   const [viewingUser, setViewingUser] = useState<ApiUser | null>(null);
@@ -410,7 +421,7 @@ export default function UserManagement() {
         userSort.setSort?.(s.sortKey, s.sortDir === 'desc' ? 'desc' : 'asc');
       }
       if (roleLinkApplied) return;
-      if (s.statusFilter === 'all' || s.statusFilter === 'active' || s.statusFilter === 'inactive' || s.statusFilter === 'dormant') setStatusFilter(s.statusFilter);
+      if (s.statusFilter === 'all' || s.statusFilter === 'active' || s.statusFilter === 'inactive' || s.statusFilter === 'invited' || s.statusFilter === 'dormant') setStatusFilter(s.statusFilter);
       if (typeof s.roleFilter === 'string') setRoleFilter(s.roleFilter);
       if (s.roleTypeFilter === 'all' || s.roleTypeFilter === 'system' || s.roleTypeFilter === 'custom') setRoleTypeFilter(s.roleTypeFilter);
       if (typeof s.currentPage === 'number' && s.currentPage >= 1) setCurrentPage(s.currentPage);
@@ -616,10 +627,18 @@ export default function UserManagement() {
       }));
 
       setUsers(mappedUsers);
+      setLoadError(false);
+      // Drop ticks for users that are gone (or became the owner / yourself).
+      setSelectedIds((prev) => {
+        if (prev.size === 0) return prev;
+        const keep = new Set(mappedUsers.filter((u) => prev.has(u.id)).map((u) => u.id));
+        return keep.size === prev.size ? prev : keep;
+      });
     } catch (error: any) {
       console.error('Error loading users:', error);
       showErrorToast(error, "Couldn't load users", { id: 'users-load', retry: () => loadUsers() });
-      if (!silent) setUsers([]); // Show empty state instead of mock data
+      // Keep the last-loaded rows (if any); the list shows an error + Retry.
+      setLoadError(true);
     } finally {
       setIsLoading(false);
     }
@@ -632,6 +651,12 @@ export default function UserManagement() {
   const isDormant = (u: { is_active: boolean; last_login?: string | null }) =>
     u.is_active && (!u.last_login || openedAt - new Date(u.last_login).getTime() > DORMANT_MS);
   const dormantUsersCount = users.filter(isDormant).length;
+  // Invited, not joined yet: active but has never signed in. (The list API has no
+  // invitation status / must_reset_password field, so "never signed in" is the signal.)
+  const isInvited = (u: { is_active: boolean; last_login?: string | null }) => u.is_active && !u.last_login;
+  const invitedUsersCount = users.filter(isInvited).length;
+  // Owner and yourself are never ticked for bulk actions.
+  const isSelectable = (u: ApiUser) => (u.role || '').toLowerCase() !== 'tenant_admin' && u.id !== currentUserId;
 
   const filteredUsers = users.filter(user => {
     const q = searchQuery.trim().toLowerCase();
@@ -643,6 +668,7 @@ export default function UserManagement() {
       statusFilter === 'all' ||
       (statusFilter === 'active' && user.is_active) ||
       (statusFilter === 'inactive' && !user.is_active) ||
+      (statusFilter === 'invited' && isInvited(user)) ||
       (statusFilter === 'dormant' && isDormant(user));
     const matchesRole = roleFilter === 'all' || (user.role || '').toLowerCase() === roleFilter;
     const userRole = roleTypeFilter === 'all' ? undefined : roleOfUser(user);
@@ -751,70 +777,40 @@ export default function UserManagement() {
     currentPage * itemsPerPage
   );
 
-  // Active/Inactive toggle (or badge when the viewer can't change it). `compact`
-  // hides the word next to the switch on tablet widths so the table fits.
-  const renderUserStatus = (user: (typeof users)[number], compact = false) => (
-    <>
-    {/* Toggle Switch for Active/Inactive — requires users:disable. Without
-        it the switch stays visible but greyed (hover tooltip, no-op click). */}
-    {(user.role || '').toLowerCase() !== 'tenant_admin' && user.id !== currentUserId ? (
-      <div className="flex items-center gap-2">
-        {/* A <span role="switch">, not a <button>: the phone card puts this inside its
-            action row, whose CSS restyles every button there as an outlined square / text
-            button — that is what squared the track off. Keyboard: Tab, then Space/Enter. */}
-        <span
-          role="switch"
-          tabIndex={togglingUserIds.has(user.id) ? -1 : 0}
-          aria-checked={user.is_active}
-          onClick={() => { if (canDisableUser && !togglingUserIds.has(user.id)) handleToggleActive(user); }}
-          onKeyDown={(e) => {
-            if (e.key !== ' ' && e.key !== 'Enter') return;
-            e.preventDefault();
-            if (canDisableUser && !togglingUserIds.has(user.id)) handleToggleActive(user);
-          }}
-          aria-disabled={!canDisableUser || togglingUserIds.has(user.id)}
-          aria-busy={togglingUserIds.has(user.id)}
-          // Same switch as the app's other on/off toggles (e.g. AI Interview settings):
-          // 44×24 track with a 2px transparent border, 20px knob sliding 20px.
-          className={`relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-2 ${
-            user.is_active ? 'bg-brand-blue shadow-sm shadow-brand-blue/25' : 'bg-gray-200 dark:bg-slate-600'
-          } ${!canDisableUser ? 'cursor-not-allowed opacity-60 grayscale' : togglingUserIds.has(user.id) ? 'cursor-wait opacity-70' : 'cursor-pointer'}`}
-          title={!canDisableUser ? 'You do not have permission to activate or deactivate users' : user.is_active ? 'Active - Click to deactivate' : 'Inactive - Click to activate'}
-        >
-          <span
-            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-              user.is_active ? 'translate-x-5' : 'translate-x-0'
-            }`}
-          />
-        </span>
-        <span className={`${compact ? 'hidden lg:inline' : ''} text-xs font-semibold ${user.is_active ? 'text-brand-blue dark:text-blue-300' : 'text-gray-500 dark:text-slate-500'}`}>
-          {user.is_active ? 'Active' : 'Inactive'}
-        </span>
-      </div>
+  // Status badge: Active / Inactive / Invited (active, never signed in). Activate
+  // and Deactivate live in the row's ⋮ menu.
+  const renderUserStatus = (user: (typeof users)[number]) => (
+    (user.role || '').toLowerCase() !== 'tenant_admin' && user.id !== currentUserId ? (
+      <Badge
+        variant={!user.is_active ? 'destructive' : isInvited(user) ? 'info' : 'success'}
+        aria-busy={togglingUserIds.has(user.id) || undefined}
+        title={isInvited(user) ? 'Invited — has not signed in yet' : undefined}
+      >
+        {togglingUserIds.has(user.id) && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+        {!user.is_active ? 'Inactive' : isInvited(user) ? 'Invited' : 'Active'}
+      </Badge>
     ) : (
       <Badge variant={user.is_active ? 'success' : 'destructive'}>
         {user.is_active ? 'Active' : 'Inactive'}
       </Badge>
-    )}
-    </>
+    )
   );
 
   // Row actions — shared by the table (md+) and the phone card list.
   const renderUserActions = (user: (typeof users)[number]) => (
     <div className="flex items-center justify-center gap-1 sm:gap-2">
       {/* User details (read only) — every row, incl. the owner and yourself. */}
-      <Tooltip content="View details">
-        <button
-          type="button"
-          onClick={() => setViewingUser(user)}
-          aria-label="View user details"
-          className="p-2 rounded-lg transition-all text-gray-500 dark:text-slate-500 hover:text-brand-blue hover:bg-brand-blue/10 cursor-pointer"
-        >
-          <Eye className="w-4 h-4" />
-        </button>
-      </Tooltip>
+      <IconButton
+        bare
+        label="View details"
+        type="button"
+        onClick={() => setViewingUser(user)}
+        className="p-2 rounded-lg transition-all text-gray-500 dark:text-slate-500 hover:text-brand-blue hover:bg-brand-blue/10 cursor-pointer"
+      >
+        <Eye className="w-4 h-4" aria-hidden="true" />
+      </IconButton>
 
-      {/* Edit / Reset password / Force change in one menu. Not for the owner or yourself. */}
+      {/* Edit / status / invite / passwords in one menu. Not for the owner or yourself. */}
       {(user.role || '').toLowerCase() !== 'tenant_admin' && user.id !== currentUserId && (
         <DropdownMenu>
           <Tooltip content="More actions">
@@ -824,27 +820,36 @@ export default function UserManagement() {
                 aria-label={`More actions for ${user.name || user.email}`}
                 className="tf-kebab-btn"
               >
-                {forcingPwUserId === user.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
+                {forcingPwUserId === user.id || resendingUserId === user.id ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <MoreVertical className="w-4 h-4" />}
               </button>
             </DropdownMenuTrigger>
           </Tooltip>
           <DropdownMenuContent align="end" className={`w-64 ${MENU_PANEL_BORDER_CLASS}`} onClick={(e) => e.stopPropagation()}>
             {([
+              // Role (and name / email) can be changed while inactive — PUT /users/{id} allows it.
               { key: 'edit', label: 'Edit user', icon: <Pencil className="h-4 w-4 text-brand-blue" />,
-                reason: !canUpdateUser ? 'You do not have permission to edit users' : !user.is_active ? 'Activate this user to edit them' : undefined,
+                reason: !canUpdateUser ? 'You do not have permission to edit users' : undefined,
                 run: () => openEditModal(user) },
+              ...(isInvited(user) ? [{ key: 'resend', label: 'Resend invite', icon: <Send className="h-4 w-4 text-brand-blue" />,
+                reason: !canUpdateUser ? 'You do not have permission to resend invites' : resendingUserId === user.id ? 'Working…' : undefined,
+                run: () => { void handleResendInvite(user); } }] : []),
               { key: 'reset', label: 'Reset password', icon: <KeyRound className="h-4 w-4 text-warning" />,
                 reason: !canResetPassword ? 'You do not have permission to reset passwords' : !user.is_active ? 'Activate this user to reset their password' : undefined,
                 run: () => { setResetPwMode('choose'); setResetPwUser(user); } },
               { key: 'force', label: 'Force password change', icon: <ShieldAlert className="h-4 w-4 text-brand-orange" />,
                 reason: !canForcePwChange ? 'You do not have permission to force a password change' : !user.is_active ? 'Activate this user first' : forcingPwUserId === user.id ? 'Working…' : undefined,
                 run: () => { void handleForcePasswordChange(user); } },
-            ] as { key: string; label: string; icon: React.ReactNode; reason?: string; run: () => void }[]).map((a) => (
+              { key: 'status', label: user.is_active ? 'Deactivate user' : 'Activate user',
+                icon: user.is_active ? <UserX className="h-4 w-4 text-destructive" /> : <UserCheck className="h-4 w-4 text-success-strong" />,
+                reason: !canDisableUser ? 'You do not have permission to activate or deactivate users' : togglingUserIds.has(user.id) ? 'Working…' : undefined,
+                note: !user.is_active && isAtLimit ? 'All seats are in use — see the seat notice' : undefined,
+                run: () => { void handleToggleActive(user); } },
+            ] as { key: string; label: string; icon: React.ReactNode; reason?: string; note?: string; run: () => void }[]).map((a) => (
               <DropdownMenuItem key={a.key} disabled={!!a.reason} onSelect={() => { if (!a.reason) a.run(); }} className={`group items-start ${MENU_ITEM_LIGHT_HIGHLIGHT_CLASS}`}>
                 <span className="mt-0.5 shrink-0">{a.icon}</span>
                 <span className="min-w-0">
                   <span className="block"><span className={MENU_ITEM_SCALE_CLASS}>{a.label}</span></span>
-                  {a.reason && <span className="block text-xs text-gray-500 dark:text-slate-400">{a.reason}</span>}
+                  {(a.reason || a.note) && <span className="block text-xs text-gray-500 dark:text-slate-400">{a.reason || a.note}</span>}
                 </span>
               </DropdownMenuItem>
             ))}
@@ -911,6 +916,25 @@ export default function UserManagement() {
   // A click on the row opens its details, except on its own buttons / toggles / links.
   const isRowControl = (target: EventTarget | null) =>
     target instanceof Element && !!target.closest('button, a, input, select, textarea, label, [role="switch"], [role="checkbox"], [role="menu"], [role="menuitem"]');
+
+  // Empty list: a load error (nothing loaded) gets its own message + Retry,
+  // never the "No users found / invite" state.
+  const renderUsersEmpty = () =>
+    loadError && users.length === 0 ? (
+      <EmptyState
+        icon={AlertCircle}
+        title="Couldn't load users"
+        description="Something went wrong while loading the user list. Check your connection and try again."
+        action={{ label: 'Retry', onClick: () => { void loadUsers(); }, variant: 'secondary' }}
+      />
+    ) : (
+      <EmptyState
+        icon={UserCog}
+        title="No users found"
+        description="Try adjusting your search, or invite a new teammate to get started."
+        action={isUserListNarrowed ? { label: 'Clear filters', onClick: clearUserFilters, variant: 'secondary' } : undefined}
+      />
+    );
 
   const copyText = async (text: string, what: string) => {
     try {
@@ -1090,51 +1114,181 @@ export default function UserManagement() {
     setEditOriginalRoleId(null);
     setEditErrors({});
   };
-  const handleDeleteUser = async (id: string) => {
+  // The seats-full notice above the list: scroll to it and flash it, so a blocked
+  // activation points somewhere visible (not only a toast).
+  const pointToSeatBanner = () => {
+    const el = seatBannerRef.current;
+    if (!el) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    el.focus({ preventScroll: true });
+    setSeatBannerFlash(true);
+    window.setTimeout(() => setSeatBannerFlash(false), 2000);
+  };
+
+  // POST /users/{id}/resend-welcome — a new invite email with a new temporary password.
+  const handleResendInvite = async (user: ApiUser) => {
+    if (resendingUserId) return;
     if (!await dialog.confirm({
-      title: 'Deactivate User',
-      message: 'Are you sure you want to deactivate this user?',
+      title: 'Resend invite',
+      message: `Email ${user.email} a new invite? It has a new temporary password — the one in the earlier invite stops working.`,
+      variant: 'warning',
+      confirmText: 'Resend invite',
+      cancelText: 'Cancel',
+    })) return;
+    setResendingUserId(user.id);
+    try {
+      const response = await fetch(`${API_URL}/users/${user.id}/resend-welcome`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${getAccessToken()}` },
+      });
+      if (response.status === 401) { handleUnauthorized(); return; }
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        showErrorToast({ ...errorData, status: response.status }, "Couldn't resend invite");
+        return;
+      }
+      toast.success(`Invite re-sent to ${user.email}`);
+    } catch (error) {
+      console.error('Error resending invite:', error);
+      showErrorToast(error, "Couldn't resend invite");
+    } finally {
+      setResendingUserId(null);
+    }
+  };
+
+  // Bulk actions: one request per user, in order, with a progress toast and a summary.
+  const selectedUsers = users.filter((u) => selectedIds.has(u.id) && isSelectable(u));
+  // Checkboxes only when at least one bulk action is allowed.
+  const canBulk = canDisableUser || canUpdateUser;
+  const toggleSelected = (id: string) => setSelectedIds((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  // Select-all covers the current page's selectable rows.
+  const pageSelectable = paginatedUsers.filter(isSelectable);
+  const pageAllSelected = pageSelectable.length > 0 && pageSelectable.every((u) => selectedIds.has(u.id));
+  const pageSomeSelected = pageSelectable.some((u) => selectedIds.has(u.id));
+  const togglePageSelected = () => setSelectedIds((prev) => {
+    const next = new Set(prev);
+    pageSelectable.forEach((u) => { if (pageAllSelected) next.delete(u.id); else next.add(u.id); });
+    return next;
+  });
+  const renderSelectBox = (user: ApiUser) =>
+    isSelectable(user) ? (
+      <Checkbox
+        checked={selectedIds.has(user.id)}
+        onCheckedChange={() => toggleSelected(user.id)}
+        disabled={bulkBusy}
+        aria-label={`Select ${user.name || user.email}`}
+      />
+    ) : null;
+  const runBulk = async (
+    targets: ApiUser[],
+    progress: string,
+    done: string,
+    call: (u: ApiUser) => Promise<Response>,
+  ) => {
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    const toastId = 'users-bulk';
+    let ok = 0;
+    const failed: string[] = [];
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        const u = targets[i];
+        toast.loading(`${progress} ${i + 1} of ${targets.length}…`, { id: toastId });
+        try {
+          const res = await call(u);
+          if (res.status === 401) { toast.dismiss(toastId); handleUnauthorized(); return; }
+          if (res.ok) ok++;
+          else failed.push(u.name || u.email);
+        } catch {
+          failed.push(u.name || u.email);
+        }
+      }
+      toast.dismiss(toastId);
+      if (ok > 0) toast.success(`${ok} ${ok === 1 ? 'user' : 'users'} ${done}`);
+      if (failed.length > 0) {
+        showErrorToast(null, `Couldn't update ${failed.length} ${failed.length === 1 ? 'user' : 'users'}`, {
+          description: failed.slice(0, 3).join(', ') + (failed.length > 3 ? ` +${failed.length - 3} more` : ''),
+        });
+      }
+      setSelectedIds(new Set());
+      refreshLimits();
+      setSeatQuotaRefreshTrigger((prev) => prev + 1);
+      loadUsers({ silent: true });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+  const postUser = (u: ApiUser, action: 'activate' | 'deactivate' | 'resend-welcome') =>
+    fetch(`${API_URL}/users/${u.id}/${action}`, { method: 'POST', headers: { 'Authorization': `Bearer ${getAccessToken()}` } });
+
+  const handleBulkDeactivate = async () => {
+    const targets = selectedUsers.filter((u) => u.is_active);
+    if (targets.length === 0) { toast.info('The selected users are already inactive'); return; }
+    if (!await dialog.confirm({
+      title: `Deactivate ${targets.length} ${targets.length === 1 ? 'user' : 'users'}?`,
+      message: "They will be signed out and can't sign in until you activate them again. The owner and your own account are never included.",
       variant: 'warning',
       confirmText: 'Deactivate',
       cancelText: 'Cancel',
-    })) {
+    })) return;
+    await runBulk(targets, 'Deactivating', 'deactivated', (u) => postUser(u, 'deactivate'));
+  };
+
+  const handleBulkActivate = async () => {
+    const targets = selectedUsers.filter((u) => !u.is_active);
+    if (targets.length === 0) { toast.info('The selected users are already active'); return; }
+    const free = limits && limits.max_users > 0 ? Math.max(0, limits.max_users - limits.current_users) : Infinity;
+    if (isAtLimit || free === 0) {
+      pointToSeatBanner();
+      toast.error("Can't activate: all seats are in use.");
       return;
     }
+    const batch = targets.slice(0, free);
+    if (batch.length < targets.length && !await dialog.confirm({
+      title: 'Not enough free seats',
+      message: `Only ${free} ${free === 1 ? 'seat is' : 'seats are'} free. Activate the first ${batch.length} of the ${targets.length} selected users?`,
+      variant: 'warning',
+      confirmText: `Activate ${batch.length}`,
+      cancelText: 'Cancel',
+    })) return;
+    await runBulk(batch, 'Activating', 'activated', (u) => postUser(u, 'activate'));
+  };
 
-    try {
-      const response = await fetch(`${API_URL}/users/${id}/deactivate`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${getAccessToken()}`,
-        },
-      });
+  const handleBulkResend = async () => {
+    const targets = selectedUsers.filter(isInvited);
+    if (targets.length === 0) { toast.info('None of the selected users is waiting on an invite'); return; }
+    if (!await dialog.confirm({
+      title: `Resend ${targets.length} ${targets.length === 1 ? 'invite' : 'invites'}?`,
+      message: 'Each person gets a new invite with a new temporary password — the one in their earlier invite stops working.',
+      variant: 'warning',
+      confirmText: 'Resend',
+      cancelText: 'Cancel',
+    })) return;
+    await runBulk(targets, 'Sending invite', 're-invited', (u) => postUser(u, 'resend-welcome'));
+  };
 
-      // Handle 401 - logout and redirect
-      if (response.status === 401) {
-        handleUnauthorized();
-        return;
-      }
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        if (errorData.detail?.error === 'LAST_ADMIN_DEACTIVATION_BLOCKED') {
-          showErrorToast(errorData, "Couldn't deactivate user", {
-            description: friendlyErrorMessage(errorData, 'You cannot deactivate the last admin user.'),
-          });
-        } else {
-          showErrorToast({ ...errorData, status: response.status }, "Couldn't deactivate user");
-        }
-        return;
-      }
-
-      toast.success('User deactivated successfully');
-      refreshLimits(); // Refresh user limits count
-      setSeatQuotaRefreshTrigger(prev => prev + 1); // Refresh SeatQuotaCard
-      loadUsers();
-    } catch (error: any) {
-      console.error('Error deactivating user:', error);
-      showErrorToast(error, "Couldn't deactivate user");
-    }
+  // PUT /users/{id} with the role only (no name / email, so no verification code).
+  const handleBulkChangeRole = async () => {
+    const role = availableRoles.find((r) => r.id === bulkRoleId);
+    if (!role) return;
+    const targets = selectedUsers.filter((u) => roleOfUser(u)?.id !== role.id);
+    setBulkRoleOpen(false);
+    setBulkRoleId(null);
+    if (targets.length === 0) { toast.info(`The selected users already have the ${formatRoleName(role.name)} role`); return; }
+    await runBulk(targets, 'Changing role', `moved to ${formatRoleName(role.name)}`, (u) =>
+      fetch(`${API_URL}/users/${u.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getAccessToken()}` },
+        body: JSON.stringify({ role: role.code, role_id: role.id }),
+      }),
+    );
+    loadRoles();
   };
 
   const handleToggleActive = async (user: ApiUser) => {
@@ -1154,8 +1308,9 @@ export default function UserManagement() {
       cancelText: 'Cancel',
     })) return;
 
-    // Pre-check: if activating and already at limit, show clear message
+    // Pre-check: if activating and already at limit, point at the seat notice too
     if (!user.is_active && isAtLimit) {
+      pointToSeatBanner();
       toast.error(`Can't activate ${userName}: user limit exceeded. Please upgrade your plan to activate more users.`, who);
       return;
     }
@@ -1677,6 +1832,16 @@ export default function UserManagement() {
     return <span className="tf-hint">—</span>;
   };
 
+  /** Role picker options: System roles first, then Custom, each under its heading,
+   *  with the role's description as one line under the name. */
+  const roleOptions = (roles: RoleListItem[]) =>
+    [...roles.filter((r) => r.is_system), ...roles.filter((r) => !r.is_system)].map((r) => ({
+      value: String(r.id),
+      label: r.name,
+      group: r.is_system ? 'System roles' : 'Custom roles',
+      description: r.description?.trim() || undefined,
+    }));
+
   /** Add User / Edit User body (prototype `.ux`): details + role on the left,
    *  the chosen role's read-only access on the right. Access is never edited
    *  per person: "Create a role based on …" makes a new role to assign. */
@@ -1720,7 +1885,7 @@ export default function UserManagement() {
               <FilterSelect
                 value={role ? String(role.id) : ''}
                 onChange={(v) => { if (v && !roleLockedReason) onRoleChange(Number(v)); }}
-                options={availableRoles.map((r) => ({ value: String(r.id), label: r.name }))}
+                options={roleOptions(availableRoles)}
                 placeholder={rolesLoaded ? 'Choose a role' : 'Loading roles…'}
                 ariaLabel="Role"
                 disabled={!rolesLoaded || !!roleLockedReason}
@@ -1854,6 +2019,45 @@ export default function UserManagement() {
           </div>
         }
       />
+      {/* Why Invite User is greyed — visible, not only on hover. */}
+      {!canCreateUser && (
+        <p className="-mt-2 mb-4 flex items-center gap-1.5 text-xs font-medium text-warning-strong">
+          <Info className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          You do not have permission to invite users.
+        </p>
+      )}
+
+      {/* All seats in use: what to do next, right above the list. Activation at the
+          limit (row menu or bulk) scrolls here and flashes it. */}
+      {isAtLimit && limits && limits.max_users > 0 && (
+        <div
+          ref={seatBannerRef}
+          tabIndex={-1}
+          role="status"
+          className={`mb-4 flex flex-col gap-2 rounded-xl border border-warning-line bg-warning-subtle px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4 transition-shadow motion-reduce:transition-none ${seatBannerFlash ? 'ring-2 ring-warning-strong ring-offset-2' : ''}`}
+        >
+          <p className="flex items-start gap-2 text-sm text-warning-strong">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              <b className="font-semibold">{limits.current_users} of {limits.max_users} seats used</b>
+              {' — deactivate a user to free a seat or buy more seats.'}
+              {isTrial && ' Add-on seat purchases are only available for paid subscriptions. Please upgrade your plan.'}
+              {!isTrial && !canBuySeats && ` ${SEATS_BLOCKED_MESSAGE}`}
+            </span>
+          </p>
+          {!isTrial && canBuySeats && (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Plus className="w-4 h-4" />}
+              className="shrink-0 self-start sm:self-auto"
+              onClick={() => setShowAddSeatsModal(true)}
+            >
+              Buy More Seats
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Addon card - only shows when quota exhausted, hidden for trial users */}
       {!isTrial && (
@@ -1880,6 +2084,7 @@ export default function UserManagement() {
               { key: 'all', label: 'All users', Icon: UsersIcon, count: totalUsersCount, of: null },
               { key: 'active', label: 'Active', Icon: UserCheck, count: activeUsersCount, of: limits?.max_users === -1 ? '∞' : (limits?.max_users ?? null) },
               { key: 'inactive', label: 'Inactive', Icon: UserX, count: inactiveUsersCount, of: null },
+              { key: 'invited', label: 'Invited', Icon: Send, count: invitedUsersCount, of: null },
               { key: 'dormant', label: 'No sign-in 30+ days', Icon: Clock, count: dormantUsersCount, of: null },
             ] as const).map(({ key, label, Icon, count, of }) => {
               const active = isOverviewCardActive(key);
@@ -2035,6 +2240,39 @@ export default function UserManagement() {
 
       {pageView === 'list' && (
       <>
+      {/* The last load failed but earlier rows are still shown: say so, offer Retry. */}
+      {loadError && !isLoading && users.length > 0 && (
+        <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive-line bg-destructive-subtle px-3 py-2 text-sm text-destructive-strong sm:px-4">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Couldn&apos;t refresh the user list — showing the last loaded users.
+          </span>
+          <Button variant="secondary" size="sm" onClick={() => { void loadUsers(); }}>Retry</Button>
+        </div>
+      )}
+
+      {/* Bulk bar — appears once a row is ticked. */}
+      {canBulk && selectedUsers.length > 0 && (
+        <div role="region" aria-label="Bulk actions" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-brand-blue/20 bg-brand-blue/5 px-3 py-2 sm:px-4">
+          <span className="mr-auto text-sm font-semibold text-brand-blue tabular-nums">
+            {selectedUsers.length} selected
+          </span>
+          {canDisableUser && (
+            <>
+              <Button variant="secondary" size="sm" disabled={bulkBusy} icon={<UserCheck className="h-4 w-4" />} onClick={() => { void handleBulkActivate(); }}>Activate</Button>
+              <Button variant="secondary" size="sm" disabled={bulkBusy} icon={<UserX className="h-4 w-4" />} onClick={() => { void handleBulkDeactivate(); }}>Deactivate</Button>
+            </>
+          )}
+          {canUpdateUser && canAssignRole && (
+            <Button variant="secondary" size="sm" disabled={bulkBusy || !rolesLoaded} icon={<UserCog className="h-4 w-4" />} onClick={() => { setBulkRoleId(null); setBulkRoleOpen(true); }}>Change role</Button>
+          )}
+          {canUpdateUser && selectedUsers.some(isInvited) && (
+            <Button variant="secondary" size="sm" disabled={bulkBusy} icon={<Send className="h-4 w-4" />} onClick={() => { void handleBulkResend(); }}>Resend invite</Button>
+          )}
+          <Button variant="ghost" size="sm" disabled={bulkBusy} onClick={() => setSelectedIds(new Set())}>Clear</Button>
+        </div>
+      )}
+
       {/* Users Table. Phones: no outer frame — the user cards sit straight on the page. */}
       <div className="tf-card tf-round-edges max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:shadow-none max-sm:ring-0">
         {isLoading ? (
@@ -2050,7 +2288,7 @@ export default function UserManagement() {
                     <Skeleton className="h-4 w-28" />
                     <Skeleton className="h-3 w-40 max-w-full" />
                   </div>
-                  <Skeleton className="h-6 w-11 rounded-full" />
+                  <Skeleton className="h-5 w-14 rounded-full" />
                 </div>
                 <Skeleton className="h-6 w-24 rounded-full" />
                 <Skeleton className="h-3 w-44" />
@@ -2103,6 +2341,16 @@ export default function UserManagement() {
             <table className="w-full">
               <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
                 <tr>
+                  {canBulk && (
+                    <th className="tf-th-cell w-10 pl-4 pr-0 text-left tf-th">
+                      <Checkbox
+                        checked={pageAllSelected ? true : pageSomeSelected ? 'indeterminate' : false}
+                        onCheckedChange={togglePageSelected}
+                        disabled={bulkBusy || pageSelectable.length === 0}
+                        aria-label="Select all users on this page"
+                      />
+                    </th>
+                  )}
                   <th className="tf-th-cell text-center tf-th" aria-sort={ariaSort(userSort, 'id')}>
                     <SortableHeader label="User ID" column="id" sort={userSortWithReset} />
                   </th>
@@ -2137,6 +2385,7 @@ export default function UserManagement() {
                     data-row-selected={open || undefined}
                     className={`cursor-pointer transition-colors ${open ? 'bg-brand-blue/[0.08] hover:bg-brand-blue/[0.12]' : 'hover:bg-[var(--raw-fafbfc)] dark:hover:bg-brand-blue/5'}`}
                   >
+                    {canBulk && <td className="w-10 py-2.5 pl-4 pr-0 lg:py-3">{renderSelectBox(user)}</td>}
                     <td className="px-3 xl:px-4 2xl:px-5 py-2.5 lg:py-3">
                       <div className="flex items-center gap-2">
                       <IconButton bare label={open ? 'Hide details' : 'Show details'} tooltip={open ? 'Hide details' : 'Show access and created date'}
@@ -2204,7 +2453,7 @@ export default function UserManagement() {
                       })()}
                     </td>
                     <td className="tf-td">
-                      {renderUserStatus(user, true)}
+                      {renderUserStatus(user)}
                     </td>
                     <td className="tf-td whitespace-nowrap">
                       {user.last_login ? (
@@ -2219,7 +2468,7 @@ export default function UserManagement() {
                   </tr>
                   {open && (
                     <tr id={`user-details-${user.id}`} className="bg-slate-50/70 dark:bg-slate-800/40">
-                      <td colSpan={7} className="py-4 pl-10 pr-6 xl:pl-14">
+                      <td colSpan={canBulk ? 8 : 7} className="py-4 pl-10 pr-6 xl:pl-14">
                         <div className="border-l-2 border-brand-blue/25 pl-5">
                           {renderUserDetails(user)}
                         </div>
@@ -2234,14 +2483,9 @@ export default function UserManagement() {
                     400px box. colSpan covers every column. */}
                 {filteredUsers.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="p-0">
+                    <td colSpan={canBulk ? 8 : 7} className="p-0">
                       <div className={TABLE_EMPTY_PANEL_CLASS}>
-                        <EmptyState
-                          icon={UserCog}
-                          title="No users found"
-                          description="Try adjusting your search, or invite a new teammate to get started."
-                          action={isUserListNarrowed ? { label: 'Clear filters', onClick: clearUserFilters, variant: 'secondary' } : undefined}
-                        />
+                        {renderUsersEmpty()}
                       </div>
                     </td>
                   </tr>
@@ -2264,6 +2508,8 @@ export default function UserManagement() {
                   key={user.id}
                   /* Toggle + four icons would crush the name on the name row. */
                   actionsBelow
+                  select={canBulk ? renderSelectBox(user) ?? undefined : undefined}
+                  selected={selectedIds.has(user.id)}
                   idBadge={
                     user.user_display_id ? (
                       <button
@@ -2287,7 +2533,7 @@ export default function UserManagement() {
                     <>
                       {renderYouTag(user)}
                       {renderRoleBadge(user, `min-w-0 px-2 py-0.5 text-2xs sm:px-2.5 sm:py-1 sm:text-xs`)}
-                      {!user.last_login && <span className="tf-badge shrink-0 bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
+                      {!user.last_login && !isInvited(user) && <span className="tf-badge shrink-0 bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
                     </>
                   }
                   meta={[
@@ -2306,8 +2552,8 @@ export default function UserManagement() {
                     },
                   ]}
                   actions={
-                    /* Bottom row under a divider (as the JD card's footer): the Active switch
-                       with its word on the left, the four icon buttons on the right — before,
+                    /* Bottom row under a divider (as the JD card's footer): the status badge
+                       on the left, the icon buttons on the right — before,
                        everything sat at the right end with an empty gap on the left. */
                     <div className="flex w-full items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60">
                       <div className="shrink-0">{renderUserStatus(user)}</div>
@@ -2341,12 +2587,7 @@ export default function UserManagement() {
         {/* Below lg only — from lg up the message renders inside the table body. */}
         {!isLoading && filteredUsers.length === 0 && (
           <div className="lg:hidden">
-            <EmptyState
-              icon={UserCog}
-              title="No users found"
-              description="Try adjusting your search, or invite a new teammate to get started."
-              action={isUserListNarrowed ? { label: 'Clear filters', onClick: clearUserFilters, variant: 'secondary' } : undefined}
-            />
+            {renderUsersEmpty()}
           </div>
         )}
 
@@ -2405,7 +2646,7 @@ export default function UserManagement() {
               locked: !selectedRoleId,
               title: !selectedRoleId ? 'Choose a role' : undefined,
               disabled: isSaving || !emailCheckResult.available || isCheckingEmail,
-              icon: isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />,
+              icon: isSaving ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <Send className="w-4 h-4" />,
             },
           ]}
         >
@@ -2460,7 +2701,7 @@ export default function UserManagement() {
                   )}
                   {isCheckingEmail && (
                     <div className="mt-2 flex items-center gap-2 tf-body-muted">
-                      <Loader2 className="w-4 h-4 animate-spin text-brand-blue" />
+                      <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none text-brand-blue" />
                       <span>Validating email...</span>
                     </div>
                   )}
@@ -2508,7 +2749,7 @@ export default function UserManagement() {
               locked: !editSelectedRoleId,
               title: !editSelectedRoleId ? 'Choose a role' : !hasEditChanges ? 'No changes to save' : undefined,
               disabled: isSaving || !hasEditChanges,
-              icon: isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : undefined,
+              icon: isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" /> : undefined,
             },
           ]}
         >
@@ -2640,7 +2881,7 @@ export default function UserManagement() {
               label: 'Set Password',
               onClick: () => handleSetPasswordDirect(resetPwUser),
               disabled: resetPwSubmitting,
-              icon: resetPwSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined,
+              icon: resetPwSubmitting ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : undefined,
             },
           ]}
         >
@@ -2653,7 +2894,7 @@ export default function UserManagement() {
                     className="w-full text-left p-4 rounded-xl ring-1 ring-gray-200 dark:ring-slate-600 hover:ring-warning-line hover:bg-warning-subtle/50 dark:hover:bg-slate-700/50 transition-all disabled:opacity-60"
                   >
                     <div className="flex items-center gap-3">
-                      {resetPwSubmitting ? <Loader2 className="w-5 h-5 animate-spin text-warning flex-shrink-0" /> : <Mail className="w-5 h-5 text-warning flex-shrink-0" />}
+                      {resetPwSubmitting ? <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none text-warning flex-shrink-0" /> : <Mail className="w-5 h-5 text-warning flex-shrink-0" />}
                       <div>
                         <p className="tf-row-name">{resetPwSubmitting ? 'Sending…' : 'Email a temporary password'}</p>
                         <p className="tf-meta mt-0.5">Sends a temp password to the user and forces a reset on next login. You never see it.</p>
@@ -2748,6 +2989,38 @@ export default function UserManagement() {
         defaultFormat="xlsx"
         onExport={handleExportUsers}
       />
+
+      {/* Bulk Change role — one PUT /users/{id} per selected user (role only). */}
+      {bulkRoleOpen && (
+        <AppModal
+          open
+          size="sm"
+          mobileSheet
+          zIndexClass="z-50"
+          onCancel={() => { setBulkRoleOpen(false); setBulkRoleId(null); }}
+          icon={<UserCog />}
+          title="Change role"
+          subtitle={`For ${selectedUsers.length} selected ${selectedUsers.length === 1 ? 'user' : 'users'}. Their access changes to the new role's access.`}
+          actions={[
+            {
+              label: 'Change role',
+              onClick: () => { void handleBulkChangeRole(); },
+              disabled: !bulkRoleId || bulkBusy,
+            },
+          ]}
+        >
+          <Label className="mb-1.5">Role</Label>
+          <FilterSelect
+            value={bulkRoleId ? String(bulkRoleId) : ''}
+            onChange={(v) => { if (v) setBulkRoleId(Number(v)); }}
+            // The owner role is never handed out in bulk (one owner per tenant).
+            options={roleOptions(availableRoles.filter((r) => (r.code || '').toLowerCase() !== 'tenant_admin'))}
+            placeholder="Choose a role"
+            ariaLabel="New role"
+            className="w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-1 sm:py-1 px-3 sm:px-3 rounded-md sm:rounded-md border-input"
+          />
+        </AppModal>
+      )}
 
       {/* Add Seats Modal - opens when user limit is exhausted */}
       <AddSeatsModal
@@ -2847,7 +3120,7 @@ export default function UserManagement() {
             label: 'Verify & Save',
             onClick: () => identityOtp && handleUpdateUser({ code: identityOtpCode.trim(), requestId: identityOtp.requestId }),
             disabled: isSaving || identityOtpBusy || identityOtpCode.trim().length < 6,
-            icon: isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : undefined,
+            icon: isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" /> : undefined,
           },
         ]}
       >

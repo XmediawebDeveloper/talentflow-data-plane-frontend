@@ -137,6 +137,9 @@
 .tf-step-pulse-dot {
   animation: tf-step-pulse-dot 1.4s ease-in-out infinite;
 }
+@media (prefers-reduced-motion: reduce) {
+  .tf-step-pulse-dot { animation: none; }
+}
 
 /* "Click me next": a call-to-action that has to be noticed before anything
    else can happen (the candidate System Check's Run Checks button, before the

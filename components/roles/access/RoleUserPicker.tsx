@@ -46,10 +46,12 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
   const listRef = useRef<HTMLUListElement>(null);
   const locked = !!lockedReason;
 
-  // Load the full list once, the first time it opens (a failed load retries on the next open).
+  // Load the full list once, the first time it opens (a failed load retries on the next open or on Retry).
   const inFlight = useRef(false);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
+  // Bumped by the Retry button to load again without closing the list.
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open || locked || everyone || inFlight.current) return;
     inFlight.current = true;
@@ -69,7 +71,7 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
         inFlight.current = false;
         if (mounted.current) setLoading(false);
       });
-  }, [open, locked, everyone]);
+  }, [open, locked, everyone, attempt]);
 
   useEffect(() => {
     if (!open) return;
@@ -128,7 +130,7 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
           style={{ outline: 'none' }}
           className="min-w-0 flex-1 border-0 bg-transparent text-gray-900 outline-none placeholder:text-gray-500 dark:text-slate-100"
         />
-        {loading && open && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gray-500" aria-hidden />}
+        {loading && open && <Loader2 className="h-4 w-4 shrink-0 animate-spin text-gray-500 motion-reduce:animate-none" aria-hidden />}
       </label>
 
       {open && !locked && (
@@ -153,7 +155,18 @@ export default function RoleUserPicker({ value, onChange, roleNames, lockedReaso
                 ))}
               </li>
             )}
-            {failed && <li className="px-3 py-2 text-[13px] text-red-600">Couldn&apos;t load people. Close and open the list to try again.</li>}
+            {failed && (
+              <li className="flex items-center justify-between gap-2 px-3 py-2 text-[13px] text-destructive">
+                <span>Couldn&apos;t load people.</span>
+                <button
+                  type="button"
+                  onClick={() => setAttempt((n) => n + 1)}
+                  className="shrink-0 rounded font-semibold text-brand-blue hover:underline focus-visible:ring-2 focus-visible:ring-brand-blue/40 dark:text-blue-300"
+                >
+                  Retry
+                </button>
+              </li>
+            )}
             {everyone && matches.length === 0 && (
               <li className="px-3 py-2 text-[13px] text-gray-500 dark:text-slate-400">{query.trim() ? 'No one matches' : 'No people to show'}</li>
             )}

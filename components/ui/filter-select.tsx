@@ -18,6 +18,8 @@ export interface FilterSelectOption {
   title?: string;
   /** Consecutive options sharing a group render under one heading (like <optgroup>). */
   group?: string;
+  /** One muted line under the option in the open list (not repeated in the closed field). */
+  description?: string;
 }
 
 export default function FilterSelect({
@@ -75,7 +77,12 @@ export default function FilterSelect({
       title={o.title ?? o.label}
       className={`${inPanel ? '*:[span]:last:min-w-0 ' : ''}rounded-lg text-gray-700 dark:text-slate-300 focus:bg-brand-blue/[0.06] focus:text-brand-blue data-[state=checked]:font-medium data-[state=checked]:text-brand-blue`}
     >
-      {inPanel ? <span className="block min-w-0 truncate">{o.label}</span> : o.label}
+      {inPanel ? <span className="block min-w-0 truncate">{o.label}</span> : o.description ? (
+        <span className="flex min-w-0 flex-col items-start">
+          <span>{o.label}</span>
+          <span className="line-clamp-1 text-xs font-normal text-gray-500 dark:text-slate-400 in-data-[slot=select-trigger]:hidden">{o.description}</span>
+        </span>
+      ) : o.label}
     </SelectItem>
   );
 
