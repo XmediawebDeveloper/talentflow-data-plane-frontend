@@ -34,6 +34,8 @@ interface ResumeVersion {
   professional_summary?: string;
   /** Archived on its own or with the resume (GET /resumes/{id}/versions). */
   is_archived?: boolean;
+  /** The row the lists show for this candidate. */
+  is_latest_version?: boolean;
 }
 
 interface MatchedCandidate {
@@ -75,6 +77,11 @@ export default function ResumeVersionsModal({
   selectedVersionId,
 }: ResumeVersionsModalProps) {
   const { isTenantAdmin, hasPermissionCode } = useAuth();
+  /* "All versions" archives the resume by flagging only its latest row; the
+     older versions ride along unflagged. So an archived latest row means
+     every version is archived: tagged as such, and not applied to a job. */
+  const wholeResumeArchived = versions.some((v) => v.is_latest_version && v.is_archived);
+  const isArchivedVersion = (v: ResumeVersion) => !!v.is_archived || wholeResumeArchived;
   // Viewing isn't downloading (2026-11-10).
   const canDownload = canDownloadSomeResumes({ isTenantAdmin, hasPermissionCode });
   /* Choosing is offered whenever a handler exists and the whole dialog isn't
@@ -308,7 +315,7 @@ export default function ResumeVersionsModal({
                               Latest
                             </span>
                           )}
-                          {version.is_archived && (
+                          {isArchivedVersion(version) && (
                             <span className="px-2 py-0.5 bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/30 rounded text-xs font-medium dark:text-orange-300">
                               Archived
                             </span>
@@ -376,7 +383,7 @@ export default function ResumeVersionsModal({
                         </IconButton>
                         {/* Read it, then act on it — the eye leads. Not for an
                             archived version: unarchive it first. */}
-                        {onApplyToJob && !version.is_archived && (
+                        {onApplyToJob && !isArchivedVersion(version) && (
                           <IconButton bare label="Apply to Job" tooltip={onApplyToJobDisabled ? (onApplyToJobDisabledReason || 'You do not have permission to score resumes') : 'Apply to Job'}
                             onClick={(e) => {
                               e.stopPropagation();
