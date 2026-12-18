@@ -2726,11 +2726,6 @@ Best regards`);
                   <p className="tf-body-secondary">Choose which version to apply for the job</p>
                 </div>
               </div>
-              <IconButton bare label="Close"
-                onClick={() => setShowVersionSelectModal(false)}
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-                <X className="w-5 h-5 text-gray-500" />
-              </IconButton>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
