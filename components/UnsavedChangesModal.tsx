@@ -1,8 +1,7 @@
 'use client';
 
-import { FileText, AlertCircle, Info, Save, Loader2, X } from 'lucide-react';
+import { FileText, AlertCircle, Info, Save, Loader2 } from 'lucide-react';
 import { ModalA11y } from '@/components/ui/modal-a11y';
-import { IconButton } from '@/components/ui/icon-button';
 
 export interface UnsavedChangesModalProps {
   isOpen: boolean;
@@ -13,7 +12,7 @@ export interface UnsavedChangesModalProps {
   infoText?: string;
   discardLabel?: string;
   saveLabel?: string;
-  /** Close without choosing — the X. Leaves the user where they are. */
+  /** Close without choosing — the Cancel button. Leaves the user where they are. */
   onClose: () => void;
   onDiscard: () => void;
   onSave: () => void;
@@ -52,16 +51,8 @@ export default function UnsavedChangesModal({
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-[10000] flex items-center justify-center p-4 sm:p-6 max-sm:items-end max-sm:p-0">
       <div className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-xl animate-scale-in overflow-hidden tf-round-edges max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0">
-        <IconButton bare label="Close"
-          onClick={onClose}
-          disabled={isSaving}
-          className="absolute top-5 right-5 z-10 p-1.5 text-gray-500 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-gray-600 dark:hover:text-slate-300 rounded-lg transition-colors disabled:opacity-50"
-        >
-          <X className="w-5 h-5" />
-        </IconButton>
-
         <div className="p-6 sm:p-8">
-          <div className="flex items-center gap-4 pr-10">
+          <div className="flex items-center gap-4">
             {/* Icon badge — decorative, so the heading (not the icon) is what
                 a screen reader announces. */}
             <div aria-hidden className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-brand-orange/10">
@@ -85,6 +76,13 @@ export default function UnsavedChangesModal({
           </div>
 
           <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <button
+              onClick={onClose}
+              disabled={isSaving}
+              className="tf-btn tf-btn-secondary px-5 py-2.5 border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-brand-blue/30 transition-colors whitespace-normal gap-0"
+            >
+              Cancel
+            </button>
             <button
               onClick={onDiscard}
               disabled={isSaving}

@@ -22,7 +22,6 @@ import { TicketDrawer } from './ui';
 import TableView from './TableView';
 import KanbanView from './KanbanView';
 import CreateTicketDialog from './CreateTicketDialog';
-import { CHAT_THEME } from '@/lib/constants/chatTheme';
 
 type Tab = Scope | 'disputes';
 const VIEW_KEY = 'support-tickets:view';
@@ -141,8 +140,7 @@ export default function SupportDesk() {
         : 'Ask for units back when a session failed because of a platform problem.';
 
   return (
-    // Same Info-blue palette as Chat: CHAT_THEME re-points brand-blue inside this page (the ticket drawer too).
-    <div className="tf-page" style={CHAT_THEME}>
+    <div className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
           <PageBreadcrumb className="mb-4 md:mb-6" items={

@@ -10,6 +10,7 @@ import { criterionScoringLabel, requirementBadge } from '@/lib/utils/scoringCrit
 import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import ExtractedDataSummary from '@/components/jobs/ExtractedDataSummary';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 /**
  * ONE JD's Overview sections, exactly as the Job Details page lays them out.
@@ -141,7 +142,7 @@ export default function JDOverviewSections({
               </h2>
               <div className="h-px bg-gray-200 dark:bg-slate-700 mb-3" />
               <div className="markdown-content prose prose-sm max-w-none text-gray-700 dark:text-slate-300">
-                <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+                <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>
                   {stripEmptyCertifications(jd.description)}
                 </ReactMarkdown>
               </div>
@@ -166,7 +167,7 @@ export default function JDOverviewSections({
               Visible to candidates
             </span>
           </div>
-          <p className="tf-body-secondary whitespace-pre-wrap">{jd.additional_details}</p>
+          <p className="tf-body-secondary whitespace-pre-wrap"><LinkifiedText text={jd.additional_details} /></p>
         </div>
       )}
 
