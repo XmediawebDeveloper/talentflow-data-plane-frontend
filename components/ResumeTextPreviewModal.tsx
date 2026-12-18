@@ -485,7 +485,12 @@ export default function ResumeTextPreviewModal({
                   /* pdf.js render — every link in the PDF opens in a new tab,
                      so clicking a candidate's LinkedIn/GitHub never navigates
                      away from Talent72. */
-                  <div className="w-full h-full overflow-y-auto">
+                  /* The scrollbar's space is kept from the start: the viewer sizes
+                     each page to this box's width once, so a scrollbar appearing
+                     afterwards made the page 15px too wide - a sideways scrollbar
+                     and an off-centre page (Windows, classic scrollbars). Both
+                     edges, so the page stays centred in the card. */
+                  <div className="w-full h-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable_both-edges]">
                     <PdfDocumentViewer
                       key={effectiveDocumentUrl}
                       url={effectiveDocumentUrl}
