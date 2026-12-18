@@ -150,7 +150,7 @@ export default function UnarchiveResumeDialog({
               {rows.map((r, i) => {
                 const archived = isArchived(r);
                 const on = chosen.includes(r.id);
-                const title = `Version ${r.version}${i === 0 ? ' · Latest' : ''}${archived ? ' · Archived' : ' · Active'}`;
+                const title = `Version ${r.version}${(rows.some((o) => o.is_latest_version) ? r.is_latest_version : i === 0) ? ' · Latest' : ''}${archived ? ' · Archived' : ' · Active'}`;
                 return (
                   <label
                     key={r.id}
