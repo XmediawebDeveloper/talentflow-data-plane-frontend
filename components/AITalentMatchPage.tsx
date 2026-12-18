@@ -1380,7 +1380,7 @@ export default function AITalentMatchPage({
     date_to: candidateFilterDateTo || undefined,
     band: candidateRatingBand ?? undefined,
     scored: candidateFilterScored || undefined,
-    scored_scope: candidateFilterScored && historyPageView === 'resumes' ? 'any' : undefined,
+    scored_scope: candidateFilterScored && historyPageView === 'resumes' ? ('any' as const) : undefined,
     cid: debouncedCandidateCid.trim() || undefined,
     job_code: debouncedCandidateJobCode.trim() || undefined,
     skills: debouncedCandidateSkills.trim() || undefined,
