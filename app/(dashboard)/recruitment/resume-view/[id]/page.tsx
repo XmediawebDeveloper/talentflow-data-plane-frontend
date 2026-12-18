@@ -220,8 +220,8 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import CandidateActivityCard from '@/components/resumes/CandidateActivityCard';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import {
@@ -955,13 +955,13 @@ Best regards`);
   /* No version: the resume (every version) goes, and the page with it. One
      version: if it is the one on screen the page goes back to the list; else
      the page re-reads, with that version gone from its history. */
-  const confirmDelete = async (version?: DeleteResumeVersionTarget) => {
+  const confirmDelete = async (versions?: DeleteResumeVersionTarget[]) => {
     setDeleteOpen(false);
     try {
-      if (version) {
-        await resumeService.delete(version.id, { onlyThisVersion: true });
-        toast.success(`Version ${version.version} deleted`);
-        if (version.id === resumeId) router.push('/recruitment/resume-database?tab=my-resumes');
+      if (versions?.length) {
+        await deleteResumeVersions(versions);
+        toast.success(`${versionsLabel(versions)} deleted`);
+        if (versions.some((v) => v.id === resumeId)) router.push('/recruitment/resume-database?tab=my-resumes');
         else void fetchResume();
         return;
       }
@@ -969,7 +969,7 @@ Best regards`);
       toast.success('Resume deleted');
       router.push('/recruitment/resume-database?tab=my-resumes');
     } catch (err) {
-      showErrorToast(err, version ? `Couldn't delete version ${version.version}` : "Couldn't delete the resume");
+      showErrorToast(err, versions?.length ? `Couldn't delete ${versionsLabel(versions).toLowerCase()}` : "Couldn't delete the resume");
     }
   };
 
@@ -979,14 +979,14 @@ Best regards`);
   /* One version (the popup's version picker), as Delete does it: if it is the
      one on screen the page shows it archived; else the page re-reads, the
      version on screen staying active. */
-  const confirmArchive = async (version?: ArchiveResumeVersionTarget) => {
+  const confirmArchive = async (versions?: ArchiveResumeVersionTarget[]) => {
     setArchiveOpen(false);
     if (!resume) return;
     try {
-      if (version) {
-        const folderId = await archiveResumeToArchivedFolder(version.id, resume.folderId || null, undefined, { onlyThisVersion: true });
-        toast.success(`Version ${version.version} archived`);
-        if (version.id === resumeId) setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
+      if (versions?.length) {
+        const folderId = await archiveResumeVersions(versions, resume.folderId || null);
+        toast.success(`${versionsLabel(versions)} archived`);
+        if (versions.some((v) => v.id === resumeId)) setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
         else void fetchResume();
         return;
       }
@@ -2933,14 +2933,14 @@ Best regards`);
       )}
 
       {archiveOpen && (
-        <ArchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setArchiveOpen(false)} onConfirm={(version) => void confirmArchive(version)} />
+        <ArchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setArchiveOpen(false)} onConfirm={(versions) => void confirmArchive(versions)} />
       )}
       <DeleteResumeDialog
         open={deleteOpen}
         names={[getCandidateName()]}
         resumeId={resumeId}
         onCancel={() => setDeleteOpen(false)}
-        onConfirm={(version) => void confirmDelete(version)}
+        onConfirm={(versions) => void confirmDelete(versions)}
       />
 
       {isShareModalOpen && (

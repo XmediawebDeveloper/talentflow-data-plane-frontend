@@ -17,8 +17,8 @@ import type { Folder as TableFolder } from '@/lib/types/types';
 import ResumeTable from './ResumeTable';
 import MoveToFolderList from '@/components/resumes/MoveToFolderList';
 import { MAX_FOLDER_DEPTH } from '@/components/FolderTree';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
 import FolderTree, { FOLDER_NAME_MAX_LENGTH } from './FolderTree';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
@@ -639,17 +639,18 @@ export default function SelectSourceModal({
 
   // `version`: one version picked in the Archive popup — only it is archived
   // and the row stays (another version becomes the latest), as Delete does.
-  const handleArchiveResume = async (resumeId: string, version?: ArchiveResumeVersionTarget) => {
+  const handleArchiveResume = async (resumeId: string, versions?: ArchiveResumeVersionTarget[]) => {
     try {
       // Same destination as My Resumes: flagged AND filed into the one
       // Archived Resumes folder, not left in its folder with just the flag.
-      await archiveResumeToArchivedFolder(version?.id ?? resumeId, rowOf(resumeId)?.folder_id, undefined, { onlyThisVersion: !!version });
+      if (versions?.length) await archiveResumeVersions(versions, rowOf(resumeId)?.folder_id);
+      else await archiveResumeToArchivedFolder(resumeId, rowOf(resumeId)?.folder_id, undefined, { onlyThisVersion: false });
       setSelectedResumes(prev => prev.filter(id => id !== resumeId));
-      toast.success(version ? `Version ${version.version} archived` : 'Resume archived');
+      toast.success(versions?.length ? `${versionsLabel(versions)} archived` : 'Resume archived');
       await fetchData();
       refreshTabCounts();
     } catch (error: any) {
-      showErrorToast(error, version ? `Couldn't archive version ${version.version}` : "Couldn't archive the resume");
+      showErrorToast(error, versions?.length ? `Couldn't archive ${versionsLabel(versions).toLowerCase()}` : "Couldn't archive the resume");
     }
   };
 
@@ -690,20 +691,20 @@ export default function SelectSourceModal({
     }
   };
 
-  const handleConfirmDeleteResume = async (version?: DeleteResumeVersionTarget) => {
+  const handleConfirmDeleteResume = async (versions?: DeleteResumeVersionTarget[]) => {
     if (!deleteResumeTarget) return;
     const { ids } = deleteResumeTarget;
     setDeleteResumeTarget(null);
-    if (version) {
-      // Just one version: the candidate stays, another version becomes the latest.
+    if (versions?.length) {
+      // Some versions: the candidate stays, another version becomes the latest.
       try {
-        await resumeService.delete(version.id, { onlyThisVersion: true });
+        await deleteResumeVersions(versions);
         dropFromSelections(ids);
-        toast.success(`Version ${version.version} deleted`);
+        toast.success(`${versionsLabel(versions)} deleted`);
         await fetchData();
         refreshTabCounts();
       } catch (error: any) {
-        showErrorToast(error, `Couldn't delete version ${version.version}`);
+        showErrorToast(error, `Couldn't delete ${versionsLabel(versions).toLowerCase()}`);
       }
       return;
     }
@@ -2129,7 +2130,7 @@ export default function SelectSourceModal({
           name={archiveOne.name}
           resumeId={archiveOne.id}
           onCancel={() => setArchiveOne(null)}
-          onConfirm={(version) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResume(id, version); }}
+          onConfirm={(versions) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResume(id, versions); }}
         />
       )}
 
