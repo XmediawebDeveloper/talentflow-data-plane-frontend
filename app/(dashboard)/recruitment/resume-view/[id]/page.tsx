@@ -2750,7 +2750,16 @@ Best regards`);
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <File className="w-4 h-4 text-gray-500" />
-                        <span className="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere]">{resume.fileName || 'Current Version'}</span>
+                        {/* The active version's number, like the rows below; the
+                            file name alone when the number isn't known. */}
+                        {resume.versions.find(v => v.id === resumeId)?.version ? (
+                          <>
+                            <span className="whitespace-nowrap font-medium text-gray-900">Version {resume.versions.find(v => v.id === resumeId)?.version}</span>
+                            {resume.fileName && <span className="min-w-0 tf-meta [overflow-wrap:anywhere]">({resume.fileName})</span>}
+                          </>
+                        ) : (
+                          <span className="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere]">{resume.fileName || 'Current Version'}</span>
+                        )}
                         <span className="tf-badge bg-green-100 text-green-700">Current</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-meta mt-1">
