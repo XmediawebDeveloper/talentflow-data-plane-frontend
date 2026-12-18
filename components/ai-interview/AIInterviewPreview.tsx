@@ -7,10 +7,10 @@ import {
   ArrowLeft, CheckCircle2, Loader2, Clock, Shield, Users,
   Brain, Video, Globe, Timer, Layers, Settings,
   ChevronRight, ChevronDown, CheckCircle, ClipboardList, Mic, Pencil, Play, Eye,
-  Share2, ArrowRight,
+  Share2, ArrowRight, AlertCircle, RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { showErrorToast } from '@/lib/utils/errorToast';
+import { errorNextStep, showErrorToast } from '@/lib/utils/errorToast';
 import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE } from '@/lib/services/aiInterviewService';
 import { Button } from '@/components/ui/button';
 import type {
@@ -18,8 +18,7 @@ import type {
   AIInterviewRoundConfig,
   AIInterviewHRQuestion,
 } from '@/lib/services/aiInterviewService';
-import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import AppModal from '@/components/ui/app-modal';
 import { getPriorityLabel } from '@/lib/constants/aiInterviewPriority';
 import { modeFromDuration } from '@/lib/constants/aiInterviewMode';
 import { AIInterviewStepIndicator, useBreadcrumbOffset } from './AIInterviewStepIndicator';
@@ -74,6 +73,10 @@ interface ParsedInstructions {
 
 
 const CURRENT_STEP = 4 as const;
+
+/* The section names Configure and Clusters show ("Must-Have Skills"). */
+const MTH_LABEL = 'Must-Have';
+const NTH_LABEL = 'Nice-to-Have';
 
 function getTimedModeAllocation(nthEnabled: boolean, hrEnabled: boolean) {
   if (!nthEnabled && !hrEnabled) {
@@ -157,12 +160,14 @@ function PriorityBadge({ p }: { p: number }) {
 function SectionCard({
   title,
   icon: Icon,
+  subtitle,
   badge,
   action,
   defaultOpen = true,
   children,
 }: {
   title: string;
+  subtitle?: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: React.ReactNode;
   action?: React.ReactNode;
@@ -176,7 +181,14 @@ function SectionCard({
         <div className="w-10 h-10 rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
           <Icon className="w-5 h-5 text-brand-blue" />
         </div>
-        <h3 className="min-w-0 break-words tf-row-title tracking-tight">{title}</h3>
+        {subtitle ? (
+          <div className="min-w-0">
+            <h3 className="min-w-0 break-words tf-row-title tracking-tight">{title}</h3>
+            <p className="tf-hint mt-0.5">{subtitle}</p>
+          </div>
+        ) : (
+          <h3 className="min-w-0 break-words tf-row-title tracking-tight">{title}</h3>
+        )}
         {badge}
         <div className="ml-auto flex items-center gap-2">
           {action}
@@ -186,7 +198,7 @@ function SectionCard({
             aria-expanded={open}
             className="flex items-center justify-center w-7 h-7 rounded-lg text-gray-500 hover:text-brand-blue hover:bg-brand-blue/5 transition-colors"
           >
-            <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`w-4 h-4 transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
           </IconButton>
         </div>
       </div>
@@ -196,14 +208,15 @@ function SectionCard({
 }
 
 /** "This is wrong" → the step that can fix it. */
-function EditInConfigureButton({ onClick }: { onClick: () => void }) {
+function EditInConfigureButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-brand-blue border border-brand-blue/30 rounded-lg hover:bg-brand-blue/5 hover:border-brand-blue transition-colors"
+      aria-label={label}
+      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-brand-blue border border-brand-blue/30 rounded-lg hover:bg-brand-blue/5 hover:border-brand-blue transition-colors focus-visible:ring-2 focus-visible:ring-brand-blue/40"
     >
-      <Pencil className="w-3.5 h-3.5" />
+      <Pencil className="w-3.5 h-3.5" aria-hidden />
       Edit
     </button>
   );
@@ -274,6 +287,9 @@ export default function AIInterviewPreview() {
      the review covers what the candidate will actually be transcribed by. */
   const [sttModel, setSttModel] = useState<string | undefined>(undefined);
   const [publishing, setPublishing] = useState(false);
+  /* The last publish attempt's failure, shown above the footer with Retry
+     until the next attempt. */
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
   /* The intro video opens in a dialog from the Settings row. */
   const [showVideoPreview, setShowVideoPreview] = useState(false);
@@ -440,6 +456,23 @@ export default function AIInterviewPreview() {
     (sum, r) => sum + (timedPreviewDurations[r.type] ?? r.duration_minutes), 0,
   );
 
+  /* What would publish a broken interview, worked out from the loaded config
+     only (the Clusters step's own checks): an enabled skills section with no
+     clusters, or a cluster with no skills. Publish stays disabled while any
+     remain, and the reasons sit above the footer. */
+  const publishBlockers: string[] = [];
+  if (mthRound?.enabled && mthClusters.length === 0) {
+    publishBlockers.push(`${MTH_LABEL} Skills have no clusters. Add them in Clusters before publishing.`);
+  }
+  if (nthRound?.enabled && nthClusters.length === 0) {
+    publishBlockers.push(`${NTH_LABEL} Skills are on but have no clusters. Add them in Clusters or turn the section off.`);
+  }
+  const emptyClusterCount = [...mthClusters, ...(nthRound?.enabled ? nthClusters : [])]
+    .filter(c => !Array.isArray(c.skills) || c.skills.length === 0).length;
+  if (emptyClusterCount > 0) {
+    publishBlockers.push(`${emptyClusterCount} cluster${emptyClusterCount > 1 ? 's have' : ' has'} no skills. Each cluster must contain at least one skill.`);
+  }
+
   /**
    * Where leaving this flow lands. A recruiter who started on a JD's Job
    * Details page — including via that page's draft prompt — came here to finish
@@ -462,19 +495,14 @@ export default function AIInterviewPreview() {
 
   const handlePublish = async () => {
     setPublishing(true);
+    setPublishError(null);
     try {
       // The backend applies the pending edits first, then publishes.
       await aiInterviewService.publishConfig(id);
       endEditSession(id);
       setShowConfirm(false);
-      /* In the popup, publishing ends the flow there — as the Assessment
-         Configure popup does: the record goes back to the version list. */
-      if (wizardNav) {
-        toast.success('AI interview published successfully.');
-        wizardNav.exit();
-        return;
-      }
-      /* Stay here and show the published screen — it is where the recruiter
+      /* Stay here and show the published screen — in the popup too, where
+         Done closes it (the host then re-reads its list). It is where the recruiter
          invites the first candidates from. The list page used to receive a
          `?published=1` redirect and raise a self-closing dialog, which read as
          an interruption on a page they had not chosen to go to. The record is
@@ -482,11 +510,16 @@ export default function AIInterviewPreview() {
       setInterview(prev => (prev ? { ...prev, status: 'published' } : prev));
       setPublished(true);
     } catch (err) {
-      showErrorToast(err, "Couldn't publish AI interview");
+      setPublishError(errorNextStep(err));
+      showErrorToast(err, "Couldn't publish AI interview", { retry: () => { void retryPublishRef.current(); } });
     } finally {
       setPublishing(false);
     }
   };
+
+  /* The toast's Retry fires after later renders: it reads the latest handler. */
+  const retryPublishRef = React.useRef(handlePublish);
+  useEffect(() => { retryPublishRef.current = handlePublish; });
 
   const goBack = () => {
     router.push('/recruitment/ai-interviews/jd-selection/ai-interview-config/clusters?id=' + id + originParam);
@@ -579,7 +612,8 @@ export default function AIInterviewPreview() {
     active: !loading && !!interview && !published,
     wizardNav,
     needsPrompt: () =>
-      !!id && (!!interview?.has_pending_edits || hasPendingThisVisit(id) || isUnsavedVersion(id)),
+      // Once published (the popup's Cancel / Close on the published screen) there is nothing left to keep.
+      !published && !!id && (!!interview?.has_pending_edits || hasPendingThisVisit(id) || isUnsavedVersion(id)),
   });
 
   if (loading) {
@@ -595,7 +629,7 @@ export default function AIInterviewPreview() {
           <p className="text-gray-600 mb-4">Interview configuration not found.</p>
           <button
             onClick={() => router.push('/recruitment/ai-interviews')}
-            className="text-sm text-brand-blue underline"
+            className="text-sm text-brand-blue underline rounded focus-visible:ring-2 focus-visible:ring-brand-blue/40"
           >
             Go to AI Interviews
           </button>
@@ -677,7 +711,10 @@ export default function AIInterviewPreview() {
                   <Button
                     variant="secondary"
                     type="button"
-                    onClick={() => router.push(`/recruitment/ai-interviews/${encodeURIComponent(id)}`)}
+                    /* In the popup: close it and open the interview's page. */
+                    onClick={() => (embedded
+                      ? leaveGuard.leaveTo(`/recruitment/ai-interviews/${encodeURIComponent(id)}`)
+                      : router.push(`/recruitment/ai-interviews/${encodeURIComponent(id)}`))}
                     icon={<Eye className="w-4 h-4" />}
                   >
                     View Interview
@@ -710,15 +747,29 @@ export default function AIInterviewPreview() {
                       Share Invite Link
                     </Button>
                   )}
-                  <Button
-                    variant="primary"
-                    type="button"
-                    onClick={() => (fromInviteOrigin ? router.replace(listHref) : router.push(listHref))}
-                    icon={<ArrowRight className="w-4 h-4" />}
-                  >
-                    {fromInviteOrigin ? handoffContinueLabel() : 'Go to All AI Interviews'}
-                  </Button>
+                  {embedded && !fromInviteOrigin ? (
+                    /* In the popup: back to the list the popup was opened over. */
+                    <Button variant="primary" type="button" onClick={() => wizardNav?.exit()}>
+                      Done
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      type="button"
+                      onClick={() => (fromInviteOrigin ? router.replace(listHref) : router.push(listHref))}
+                      icon={<ArrowRight className="w-4 h-4" />}
+                    >
+                      {fromInviteOrigin ? handoffContinueLabel() : 'Go to All AI Interviews'}
+                    </Button>
+                  )}
                 </PublishedActions>
+                {/* Why Share Invite Link is unavailable — visible, not only on hover. */}
+                {!fromInviteOrigin && !canInviteAIInterview && (
+                  <p className="mt-3 flex items-start justify-center gap-1.5 text-xs text-warning-strong" role="status">
+                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-px" aria-hidden />
+                    You do not have permission to invite candidates.
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -788,7 +839,7 @@ export default function AIInterviewPreview() {
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h1 className="tf-page-title">Review &amp; Publish</h1>
+                    <h1 className="tf-page-title">Preview &amp; Publish</h1>
                     {/* The same stealth dot the Clusters step carries after its
                         heading: the per-question skill plan, one click away on
                         the last screen before publishing. Reads the SAVED plan
@@ -814,7 +865,7 @@ export default function AIInterviewPreview() {
                     )}
                   </div>
                   <p className="tf-body-muted mt-0.5">
-                    Review your interview configuration before publishing. You can go back and make changes if needed.
+                    Review your interview configuration before publishing. After publishing you can share the invite link with candidates.
                   </p>
                 </div>
               </div>
@@ -844,7 +895,7 @@ export default function AIInterviewPreview() {
                 <button
                   type="button"
                   onClick={() => setJdViewOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 text-sm text-brand-blue border border-brand-blue/40 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg hover:bg-brand-blue/10 hover:border-brand-blue transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 text-sm text-brand-blue border border-brand-blue/40 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-lg hover:bg-brand-blue/10 hover:border-brand-blue transition-colors whitespace-nowrap focus-visible:ring-2 focus-visible:ring-brand-blue/40"
                   title="Read this job description"
                 >
                   <Eye className="w-4 h-4" />
@@ -855,7 +906,11 @@ export default function AIInterviewPreview() {
           </div>
         </div>
 
-        <SectionCard title="Interview Overview" icon={Brain}>
+        <SectionCard
+          title="Interview Overview"
+          icon={Brain}
+          action={<EditInConfigureButton onClick={editInConfigure} label="Edit Interview Overview" />}
+        >
           {/* Phones / tablets: the fact tiles take the full width (items-stretch). */}
           <div className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-start">
             {/* The three facts that decide what the candidate meets: how long and
@@ -931,7 +986,7 @@ export default function AIInterviewPreview() {
                       {enabledRounds.map(r => {
                         const isMth = r.type === 'must_have_skills' || r.type === 'must_to_have' || r.type === 'technical';
                         const isNth = r.type === 'nice_to_have_skills' || r.type === 'nice_to_have';
-                        const roundLabel = isMth ? 'Must-To-Have' : isNth ? 'Nice-To-Have' : r.type === 'hr' ? 'HR Round' : r.type;
+                        const roundLabel = isMth ? `${MTH_LABEL} Skills` : isNth ? `${NTH_LABEL} Skills` : r.type === 'hr' ? 'HR Round' : r.type;
                         const previewMin = timedPreviewDurations[r.type] ?? r.duration_minutes;
                         const previewQuestions = timedPreviewQuestions[r.type] ?? r.planned_questions ?? 0;
                         const clusterCount = isMth ? mthClusters.length : isNth ? nthClusters.length : null;
@@ -969,7 +1024,7 @@ export default function AIInterviewPreview() {
                   {enabledRounds.map(r => {
                     const isMth = r.type === 'must_have_skills' || r.type === 'must_to_have' || r.type === 'technical';
                     const isNth = r.type === 'nice_to_have_skills' || r.type === 'nice_to_have';
-                    const roundLabel = isMth ? 'Must-To-Have' : isNth ? 'Nice-To-Have' : r.type === 'hr' ? 'HR Round' : r.type;
+                    const roundLabel = isMth ? `${MTH_LABEL} Skills` : isNth ? `${NTH_LABEL} Skills` : r.type === 'hr' ? 'HR Round' : r.type;
                     const previewMin = timedPreviewDurations[r.type] ?? r.duration_minutes;
                     const previewQuestions = timedPreviewQuestions[r.type] ?? r.planned_questions ?? 0;
                     const clusterCount = isMth ? mthClusters.length : isNth ? nthClusters.length : null;
@@ -1010,6 +1065,7 @@ export default function AIInterviewPreview() {
         {(mthClusters.length > 0 || nthClusters.length > 0) && (
           <SectionCard
             title="Skill Clusters"
+            subtitle="Clusters are groups of related skills the AI writes the interview questions from."
             icon={Layers}
             badge={
               <span className="tf-badge tf-micro-hint bg-slate-100 ring-1 ring-gray-200/70">
@@ -1020,7 +1076,7 @@ export default function AIInterviewPreview() {
               <button
                 type="button"
                 onClick={goBack}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-brand-blue border border-brand-blue/30 rounded-lg hover:bg-brand-blue/5 hover:border-brand-blue transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-brand-blue border border-brand-blue/30 rounded-lg hover:bg-brand-blue/5 hover:border-brand-blue transition-colors focus-visible:ring-2 focus-visible:ring-brand-blue/40"
               >
                 <Layers className="w-3.5 h-3.5" />
                 View / Edit Clusters
@@ -1031,7 +1087,7 @@ export default function AIInterviewPreview() {
               {/* Must-To-Have Clusters */}
               {mthClusters.length > 0 && (
                 <div>
-                  <h4 className="tf-eyebrow tracking-wide mb-3">Must-To-Have Clusters</h4>
+                  <h4 className="tf-eyebrow tracking-wide mb-3">{MTH_LABEL} Clusters</h4>
                   <div className="space-y-3">
                     {mthClusters.map(cluster => (
                       <div key={cluster.id} className="tf-panel p-4 hover:border-brand-blue/30 hover:shadow-sm hover:shadow-brand-blue/10 transition-all">
@@ -1060,7 +1116,7 @@ export default function AIInterviewPreview() {
 
               {nthClusters.length > 0 && (
                 <div>
-                  <h4 className="tf-eyebrow tracking-wide mb-3">Nice-To-Have Clusters</h4>
+                  <h4 className="tf-eyebrow tracking-wide mb-3">{NTH_LABEL} Clusters</h4>
                   <div className="space-y-3">
                     {nthClusters.map(cluster => (
                       <div key={cluster.id} className="tf-panel p-4 hover:border-brand-cyan/30 hover:shadow-sm hover:shadow-brand-cyan/10 transition-all">
@@ -1101,7 +1157,7 @@ export default function AIInterviewPreview() {
                 </span>
               ) : undefined
             }
-            action={<EditInConfigureButton onClick={editInConfigure} />}
+            action={<EditInConfigureButton onClick={editInConfigure} label="Edit HR Round" />}
           >
             {mode === 'fixed' && (
               <div className="mt-4 space-y-0 divide-y divide-gray-100">
@@ -1137,7 +1193,7 @@ export default function AIInterviewPreview() {
             control beside the value. They were `InfoRow`s stacked with an
             inline <video> player wedged between two of them, which made the
             card's rows different heights and its dividers land at random. */}
-        <SectionCard title="Settings" icon={Settings} action={<EditInConfigureButton onClick={editInConfigure} />}>
+        <SectionCard title="Settings" icon={Settings} action={<EditInConfigureButton onClick={editInConfigure} label="Edit Settings" />}>
           <div className="rounded-lg border border-gray-100 ring-1 ring-black/[0.02] divide-y divide-gray-100 overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <span className="tf-body-secondary">Recording</span>
@@ -1163,7 +1219,7 @@ export default function AIInterviewPreview() {
                   <button
                     type="button"
                     onClick={() => setShowVideoPreview(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-brand-blue border border-brand-blue/30 rounded-lg hover:bg-brand-blue/5 hover:border-brand-blue transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-brand-blue border border-brand-blue/30 rounded-lg hover:bg-brand-blue/5 hover:border-brand-blue transition-colors focus-visible:ring-2 focus-visible:ring-brand-blue/40"
                   >
                     <Play className="w-3.5 h-3.5" />
                     Preview
@@ -1275,7 +1331,7 @@ export default function AIInterviewPreview() {
                   <thead>
                     <tr className="border-b border-gray-100">
                       <th className="tf-th-cell text-left tf-th">Round</th>
-                      <th className="tf-th-cell text-right tf-th">Q</th>
+                      <th className="tf-th-cell text-right tf-th">Questions</th>
                       <th className="tf-th-cell text-right tf-th">Clusters</th>
                       <th className="tf-th-cell text-right tf-th">Time</th>
                     </tr>
@@ -1284,7 +1340,7 @@ export default function AIInterviewPreview() {
                     {enabledRounds.map(r => {
                       const isMth = r.type === 'must_have_skills' || r.type === 'must_to_have' || r.type === 'technical';
                       const isNth = r.type === 'nice_to_have_skills' || r.type === 'nice_to_have';
-                      const label = isMth ? 'Must-to-Have' : isNth ? 'Nice-to-Have' : r.type === 'hr' ? 'HR Round' : r.type;
+                      const label = isMth ? MTH_LABEL : isNth ? NTH_LABEL : r.type === 'hr' ? 'HR Round' : r.type;
                       const clusterCount = isMth ? mthClusters.length : isNth ? nthClusters.length : null;
                       return (
                         <tr key={r.type} className="border-b border-gray-50 last:border-0">
@@ -1313,9 +1369,10 @@ export default function AIInterviewPreview() {
                 <span className="text-xs font-medium text-brand-blue">Clusters</span>
               </div>
               <div className="p-3 space-y-3">
+                <p className="tf-hint">Groups of related skills the AI writes the questions from.</p>
                 {[
-                  { label: 'Must-to-Have', count: mthClusters.length, show: mthClusters.length > 0 },
-                  { label: 'Nice-to-Have', count: nthClusters.length, show: nthClusters.length > 0 },
+                  { label: MTH_LABEL, count: mthClusters.length, show: mthClusters.length > 0 },
+                  { label: NTH_LABEL, count: nthClusters.length, show: nthClusters.length > 0 },
                 ]
                   .filter(row => row.show)
                   .map(row => (
@@ -1333,6 +1390,44 @@ export default function AIInterviewPreview() {
       </div>
       </div>
 
+
+            {/* Why Publish would be refused — visible before the click. */}
+            {(!canPublishAIInterview || publishBlockers.length > 0) && (
+              <div className="mt-4 space-y-1" role="status">
+                {!canPublishAIInterview && (
+                  <p className="flex items-start gap-1.5 text-xs text-warning-strong">
+                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-px" aria-hidden />
+                    You do not have permission to publish AI interviews.
+                  </p>
+                )}
+                {publishBlockers.map(reason => (
+                  <p key={reason} className="flex items-start gap-1.5 text-xs text-warning-strong">
+                    <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-px" aria-hidden />
+                    {reason}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {/* The last publish failed: say so until the next attempt, with Retry. */}
+            {publishError && !publishing && (
+              <div role="alert" className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 bg-destructive-subtle border border-destructive-line rounded-xl">
+                <AlertCircle className="w-4 h-4 text-destructive flex-shrink-0 max-sm:hidden" aria-hidden />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-destructive-strong">Couldn&apos;t publish AI interview</p>
+                  <p className="text-xs text-destructive-strong mt-0.5">{publishError}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => { void handlePublish(); }}
+                  disabled={!canPublishAIInterview || publishBlockers.length > 0}
+                  icon={<RotateCcw className="w-3.5 h-3.5" />}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
 
             {/* In normal flow at the end of the page (not sticky), matching
                 the Configure step. */}
@@ -1357,11 +1452,11 @@ export default function AIInterviewPreview() {
                     if (!canPublishAIInterview) return;
                     setShowConfirm(true);
                   }}
-                  disabled={publishing}
+                  disabled={publishing || publishBlockers.length > 0}
                   aria-disabled={!canPublishAIInterview}
                   title={!canPublishAIInterview ? 'You do not have permission to publish AI interviews' : undefined}
                   className={`w-full sm:w-auto justify-center ${!canPublishAIInterview ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  icon={publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
+                  icon={publishing ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : undefined}
                 >
                   {publishing ? 'Publishing...' : (
                     <>
@@ -1391,25 +1486,24 @@ export default function AIInterviewPreview() {
         </WizardLayer>
       )}
 
-      <Dialog open={showVideoPreview} onOpenChange={setShowVideoPreview}>
-        <DialogContent className="max-w-[95vw] sm:max-w-2xl p-0 overflow-hidden">
-          <DialogHeader className="px-4 pt-4 pb-2 bg-gray-50 border-b border-gray-100">
-            <DialogTitle className="text-sm font-semibold tracking-tight">Introduction Video</DialogTitle>
-            <DialogDescription className="tf-meta">
-              What the candidate sees before the interview starts.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="px-4 pb-4 pt-3">
-            <div className="rounded-lg overflow-hidden bg-black aspect-video">
-              {showVideoPreview && interview.introduction_video_url && (
-                <video src={interview.introduction_video_url} controls autoPlay className="w-full h-full object-contain">
-                  Your browser does not support the video tag.
-                </video>
-              )}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AppModal
+        open={showVideoPreview}
+        onCancel={() => setShowVideoPreview(false)}
+        size="md"
+        mobileSheet
+        closeButton
+        title="Introduction Video"
+        subtitle="What the candidate sees before the interview starts."
+        icon={<Video className="w-5 h-5" />}
+      >
+        <div className="rounded-lg overflow-hidden bg-black aspect-video">
+          {showVideoPreview && interview.introduction_video_url && (
+            <video src={interview.introduction_video_url} controls autoPlay className="w-full h-full object-contain">
+              Your browser does not support the video tag.
+            </video>
+          )}
+        </div>
+      </AppModal>
 
       {/* "Being edited by X" - View only / Take over (see InterviewEditLockGate). */}
       <InterviewEditLockGate configId={id} />
@@ -1430,16 +1524,30 @@ export default function AIInterviewPreview() {
         afterDeleteHref={exitHref ?? '/recruitment/ai-interviews'}
       />
 
-      <ConfirmationDialog
-        isOpen={showConfirm}
-        onClose={() => setShowConfirm(false)}
-        onConfirm={handlePublish}
+      {/* Phones: a bottom sheet. Confirm closes it and publishes, as before. */}
+      <AppModal
+        open={showConfirm}
+        onCancel={() => setShowConfirm(false)}
+        size="sm"
+        mobileSheet
+        compactFooter
         title="Publish Interview?"
-        description="Once published, the interview will be live and available for candidate invitations. You can still make changes later."
-        confirmText="Yes, Publish"
-        cancelText="Cancel"
-        variant="info"
-      />
+        icon={<CheckCircle className="w-5 h-5" />}
+        actions={[
+          {
+            label: 'Yes, Publish',
+            variant: 'primary',
+            onClick: () => {
+              setShowConfirm(false);
+              void handlePublish();
+            },
+          },
+        ]}
+      >
+        <p className="tf-body-secondary">
+          Once published, the interview will be live and available for candidate invitations. You can still edit it later; your changes go live when you publish again.
+        </p>
+      </AppModal>
     </>
   );
 }

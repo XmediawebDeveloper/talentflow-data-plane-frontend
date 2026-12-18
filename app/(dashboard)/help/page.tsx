@@ -932,55 +932,41 @@ const helpArticles: Record<string, Article> = {
   'general-settings': {
     id: 'general-settings',
     title: 'Profile Settings (General Settings)',
-    subtitle: 'Your profile, notifications and privacy — and the gateway to workspace settings',
+    subtitle: 'Your profile and photo — and the way to Security Settings and Legal & Compliance',
     category: 'organization',
-    readTime: '4 min',
+    readTime: '3 min',
     icon: Settings,
-    keywords: 'general settings profile settings my profile picture photo full name phone time zone timezone notifications email push digest privacy visibility security workspace admin branding legal compliance view-only',
+    keywords: 'general settings profile settings account settings my profile picture photo full name phone time zone timezone header role security legal compliance view-only',
     content: (
       <>
         <Section title="What it is">
           <P>
             <strong>Profile Settings</strong> (the General Settings page) is where each person manages their own account. It is open to every user —
-            no permission is needed to see it. On the left are the personal tabs and, below them, <strong>Workspace &amp; Admin</strong> links.
+            no permission is needed to see it. The top of the page shows your photo (or initials), your name, email, role and job title, so you can
+            see at a glance whose account it is. These update after you click <strong>Save Changes</strong>.
           </P>
           <NavPath items={['Settings', 'Profile Settings']} href="/settings/general-settings" />
-          <RefTable head={['Tab / link', 'Use it to']} rows={[
+          <RefTable head={['Menu item', 'Use it to']} rows={[
             ['My Profile', 'Update your name, phone, picture and time zone'],
-            ['Notifications', 'Choose which email, push and digest notifications you want'],
-            ['Privacy & Security', 'Choose who sees your profile details; links to Security Settings for password, 2FA and sessions'],
-            ['Workspace & Admin links', 'Security Settings, Branding & White Label and Legal & Compliance — greyed with a hover reason if you lack access'],
+            ['Security Settings', 'Change your password, set up 2FA and manage your active sessions'],
+            ['Legal & Compliance', 'View the legal documents — greyed with a hover reason if you lack access'],
           ]} />
         </Section>
 
         <Section title="My Profile">
           <Features items={[
-            <><strong>Profile Picture</strong> — JPG or PNG up to 10 MB. A new or removed photo only counts after you click <strong>Save Changes</strong>.</>,
+            <><strong>Profile photo</strong> — JPG or PNG up to 10 MB. A new or removed photo only counts after you click <strong>Save Changes</strong>; then it also shows in the page header.</>,
             <><strong>Full Name</strong> is required. <strong>Email Address</strong> cannot be changed. <strong>Role</strong> is shown, not editable — it is assigned in User Management.</>,
             <><strong>Time Zone</strong> — Auto-detect uses your device’s zone, or pick a fixed one. The ⓘ explains that dates and times are currently shown in India Standard Time (IST) for everyone.</>,
           ]} />
           <Tip type="warning">Leaving with unsaved edits asks you to stay or leave — click Stay, then Save Changes to keep them.</Tip>
         </Section>
 
-        <Section title="Notifications and privacy">
-          <RefTable head={['Group', 'Switches']} rows={[
-            ['Email Notifications', 'New applicant submitted · Assessment completed · Interview scheduled · Candidate messages · Job expiring soon'],
-            ['Push Notifications', 'New applicant alerts · Assessment completion · Interview reminders · Candidate profile views'],
-            ['Digest & Reports', 'Weekly activity digest · Monthly performance report'],
-            ['Privacy Settings', 'Profile Visibility (Team Only or Private) · Show email in profile · Show phone number · Show activity status'],
-          ]} />
-          <P className="mb-0">
-            Click <strong>Save Changes</strong> to store them (“Settings saved successfully”). If you only have view-only access to these settings you can read them but not change them
-            (“You have view-only access to these settings”).
-          </P>
-        </Section>
-
-        <Section title="Workspace & Admin" last>
+        <Section title="Security Settings and Legal & Compliance" last>
           <Features items={[
-            <><strong>Security Settings</strong> — see <Link href="/help?article=security-settings" className="text-brand-blue hover:underline">Security Settings</Link>.</>,
-            <><strong>Branding &amp; White Label</strong> — see <Link href="/help?article=branding-white-label" className="text-brand-blue hover:underline">Branding &amp; White Label</Link>.</>,
+            <><strong>Security Settings</strong> — open to everyone; see <Link href="/help?article=security-settings" className="text-brand-blue hover:underline">Security Settings</Link>.</>,
             <><strong>Legal &amp; Compliance</strong> — opens for the account owner or users who can manage settings.</>,
-            <>API Management is not linked from this menu in the current release; see <Link href="/help?article=api-management" className="text-brand-blue hover:underline">API Management</Link> for its address and rules.</>,
+            <>Branding &amp; White Label and API Management are not linked from this menu in the current release; see <Link href="/help?article=branding-white-label" className="text-brand-blue hover:underline">Branding &amp; White Label</Link> and <Link href="/help?article=api-management" className="text-brand-blue hover:underline">API Management</Link>.</>,
           ]} />
         </Section>
       </>
@@ -1273,7 +1259,7 @@ const helpArticles: Record<string, Article> = {
             <>If a pack can’t be bought the button reads “Not in plan”, “Upgrade Plan” or “Renew Plan” (for example “Upgrade to a paid plan to purchase addons”).</>,
           ]} />
           <Tip type="info">
-            If payment goes through but activation fails you see “Payment Captured — Check Add-on Purchases”. Open Current Plan → Add-on Purchases and click <strong>Retry</strong>.
+            If payment goes through but activation fails you see “Payment Captured — Check Add-on Purchases”. Open Current Plan → Add-on Purchases and click <strong>Activate now</strong> — it uses your existing payment, with no new charge.
           </Tip>
         </Section>
 
@@ -1307,7 +1293,7 @@ const helpArticles: Record<string, Article> = {
           <NavPath items={['Current Plan', 'Add-on Purchases']} href="/subscription/add-on-purchases" />
           <P>“Extra units your organization bought on top of the plan.” Each purchase shows its invoice number, date, add-on, amount and an Activation column (Activated, Failed, Processing). Search by invoice number or add-on name, filter by activation and set From / To dates.</P>
           <Features items={[
-            'A failed activation shows “Retry”, which needs the Upgrade Plan permission.',
+            'A paid add-on that did not activate shows “Activate now” (no new charge), which needs the Upgrade Plan permission.',
             'Export (Excel or CSV) of the filtered purchases needs the account owner or the export-usage permission.',
           ]} />
         </Section>

@@ -142,7 +142,7 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       items: [
         { id: 'general-settings', label: 'Profile Settings', icon: Settings, href: '/settings/general-settings' },
         // Permissions & Roles, API Management, Branding & White Label, Security Settings and Legal & Compliance
-        // are reached from the "Workspace & Admin" links inside the Profile Settings (/settings/general-settings) page.
+        // are reached from the links in the left menu of the Profile Settings (/settings/general-settings) page.
       ],
     },
 

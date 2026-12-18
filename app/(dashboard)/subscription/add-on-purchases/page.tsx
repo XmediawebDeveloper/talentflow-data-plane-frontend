@@ -1,8 +1,8 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Loader2, AlertCircle, CheckCircle2, Clock, XCircle, RefreshCw, FileText, Calendar, RotateCcw, Package } from 'lucide-react';
-import { useState, useEffect, useCallback } from 'react';
+import { Loader2, AlertCircle, CheckCircle2, Clock, XCircle, RefreshCw, FileText, Calendar, RotateCcw, Package, Info, ChevronDown } from 'lucide-react';
+import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { exportRows, pickExportColumns, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import api from '@/lib/services/api';
@@ -49,6 +49,11 @@ const ACTIVATION_LABELS: Record<string, string> = { activated: 'Activated', fail
    activated); payment_failed also reads "Failed" but nothing was charged. */
 const RETRYABLE_STATUSES = ['activation_failed', 'payment_completed'];
 const canRetryTxn = (txn: { status: string }) => RETRYABLE_STATUSES.includes((txn.status || '').toLowerCase());
+const HELP_CLOSED_KEY = 'tf:addon-purchases:help-closed';
+const noopSubscribe = () => () => {};
+const readHelpClosed = () => {
+  try { return localStorage.getItem(HELP_CLOSED_KEY) === '1'; } catch { return false; }
+};
 const isPaymentFailed = (txn: { status: string }) => (txn.status || '').toLowerCase() === 'payment_failed';
 
 // Payment status as words for the export ("activation_failed" → "Paid").
@@ -127,6 +132,15 @@ export default function AddonPurchasesPage() {
   const canExportBilling = isTenantAdmin || hasPermissionCode('usage:export');
 
   const [transactions, setTransactions] = useState<AddonTransaction[]>([]);
+  // "How this page works" box: open on a first visit, remembered once closed.
+  const helpClosedStored = useSyncExternalStore(noopSubscribe, readHelpClosed, () => false);
+  const [helpOverride, setHelpOverride] = useState<boolean | null>(null);
+  const helpOpen = helpOverride ?? !helpClosedStored;
+  const toggleHelp = () => {
+    const next = !helpOpen;
+    setHelpOverride(next);
+    try { localStorage.setItem(HELP_CLOSED_KEY, next ? '0' : '1'); } catch { /* storage blocked */ }
+  };
   // How many purchases the server holds — the list is capped at its page size.
   const [serverTotal, setServerTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -249,25 +263,39 @@ export default function AddonPurchasesPage() {
     await exportRows(format, headers, rows, `addon-purchases-${new Date().toISOString().slice(0, 10)}`, { sheetName: 'Add-on Purchases' });
   };
 
+  // Paid but not activated: activate with the existing payment (no new charge).
+  // The note says why the button is there, so "Activate now" never reads as a new purchase.
   const retryButton = (txn: AddonTransaction) => (
-    <button
-      type="button"
-      onClick={() => handleRetryActivation(txn.id)}
-      disabled={retryingId === txn.id || !canRetryPurchase}
-      title={canRetryPurchase ? undefined : "Your role can't retry purchases. Ask the account owner or a Billing Manager."}
-      className={RETRY_BUTTON_CLASS}
-    >
-      {retryingId === txn.id
-        ? <><Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Retrying...</>
-        : <><RotateCcw className="h-3 w-3" /> Retry</>}
-    </button>
+    <div className="flex flex-col items-start gap-1">
+      <span className="tf-hint">
+        {(txn.status || '').toLowerCase() === 'activation_failed'
+          ? "Paid — activation failed. You won't be charged again."
+          : 'Paid — activation pending.'}
+      </span>
+      <button
+        type="button"
+        onClick={() => handleRetryActivation(txn.id)}
+        disabled={retryingId === txn.id || !canRetryPurchase}
+        title={canRetryPurchase
+          ? 'Activates this add-on using your existing payment. No new charge.'
+          : "Your role can't activate purchases. Ask the account owner or a Billing Manager."}
+        className={RETRY_BUTTON_CLASS}
+      >
+        {retryingId === txn.id
+          ? <><Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Activating...</>
+          : <><RotateCcw className="h-3 w-3" /> Activate now</>}
+      </button>
+    </div>
   );
 
-  // Retry only where the server allows it; a failed payment says why there is none.
+  // Activate now only where the server allows a retry; a failed payment says why there is none.
   const rowAction = (txn: AddonTransaction) =>
     canRetryTxn(txn) ? retryButton(txn)
       : isPaymentFailed(txn) ? <span className="tf-hint">Payment failed — not charged</span>
         : null;
+
+  // Paid add-ons that are not active yet — the only rows that need the user.
+  const needsActivationCount = transactions.filter(canRetryTxn).length;
 
   // A failed first load shows only the banner, never a fake "no purchases".
   const showList = loaded && !(error && transactions.length === 0);
@@ -304,6 +332,69 @@ export default function AddonPurchasesPage() {
             </button>
           </div>
         </div>
+
+        {/* Action needed — paid but not active yet. */}
+        {needsActivationCount > 0 && (
+          <div role="status" className="mb-4 flex items-start gap-3 rounded-xl border border-brand-orange/25 bg-brand-orange/5 p-4">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-orange/10 text-brand-orange-deep">
+              <AlertCircle aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-gray-900 dark:text-slate-50">
+                {needsActivationCount === 1
+                  ? '1 paid add-on is not active yet'
+                  : `${needsActivationCount} paid add-ons are not active yet`}
+              </p>
+              <p className="mt-0.5 tf-body-secondary">
+                Your payment went through, but the units were not added. Click <strong>Activate now</strong> on that row to add them —
+                you will <strong>not</strong> be charged again.
+                {!canRetryPurchase && ' Your role cannot do this; ask the account owner or a Billing Manager.'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* How this page works — plain-language guide for first-time users. */}
+        <section className="mb-5 rounded-xl border border-brand-blue/15 bg-brand-blue/[0.03] dark:bg-slate-800/40">
+          <button
+            type="button"
+            onClick={toggleHelp}
+            aria-expanded={helpOpen}
+            aria-controls="addon-purchases-help"
+            className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+          >
+            <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-blue" />
+            <span className="flex-1 text-sm font-semibold text-gray-900 dark:text-slate-50">How this page works</span>
+            <span className="tf-meta">{helpOpen ? 'Hide' : 'Show'}</span>
+            <ChevronDown aria-hidden="true" className={`h-4 w-4 text-gray-500 transition-transform motion-reduce:transition-none ${helpOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {helpOpen && (
+            <div id="addon-purchases-help" className="border-t border-brand-blue/10 px-4 pb-4 pt-3">
+              <p className="tf-body-secondary">
+                Every add-on your organization buys is listed here. After you pay, the extra units are added to your plan automatically —
+                usually within a few seconds.
+              </p>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                <li className="flex items-start gap-2 tf-body-secondary">
+                  <CheckCircle2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-cyan" />
+                  <span><strong className="text-gray-900 dark:text-slate-100">Activated</strong> — paid and the units are in your plan. Nothing to do.</span>
+                </li>
+                <li className="flex items-start gap-2 tf-body-secondary">
+                  <Clock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" />
+                  <span><strong className="text-gray-900 dark:text-slate-100">Processing</strong> — being added right now. Click <strong>Refresh</strong> in a minute.</span>
+                </li>
+                <li className="flex items-start gap-2 tf-body-secondary">
+                  <RotateCcw aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange-deep" />
+                  <span><strong className="text-gray-900 dark:text-slate-100">Paid, not active</strong> — payment worked but the units were not added. Click <strong>Activate now</strong>; no new charge.</span>
+                </li>
+                <li className="flex items-start gap-2 tf-body-secondary">
+                  <XCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                  <span><strong className="text-gray-900 dark:text-slate-100">Payment failed</strong> — you were not charged. Buy the add-on again from Current Plan if you still need it.</span>
+                </li>
+              </ul>
+            </div>
+          )}
+        </section>
 
         {/* Load failure — so a failed load is never a blank screen or a fake "no purchases". */}
         {error && (

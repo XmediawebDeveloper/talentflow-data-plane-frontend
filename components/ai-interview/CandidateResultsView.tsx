@@ -2218,6 +2218,12 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               durationSeconds: liveSession.started_at && liveSession.completed_at
                 ? Math.max(0, (new Date(liveSession.completed_at).getTime() - new Date(liveSession.started_at).getTime()) / 1000)
                 : null,
+              // Same sources the backend uses for an earlier attempt (_attempt_summary).
+              skillScores: (Array.isArray(liveSession.ai_evaluation?.skill_score_cards) ? liveSession.ai_evaluation.skill_score_cards : [])
+                .filter((c: { skill?: unknown }) => typeof c?.skill === 'string')
+                .map((c: { skill: string; final_pct?: number | null }) => ({ skill: c.skill, final_pct: c.final_pct ?? null })),
+              strengths: liveSession.ai_evaluation?.interview_summary?.key_strengths || liveSession.ai_evaluation?.strengths || [],
+              concerns: liveSession.ai_evaluation?.interview_summary?.key_concerns || liveSession.ai_evaluation?.weaknesses || [],
             }}
             onSelect={(index) => router.push(attemptHref(index))}
           />

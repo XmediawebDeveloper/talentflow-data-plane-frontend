@@ -233,7 +233,7 @@ const copyInterviewLink = async (inv: any) => {
   toast.success('Interview link copied!');
 };
 
-type TimelineEntry = { label: string; at: string; Icon: LucideIcon; tone: string; reason?: string };
+type TimelineEntry = { label: string; at: string; Icon: LucideIcon; tone: string; reason?: string; tag?: 'Resent' | 'Re-shared' };
 
 /** Milestones oldest-first, every one on its own line. Delegates to
  *  buildFullTimeline (below) over the invitation's own embedded `timeline`
@@ -299,6 +299,12 @@ export const hasMoreTimelineHistory = (inv: any, limit?: number): boolean =>
  *  a change to it) — View History's Status column. */
 const TIMELINE_STATUS_LABELS = new Set(['Invited', 'Revoked', 'Bounced', 'System Check', 'Started', 'Completed', 'Terminated', 'Expired at']);
 
+/** "Invited" rows tagged Resent / Re-shared: what that send was. */
+const SEND_TAG_DESCRIPTION: Record<string, string> = {
+  'Resent': 'Same invitation sent again — same attempt',
+  'Re-shared': 'Candidate given a new attempt with a fresh link',
+};
+
 /** One line under each event in View History, saying what it means. */
 const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
   'Invited': 'Invitation sent to candidate',
@@ -326,9 +332,10 @@ export const loadInterviewHistory = async (inv: any): Promise<TimelineHistoryRow
   return collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)).map((entry) => ({
     ...entry,
     isStatus: TIMELINE_STATUS_LABELS.has(entry.label),
-    description: entry.reason
-      ? `${TIMELINE_EVENT_DESCRIPTION[entry.label] ?? entry.label} – ${entry.reason}`
-      : TIMELINE_EVENT_DESCRIPTION[entry.label],
+    description: (() => {
+      const base = (entry.tag && SEND_TAG_DESCRIPTION[entry.tag]) || TIMELINE_EVENT_DESCRIPTION[entry.label];
+      return entry.reason ? `${base ?? entry.label} – ${entry.reason}` : base;
+    })(),
   }));
 };
 
@@ -513,6 +520,21 @@ const buildFullTimeline = (
       // Why the email bounced (`details.bounce_reason`, from the NDR).
       const detailReason = log.details?.bounce_reason;
       const reason = typeof detailReason === 'string' && detailReason ? detailReason : undefined;
+      // A send is a first invite, a resend or a re-share — the audit details say which.
+      if (log.action === 'ai_interview_invite' && log.details) {
+        if (log.details.reshare) {
+          const n = Number(log.details.reshare_number);
+          const why = typeof log.details.reshare_reason === 'string' ? log.details.reshare_reason.trim() : '';
+          return {
+            ...describeTimelineAction(log.action), tag: 'Re-shared' as const,
+            at: log.created_at as string,
+            reason: [Number.isFinite(n) && n > 0 ? `Attempt ${n + 1}` : '', why ? `Reason: ${why}` : ''].filter(Boolean).join(' · ') || undefined,
+          };
+        }
+        if (log.details.resend) {
+          return { ...describeTimelineAction(log.action), tag: 'Resent' as const, at: log.created_at as string };
+        }
+      }
       return { ...describeTimelineAction(log.action), at: log.created_at as string, ...(reason ? { reason } : {}) };
     });
 

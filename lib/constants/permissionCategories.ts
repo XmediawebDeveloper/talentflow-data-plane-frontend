@@ -1,7 +1,7 @@
 /**
  * SINGLE SOURCE OF TRUTH for permission categories shown in:
  *   1. Edit User popup        — components/users/UserManagement.tsx
- *   2. Role editor (Advanced) — components/roles/access/RoleAccessEditor.tsx (PermissionTilesEditor)
+ *   2. Role editor            — components/roles/access/RoleAccessEditor.tsx (area level per module, via lib/permissions/moduleLevels.ts)
  *
  * ⚠️  Edit THIS file only. All three UIs will automatically reflect your changes.
  *     Do NOT duplicate this list in any of the three files above.

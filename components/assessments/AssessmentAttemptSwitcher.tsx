@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import AttemptSwitcher, { type AttemptOption } from '@/components/attempts/AttemptSwitcher';
-import AttemptCompareModal, { type AttemptCompareRow } from '@/components/attempts/AttemptCompareModal';
+import AttemptCompareModal, { type AttemptCompareRow, type AttemptCompareSummary } from '@/components/attempts/AttemptCompareModal';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { formatScore } from '@/lib/utils/score';
 import { assessmentService, type PreviousAttempt } from '@/lib/services/assessmentService';
@@ -74,21 +74,31 @@ export default function AssessmentAttemptSwitcher({
 
   const list = items || [];
   const roundTypes = Array.from(new Set(list.flatMap((a) => (a.round_scores || []).map((r) => r.round_type))));
+  const scoreNums = list.map((a) => a.overall_score ?? null);
+  const violationNums = list.map((a) => a.proctoring?.violation_count ?? null);
+  const tabNums = list.map((a) => a.proctoring?.tab_switch_count ?? null);
+  const pasteNums = list.map((a) => a.proctoring?.copy_paste_count ?? null);
+  const passWord = (a: PreviousAttempt) => (a.passed == null ? null : a.passed ? 'Passed' : 'Not passed');
   const rows: AttemptCompareRow[] = [
-    { label: 'Overall score', values: list.map((a) => pct(a.overall_score)) },
-    { label: 'Result', values: list.map((a) => (a.passed == null ? null : a.passed ? 'Passed' : 'Not passed')) },
-    { label: 'Status', values: list.map((a) => statusWord(a)) },
-    ...roundTypes.map((t) => ({
-      label: roundName(t),
-      values: list.map((a) => pct(a.round_scores?.find((r) => r.round_type === t)?.raw_score)),
-    })),
-    { label: 'Violations', values: list.map((a) => a.proctoring?.violation_count ?? null) },
-    { label: 'Tab switches', values: list.map((a) => a.proctoring?.tab_switch_count ?? null) },
-    { label: 'Copy / paste', values: list.map((a) => a.proctoring?.copy_paste_count ?? null) },
-    { label: 'Time spent', values: list.map((a) => mins(a.time_spent_seconds)) },
-    { label: 'Finished', values: list.map((a) => { const d = a.completed_at || a.exited_at; return d ? formatISTDate(d) : null; }) },
-    { label: 'Re-shared because', values: list.map((a) => (a.reshare_reason && a.attempt_number < total ? `${a.reshare_reason}${a.free_reshare ? ' (free)' : ''}` : null)) },
+    { group: 'Result', label: 'Overall score', values: scoreNums.map(pct), numbers: scoreNums, better: 'higher', unit: 'pts', bar: true },
+    { group: 'Result', label: 'Result', values: list.map(passWord) },
+    { group: 'Result', label: 'Status', values: list.map((a) => statusWord(a)) },
+    ...roundTypes.map((t): AttemptCompareRow => {
+      const n = list.map((a) => a.round_scores?.find((r) => r.round_type === t)?.raw_score ?? null);
+      return { group: 'Rounds', label: roundName(t), values: n.map(pct), numbers: n, better: 'higher', unit: 'pts', bar: true };
+    }),
+    { group: 'Proctoring', label: 'Violations', values: violationNums, numbers: violationNums, better: 'lower' },
+    { group: 'Proctoring', label: 'Tab switches', values: tabNums, numbers: tabNums, better: 'lower' },
+    { group: 'Proctoring', label: 'Copy / paste', values: pasteNums, numbers: pasteNums, better: 'lower' },
+    { group: 'Session', label: 'Time spent', values: list.map((a) => mins(a.time_spent_seconds)) },
+    { group: 'Session', label: 'Finished', values: list.map((a) => { const d = a.completed_at || a.exited_at; return d ? formatISTDate(d) : null; }) },
+    { group: 'Session', label: 'Re-shared because', values: list.map((a) => (a.reshare_reason && a.attempt_number < total ? `${a.reshare_reason}${a.free_reshare ? ' (free)' : ''}` : null)) },
   ];
+  // Score card per attempt; "Passed / Not passed" takes the recommendation slot.
+  const summary: AttemptCompareSummary[] = list.map((a) => {
+    const d = a.completed_at || a.exited_at;
+    return { score: a.overall_score ?? null, recommendation: passWord(a) ?? (a.attempt_id ? statusWord(a) : 'Not started'), date: d ? formatISTDate(d) : null };
+  });
 
   /* On the result route the current query (the way back, the candidate ID) is kept;
      from anywhere else the page we are on becomes the way back. */
@@ -120,6 +130,7 @@ export default function AssessmentAttemptSwitcher({
       onClose={() => setComparing(false)}
       columns={list.map((a) => ({ number: a.attempt_number, isLatest: a.attempt_number === total, isCurrent: a.attempt_number === current }))}
       rows={rows}
+      summary={summary}
     />
     </>
   );
