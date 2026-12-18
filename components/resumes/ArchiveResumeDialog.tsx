@@ -85,6 +85,12 @@ export default function ArchiveResumeDialog({
           .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived, is_latest_version: !!v.is_latest_version }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: resumeId, rows });
+        /* Some versions already archived: open with just the ones still
+           active ticked (they are what Archive would act on), not "All
+           versions". With none archived, "All versions" stays the default. */
+        if (rows.length > 1 && rows.some((r) => r.is_archived)) {
+          setChosen(rows.filter((r) => !r.is_archived).map((r) => r.id));
+        }
       })
       .catch(() => { if (alive) setVersions({ for: resumeId, rows: [] }); });
     return () => { alive = false; };
