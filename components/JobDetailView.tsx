@@ -112,6 +112,7 @@ import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 // Legacy aliases — both now use the centralized IST formatter
 const formatToIST = formatIST;
@@ -3631,7 +3632,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 {job.description ? (
                   <div>
                     <div className="markdown-content prose prose-sm max-w-none text-gray-700 dark:text-slate-300">
-                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{job.description
+                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{job.description
                         .replace(/#+\s*Certifications[\s\S]*?(?=\n#|\n\n#|$)/gi, (match) =>
                           match.toLowerCase().includes('none') || match.toLowerCase().includes('not required') || match.toLowerCase().includes('n/a') || match.trim().match(/^#+\s*Certifications\s*$/i) ? '' : match
                         )
@@ -3695,7 +3696,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   Visible to candidates
                 </span>
               </div>
-              <p className="tf-body-secondary whitespace-pre-wrap">{job.additionalDetails}</p>
+              <p className="tf-body-secondary whitespace-pre-wrap"><LinkifiedText text={job.additionalDetails} /></p>
             </div>
           )}
 

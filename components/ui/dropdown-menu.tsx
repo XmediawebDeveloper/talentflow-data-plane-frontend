@@ -22,6 +22,7 @@ const subscribePhone = (onChange: () => void) => {
   mq.addEventListener("change", onChange);
   return () => mq.removeEventListener("change", onChange);
 };
+/** True below `sm` when `enabled` — the width at which `mobileSheet` menus become sheets. */
 function useIsPhone(enabled: boolean) {
   const isPhone = React.useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
   return enabled && isPhone;
@@ -368,4 +369,5 @@ export {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
+  useIsPhone,
 };

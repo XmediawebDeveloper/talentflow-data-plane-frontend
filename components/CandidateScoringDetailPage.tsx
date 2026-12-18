@@ -46,6 +46,7 @@ import { canDownloadSomeResumes, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissi
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 interface ScoredResume {
   id: string;  // This is the SCORE ID, not resume ID!
@@ -3104,7 +3105,7 @@ Best regards`);
                     <div className="h-px bg-gray-200 mb-3"></div>
                     {jdDescriptionMarkdown.trim() ? (
                       <div className="markdown-content prose prose-sm max-w-none text-gray-700">
-                        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{jdDescriptionMarkdown}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{jdDescriptionMarkdown}</ReactMarkdown>
                       </div>
                     ) : (
                       <div className="text-gray-500 italic text-center py-8">No job description provided</div>
@@ -3122,7 +3123,7 @@ Best regards`);
                           Visible to candidates
                         </span>
                       </div>
-                      <p className="tf-body-secondary whitespace-pre-wrap">{jdDetails.additional_details}</p>
+                      <p className="tf-body-secondary whitespace-pre-wrap"><LinkifiedText text={jdDetails.additional_details} /></p>
                     </div>
                   )}
 

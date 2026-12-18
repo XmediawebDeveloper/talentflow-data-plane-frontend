@@ -4,6 +4,7 @@ import { formatLocationGroups } from '@/lib/utils/jobOpeningDisplay';
 import React, { Fragment, useState, useCallback, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import remarkBreaks from 'remark-breaks';
 import {
   Video, Shield, Check, Clock, Trash2, CheckCircle, Info,
@@ -442,7 +443,7 @@ export default function StepConsent({
                     .dark .jd-prose code, .dark .jd-prose pre { background-color: var(--surface-hover) !important; color: var(--text-primary) !important; border-color: var(--border) !important; }
                   `}</style>
                   <div className="jd-prose">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{descToShow || ''}</ReactMarkdown>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{descToShow || ''}</ReactMarkdown>
                   </div>
                 </div>
                 {isLongDesc && (

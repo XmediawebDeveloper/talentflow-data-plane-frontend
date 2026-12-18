@@ -9,7 +9,6 @@ import SuccessAnimation from '@/components/ui/success-animation';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import PublishedSummaryCard, { PublishedActions } from '@/components/ui/published-summary-card';
-import FileFormatIcon from '@/components/ui/file-format-icon';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { Fragment, useState, useEffect, useRef, useMemo } from 'react';
@@ -51,10 +50,12 @@ import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { formatJobSubject } from '@/lib/utils/jobOpeningDisplay';
 import { clickableProps } from '@/lib/a11y/clickableProps';
-import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
-import { downloadJobDescription, type JDDownloadFormat, type JDDownloadSection } from '@/lib/utils/jdDownload';
+import { downloadJobDescription, type JDDownloadFormat } from '@/lib/utils/jdDownload';
+import JDDownloadFormatDialog from '@/components/jobs/JDDownloadFormatDialog';
 import { useBillingHref } from '@/lib/navigation/billingOrigin';
+import { LinkifiedText, NewTabLink } from '@/components/ui/linkified-text';
+import { LinkifiedTextarea } from '@/components/ui/linkified-textarea';
 
 type CreationMode = 'ai' | 'manual';
 type Step = 'create' | 'extract' | 'review';
@@ -129,6 +130,7 @@ const jdMarkdownComponents: Components = {
       <table {...props} />
     </div>
   ),
+  a: ({ href, children }) => <NewTabLink href={href}>{children}</NewTabLink>,
 };
 
 // Manual Step 1 preview: show the job title on top unless the pasted JD already opens with a heading.
@@ -1762,10 +1764,10 @@ const DraggableComment = ({
             <CheckCircle2 className={`w-4 h-4 ${iconColor} flex-shrink-0`} />
             <span {...clickableProps}
               className={`text-sm text-gray-700 dark:text-slate-300 flex-1 ${readOnly ? '' : 'cursor-pointer hover:text-gray-900'}`}
-              onClick={() => !readOnly && onStartEdit(category, index, comment)}
+              onClick={(e) => !readOnly && !(e.target as HTMLElement).closest('a') && onStartEdit(category, index, comment)}
               title={readOnly ? '' : 'Click to edit'}
             >
-              {comment}
+              <LinkifiedText text={comment} />
             </span>
             <TrailBadge entry={mergedInto} open={showMerged} onToggle={() => setShowMerged(v => !v)} />
           </div>
@@ -3637,7 +3639,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // an infrastructure failure, not a bad input - see handleSalaryCurrencyChange.
   const [isFetchingExchangeRate, setIsFetchingExchangeRate] = useState(false);
   const [exchangeRateError, setExchangeRateError] = useState<string | null>(null);
-  const [salaryConversionNote, setSalaryConversionNote] = useState<string | null>(null);
   const [, setJobTitleServerValidationError] = useState('');
   const [, setJobTitleServerValidatedValue] = useState('');
   const [isJobTitleValidating, setIsJobTitleValidating] = useState(false);
@@ -3907,11 +3908,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     const { salaryOriginalFrom, salaryOriginalTo, salaryOriginalCurrency } = extractedData;
 
     if (targetCurrency === salaryOriginalCurrency) {
-      setSalaryConversionNote(
-        salaryOriginalFrom || salaryOriginalTo
-          ? `Switched back to ${targetCurrency}. Your original figures (${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: targetCurrency })}) are restored.`
-          : null
-      );
       setExtractedData(prev => ({
         ...prev,
         salaryCurrency: targetCurrency,
@@ -3932,15 +3928,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const salaryFrom = convertSalaryAmount(salaryOriginalFrom, rate);
       const salaryTo = convertSalaryAmount(salaryOriginalTo, rate);
       setExtractedData(prev => ({ ...prev, salaryCurrency: targetCurrency, salaryFrom, salaryTo }));
-      if (salaryOriginalFrom || salaryOriginalTo) {
-        const shownRate = rate >= 1 ? rate.toFixed(2) : rate.toPrecision(3);
-        setSalaryConversionNote(
-          `Converted from ${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: salaryOriginalCurrency })} `
-          + `to ${formatSalaryRange({ min: salaryFrom, max: salaryTo, currency: targetCurrency })} `
-          + `at today's rate (1 ${salaryOriginalCurrency} = ${shownRate} ${targetCurrency}). `
-          + `Switch back to ${salaryOriginalCurrency} to restore the original figures.`
-        );
-      }
       setValidationErrors(prev => ({ ...prev, salaryRange: validateSalaryRange(salaryFrom, salaryTo) }));
       markExtractedDataModified();
     } catch (err) {
@@ -8364,25 +8351,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, reviewJdId, effectiveEditingJD?.version_number]);
 
-  /* Step 1 and Step 3 Download, in the format picked in the format dialog. Step 3 adds the criteria. */
+  /* Step 1 Download, in the format picked in the format dialog. (Review has no
+     Download: saved JDs are downloaded from the Job Openings list.) */
   const downloadReviewJD = async (format: JDDownloadFormat) => {
-    const text = mode === 'ai' ? generatedJD : (step === 'review' ? manualDescription : manualJD);
-    const sections: JDDownloadSection[] = step === 'review'
-      ? [
-          { heading: 'Skills', lines: [
-            `**Must Have:** ${extractedData.mustHaveSkills.join(', ') || 'None'}`,
-            `**Nice to Have:** ${extractedData.niceToHaveSkills.join(', ') || 'None'}`,
-          ] },
-          { heading: 'Additional Requirements', lines: [
-            `**Must Have:** ${(extractedData.mustHaveComments || []).join('; ') || 'None'}`,
-            `**Nice to Have:** ${(extractedData.niceToHaveComments || []).join('; ') || 'None'}`,
-          ] },
-          ...(extractedData.experience ? [{ heading: 'Experience', lines: [String(extractedData.experience)] }] : []),
-        ]
-      : [];
+    const text = mode === 'ai' ? generatedJD : manualJD;
     const label = format === 'txt' ? 'a text' : format === 'docx' ? 'a DOCX' : 'a PDF';
     try {
-      await downloadJobDescription(format, jobTitle, getDisplayJDMarkdown(text, mode), sections);
+      await downloadJobDescription(format, jobTitle, getDisplayJDMarkdown(text, mode));
       toast.success({ title: 'Downloaded!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}saved as ${label} file.` });
     } catch (error) {
       console.error('[TalentFlow] JD download failed:', error);
@@ -8639,12 +8614,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           description: isEditingPublished
             ? `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} has been updated and a new version has been saved.`
             : `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} is now live and accepting applications.`,
-          action: {
-            label: 'View Job',
-            onClick: () => {
-              toast.info('Opening job details...');
-            }
-          }
         });
       }
 
@@ -9589,7 +9558,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <label className="block tf-label mb-2">
                         AI Prompt – Quick Job Details <span className="text-destructive">*</span>
                       </label>
-                      <textarea
+                      <LinkifiedTextarea
                         value={aiPrompt}
                         onChange={(e) => setAiPrompt(e.target.value)}
                         maxLength={VALIDATION.AI_PROMPT.max}
@@ -9754,7 +9723,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <label className="block tf-label mb-2">
                         Job Description <span className="text-destructive">*</span>
                       </label>
-                      <textarea
+                      <LinkifiedTextarea
                         value={manualJD}
                         onChange={(e) => { setManualJD(e.target.value); setManualReviewJD(''); }}
                         maxLength={VALIDATION.MANUAL_JD.max}
@@ -9990,70 +9959,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           </>
         )}
 
-        {/* DOWNLOAD FORMAT - the house dialog (overlay, panel, slate header
-            with tile, title and close) around three option rows in the
-            export dialogs' row style. Each format keeps the icon colour it
-            already has in the app's export menus: Text the neutral file,
-            DOCX brand blue, PDF destructive red. Picking one downloads and
-            closes; the overlay and X close without downloading. */}
-        {showDownloadFormatDialog && (
-          <ModalA11y innerDialog><div
-            className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0"
-            onClick={() => setShowDownloadFormatDialog(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="jd-download-format-title"
-              className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
-                <div className="min-w-0 flex items-center gap-3">
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
-                    <Download className="w-5 h-5 text-brand-blue" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 id="jd-download-format-title" className="tf-section-title sm:text-lg tracking-tight">Download Job Description</h2>
-                    <p className="tf-body-secondary">Choose a file format</p>
-                  </div>
-                </div>
-                <IconButton label="Close"
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  onClick={() => setShowDownloadFormatDialog(false)}
-                  className="flex-shrink-0"
-                >
-                  <X className="w-5 h-5" />
-                </IconButton>
-              </div>
-              <div className="p-4 sm:p-5 space-y-2.5">
-                {/* The upload modal's folded-corner format icon (FileFormatIcon),
-                    as it is - DOCX its Word chip in blue, PDF in its own red,
-                    Text in the neutral gray the app's plain-text exports use. */}
-                {([
-                  { format: 'txt', label: 'Text', icon: <FileFormatIcon color="var(--raw-6b7280)" accent="var(--raw-9ca3af)" label="TXT" className="h-7 w-7" /> },
-                  { format: 'docx', label: 'DOCX', icon: <FileFormatIcon color="var(--raw-2563eb)" accent="var(--raw-93c5fd)" label="W" className="h-7 w-7" /> },
-                  { format: 'pdf', label: 'PDF', icon: <FileFormatIcon color="var(--raw-dc2626)" accent="var(--raw-f87171)" label="PDF" className="h-7 w-7" /> },
-                ] as const).map(option => (
-                  <button
-                    key={option.format}
-                    type="button"
-                    onClick={() => {
-                      setShowDownloadFormatDialog(false);
-                      void downloadReviewJD(option.format);
-                    }}
-                    className="w-full flex items-center gap-3 p-3 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-300 transition-all text-left"
-                  >
-                    {option.icon}
-                    <span className="tf-row-name">{option.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div></ModalA11y>
-        )}
+        <JDDownloadFormatDialog
+          open={showDownloadFormatDialog}
+          onClose={() => setShowDownloadFormatDialog(false)}
+          onPick={(format) => { void downloadReviewJD(format); }}
+        />
 
         {step === 'extract' && (
           <div className="space-y-4 sm:space-y-6">
@@ -11135,41 +11045,27 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   From / To inputs running the full card width. */}
               <div className="tf-grid-2 mt-4">
               <div data-step2-field="salaryRange" className={STEP2_PANEL_CLASS}>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3">
                   <h3 className="tf-row-title sm:text-base">Salary Range</h3>
-                  <div className="flex items-center gap-4">
-                    <label className={`flex items-center gap-1.5 ${isRegenerating || isFetchingExchangeRate ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-                      <input
-                        type="radio"
-                        name="salaryCurrency"
-                        value="INR"
-                        checked={extractedData.salaryCurrency === 'INR'}
-                        onChange={() => handleSalaryCurrencyChange('INR')}
-                        className="tf-radio focus:ring-brand-blue/40"
-                        disabled={isRegenerating || isFetchingExchangeRate}
-                      />
-                      <span className="tf-body">INR (₹)</span>
-                    </label>
-                    <label className={`flex items-center gap-1.5 ${isRegenerating || isFetchingExchangeRate ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-                      <input
-                        type="radio"
-                        name="salaryCurrency"
-                        value="USD"
-                        checked={extractedData.salaryCurrency === 'USD'}
-                        onChange={() => handleSalaryCurrencyChange('USD')}
-                        className="tf-radio focus:ring-brand-blue/40"
-                        disabled={isRegenerating || isFetchingExchangeRate}
-                      />
-                      <span className="tf-body">USD ($)</span>
-                    </label>
-                    {isFetchingExchangeRate && (
-                      <span className="tf-meta">Converting…</span>
-                    )}
-                  </div>
+                  {isFetchingExchangeRate && (
+                    <span className="tf-meta">Converting…</span>
+                  )}
                 </div>
-                {/* Wraps instead of squeezing: in a half-width column the period
-                    select drops to its own line before the inputs get cramped. */}
+                {/* Currency, Minimum, Maximum and period on one line. Wraps instead of
+                    squeezing: in a narrow column the selects drop to their own line
+                    before the inputs get cramped. */}
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <FilterSelect
+                      value={extractedData.salaryCurrency}
+                      onChange={(v) => handleSalaryCurrencyChange(v as 'INR' | 'USD')}
+                      ariaLabel="Salary currency"
+                      className={`w-auto px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                      disabled={isRegenerating || isFetchingExchangeRate}
+                      options={[
+                        { value: 'INR', label: 'INR (₹)' },
+                        { value: 'USD', label: 'USD ($)' },
+                      ]}
+                    />
                     <div className="relative flex-1 min-w-[7.5rem]">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 tf-body-muted">{getSalaryCurrencySymbol(extractedData.salaryCurrency)}</span>
                       <input
@@ -11183,7 +11079,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
-                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryFrom: newValue,
@@ -11223,7 +11118,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
-                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryTo: newValue,
@@ -11270,16 +11164,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         ? 'Numbers only, up to 2 decimals. Typing 50k fills 50000.'
                         : 'Numbers only, up to 2 decimals. Typing 8L or 8 LPA fills 800000.'}
                     </p>
-                  )}
-                  {salaryConversionNote && !exchangeRateError && (
-                    <div role="status" className="mt-2 flex items-start gap-2 rounded-lg border border-brand-blue/20 bg-brand-blue/5 px-3 py-2">
-                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
-                      <p className="tf-meta flex-1">{salaryConversionNote}</p>
-                      <IconButton bare label="Dismiss" onClick={() => setSalaryConversionNote(null)}
-                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-500 hover:text-brand-blue">
-                        <X className="h-3.5 w-3.5" />
-                      </IconButton>
-                    </div>
                   )}
                   {exchangeRateError && (
                     <p className="tf-error mt-2 flex items-center gap-1">
@@ -11802,7 +11686,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <span className="font-medium text-gray-700 dark:text-slate-300"> information only</span>: it is
                   not used in resume scoring, AI assessment, or the AI interview.
                 </p>
-                <textarea
+                <LinkifiedTextarea
                   value={extractedData.additionalDetails}
                   onChange={(e) => {
                     const nextValue = e.target.value.slice(0, 2000);
@@ -11931,14 +11815,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                     >
                       <CopyIcon copied={jdCopied} className="w-4 h-4" />
                     </IconButton>
-                    <IconButton label="Download"
-                      variant="secondary"
-                      size="sm"
-                      aria-haspopup="dialog"
-                      onClick={() => setShowDownloadFormatDialog(true)}
-                    >
-                      <Download className="w-4 h-4" />
-                    </IconButton>
                   </div>
                 }
               />
@@ -12003,23 +11879,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 </div>
               </div>
             </div>
-
-            {/* JD22 - Additional Details, shown unconditionally (not tucked inside the
-                collapsed Extracted Data Summary below) so text typed on Step 2 is visibly
-                reflected here the moment Review loads, matching the always-visible card
-                the published JD view (JobDetailView) shows for the same field. */}
-            {extractedData.additionalDetails && (
-              <div className="min-w-0 rounded-lg border border-gray-100 dark:border-slate-700/60 p-4 sm:p-6 mt-4 sm:mt-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <h3 className="tf-row-name">Additional Details</h3>
-                  <span className={CANDIDATE_VISIBLE_BADGE_CLASS}>
-                    <Eye className="w-3 h-3 flex-shrink-0" />
-                    Visible to candidates
-                  </span>
-                </div>
-                <p className="tf-body-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">{extractedData.additionalDetails}</p>
-              </div>
-            )}
 
             {/* Extracted Data Summary Preview - Collapsible. The shared summary
                 card (components/jobs/ExtractedDataSummary): the whole heading
@@ -12226,7 +12085,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <div className="space-y-2">
                         {extractedData.internalRecruiterComments.map((comment, index) => (
                           <div key={index} className="bg-warning-subtle p-2.5 sm:p-3 rounded-lg tf-body border border-warning-line [overflow-wrap:anywhere]">
-                            {comment}
+                            <LinkifiedText text={comment} />
                           </div>
                         ))}
                       </div>
@@ -12243,7 +12102,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       </span>
                     </h4>
                     {extractedData.additionalDetails
-                      ? <p className="tf-body whitespace-pre-wrap [overflow-wrap:anywhere]">{extractedData.additionalDetails}</p>
+                      ? <p className="tf-body whitespace-pre-wrap [overflow-wrap:anywhere]"><LinkifiedText text={extractedData.additionalDetails} /></p>
                       : <p className={emptyValue}>No additional details provided</p>}
                   </div>
                 </div>

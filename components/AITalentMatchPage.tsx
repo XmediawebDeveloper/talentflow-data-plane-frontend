@@ -1,5 +1,6 @@
 'use client';
 
+import { TalentMatchIcon } from '@/components/icons/nav-icons';
 import Image from 'next/image';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
@@ -4267,7 +4268,7 @@ export default function AITalentMatchPage({
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Talent Match' }]} />
         <PageHeader
           // Same icon as the dashboard's AI Talent Match card.
-          icon={<Sparkles className="h-5 w-5 text-brand-orange-deep" />}
+          icon={<TalentMatchIcon className="h-5 w-5 text-brand-orange-deep" />}
           title="AI Talent Match"
           description="Review jobs with AI-matched candidates and their results"
           actions={

@@ -10,13 +10,15 @@ import SelectSourceModal, { type SelectSourceUnitsPayload } from '@/components/S
 import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import ArchiveJobModal from '@/components/ArchiveJobModal';
 import DisableJobModal from '@/components/DisableJobModal';
+import DeleteJobModal from '@/components/DeleteJobModal';
+import JobIdBadge from '@/components/jobs/JobIdBadge';
+import { VersionPill } from '@/components/assessments/AllAssessmentsTable';
 import { Button } from '@/components/ui/button';
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import { Job } from '@/lib/types/types';
 import { jdService } from '@/lib/services/jdService';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useFreshQuota } from '@/lib/hooks/useFreshQuota';
@@ -73,6 +75,9 @@ export default function JobOpeningsPage() {
     open: boolean;
     jobTitle: string;
     usageDetails: string[];
+    /** The one job that cannot be deleted — named in the header with its Job ID
+     *  badge and version pill, as DisableJobModal does. */
+    job?: Job | null;
     /** Bulk Delete with several jobs, all in use: each job and where. */
     jobs?: { title: string; usageDetails: string[] }[];
   }>({ open: false, jobTitle: '', usageDetails: [] });
@@ -95,9 +100,14 @@ export default function JobOpeningsPage() {
     job: Job | null;
     busy: boolean;
   }>({ open: false, job: null, busy: false });
+  /* The row menu's Delete Job confirm — same shape as archiveDialog. */
+  const [deleteDialog, setDeleteDialog] = useState<{
+    open: boolean;
+    job: Job | null;
+    busy: boolean;
+  }>({ open: false, job: null, busy: false });
   const router = useRouter();
   const searchParams = useSearchParams();
-  const dialog = useGlobalDialog();
   const { user, isTenantAdmin, hasPermission, hasPermissionCode } = useAuth();
   /* Job-publishing quota from the shared QuotaContext (one /usage/quota-status
      call app-wide); useFreshQuota refreshes it on open unless it is seconds old. */
@@ -467,30 +477,19 @@ export default function JobOpeningsPage() {
       const usageStatus = await jdService.getUsageStatus(job.id);
       if (usageStatus && usageStatus.is_used) {
         const usageDetails = usageDetailsOf(usageStatus);
-        setDeleteWarningDialog({ open: true, jobTitle: job.title, usageDetails });
+        setDeleteWarningDialog({ open: true, jobTitle: job.title, usageDetails, job });
         return;
       }
     } catch (error) {
       console.error('Failed to check JD usage status:', error);
     }
-    // A later version is its own row: deleting it removes that version only.
-    const isLaterVersion = (job.versionNumber ?? 1) > 1;
-    if (!await dialog.confirm({
-      title: isLaterVersion ? `Delete Version V${job.versionNumber}` : 'Delete Job',
-      message: isLaterVersion
-        ? `Are you sure you want to delete version V${job.versionNumber}?\nThis action cannot be undone.`
-        : 'Are you sure you want to delete this job opening?\nThis action cannot be undone.',
-      variant: 'delete',
-      confirmText: isLaterVersion ? 'Delete Version' : 'Delete Job',
-      item: {
-        label: 'JOB OPENING',
-        name: [job.job_id, job.title].filter(Boolean).join(' – ') || job.title,
-        badge: job.versionNumber ? `V${job.versionNumber}` : undefined,
-      },
-      warningNote: isLaterVersion
-        ? `Only V${job.versionNumber} is deleted. The earlier versions of ${job.job_id || 'this job'} and everything they were used in are kept.`
-        : 'Deleting this job opening will permanently remove it from your job openings and cannot be restored.',
-    })) return;
+    setDeleteDialog({ open: true, job, busy: false });
+  };
+
+  const confirmDeleteJob = async () => {
+    const job = deleteDialog.job;
+    if (!job) return;
+    setDeleteDialog(prev => ({ ...prev, busy: true }));
     try {
       await jdService.delete(job.id);
       // Remove THIS row only. The backend deletes one version and makes the newest
@@ -499,8 +498,11 @@ export default function JobOpeningsPage() {
       // draft was deleted, which looked as if the entire job had been deleted.
       markVersionsDeleted([job.id]);
       toast.success(formatJobActionMessage(job, 'deleted'));
+      setDeleteDialog({ open: false, job: null, busy: false });
     } catch (error: any) {
       showErrorToast(error, "Couldn't delete the job");
+      /* Left open on failure — closing it would look like the delete worked. */
+      setDeleteDialog(prev => ({ ...prev, busy: false }));
     }
   };
 
@@ -594,7 +596,7 @@ export default function JobOpeningsPage() {
   const handleAllJobsInUse = (jobsInUse: Job[]) => {
     const detailsOf = (job: Job) => usageDetailsByJobId.current.get(job.id) ?? [];
     if (jobsInUse.length === 1) {
-      setDeleteWarningDialog({ open: true, jobTitle: jobsInUse[0].title, usageDetails: detailsOf(jobsInUse[0]) });
+      setDeleteWarningDialog({ open: true, jobTitle: jobsInUse[0].title, usageDetails: detailsOf(jobsInUse[0]), job: jobsInUse[0] });
       return;
     }
     setDeleteWarningDialog({
@@ -700,9 +702,20 @@ export default function JobOpeningsPage() {
       <ArchiveJobModal
         isOpen={archiveDialog.open}
         jobLabel={archiveDialog.job ? formatJobVersionLabel(archiveDialog.job) : ''}
+        job={archiveDialog.job}
         isLoading={archiveDialog.busy}
         onConfirm={confirmArchiveJob}
         onCancel={() => setArchiveDialog({ open: false, job: null, busy: false })}
+      />
+
+      {/* Delete confirm — the same popup family as Archive / Disable. */}
+      <DeleteJobModal
+        isOpen={deleteDialog.open}
+        jobLabel={deleteDialog.job ? formatJobVersionLabel(deleteDialog.job) : ''}
+        job={deleteDialog.job}
+        isLoading={deleteDialog.busy}
+        onConfirm={confirmDeleteJob}
+        onCancel={() => setDeleteDialog({ open: false, job: null, busy: false })}
       />
 
       {/* Edit Warning Dialog — same component the JD detail page uses, so the
@@ -787,6 +800,16 @@ export default function JobOpeningsPage() {
                     ? `These ${deleteWarningJobs.length} job descriptions are actively used and cannot be deleted.`
                     : 'This job description is actively used and cannot be deleted.'}
                 </AlertDialogDescription>
+                {!deleteWarningJobs && deleteWarningDialog.job && (
+                  /* Wraps on a phone: the version pill drops below a long name. */
+                  <div className="mt-3 flex flex-wrap items-center gap-2 min-w-0">
+                    {deleteWarningDialog.job.job_id && <JobIdBadge className="flex-shrink-0">{deleteWarningDialog.job.job_id}</JobIdBadge>}
+                    <span className="min-w-0 [overflow-wrap:anywhere] tf-row-name sm:text-base">
+                      {deleteWarningDialog.job.title || 'Untitled'}
+                    </span>
+                    {deleteWarningDialog.job.versionNumber ? <VersionPill kind="job" version={deleteWarningDialog.job.versionNumber} /> : null}
+                  </div>
+                )}
               </div>
             </div>
           </AlertDialogHeader>

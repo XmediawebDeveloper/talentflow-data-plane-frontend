@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { assessmentService, jdService } from '@/lib/services';
 import type { JDLineageVersion } from '@/lib/services/jdService';
@@ -2833,7 +2834,7 @@ export default function AssessmentDetailsView({
                 <div className="p-3 sm:p-4 lg:p-6">
                   <div className="px-3 sm:px-4 py-3 sm:py-4 bg-brand-blue/5 rounded-lg ring-1 ring-brand-blue/15 tf-body">
                     <div className="markdown-content leading-relaxed">
-                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>
                         {jdData.assessment_guidance}
                       </ReactMarkdown>
                     </div>

@@ -5,6 +5,7 @@ import { BarChart3, Briefcase, CheckCircle, ChevronRight, MapPin, Sparkles, Wand
 import { EXPERIENCE_LEVEL_ONLY_NOTE, EXPERIENCE_YEARS_NOT_STATED } from '@/lib/utils/jobExperience';
 import { STEP2_CARD_CLASS, STEP2_SECTION_TONES, Step2SectionHeader } from '@/components/jobs/Step2Section';
 import { Collapse } from '@/components/ui/collapse';
+import { LinkifiedText } from '@/components/ui/linkified-text';
 
 /*
  * The "Extracted Data Summary" as the JD wizard's Review step draws it - the
@@ -129,7 +130,7 @@ export function SummaryItemList({ items, emptyMessage = 'None added' }: { items:
       {items.map((item, index) => (
         <div key={index} className="flex items-start gap-2 tf-body">
           <CheckCircle className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{item}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]"><LinkifiedText text={item} /></span>
         </div>
       ))}
     </div>

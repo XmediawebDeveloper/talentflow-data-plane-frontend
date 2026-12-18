@@ -1,10 +1,11 @@
 'use client'
 
-import { Plus, MapPin, Eye, MoreVertical, Briefcase, Users, Clock, CheckCircle2, FileText, Sparkles, ChevronDown, Settings, Archive, XCircle, AlertCircle, ArrowUpRight, Edit, Ban, RefreshCw, ArrowUpDown, CheckSquare, Square, Trash2, Download, ChevronLeft, ChevronRight, X, Brain, ClipboardList, ClipboardCheck, Video, Loader2, Info, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, MapPin, Eye, MoreVertical, Briefcase, Users, Clock, CheckCircle2, FileText, Sparkles, ChevronDown, Settings, Archive, XCircle, AlertCircle, ArrowUpRight, Edit, Ban, RefreshCw, ArrowUpDown, CheckSquare, Square, Trash2, Download, ChevronLeft, ChevronRight, X, Brain, ClipboardList, ClipboardCheck, Video, Loader2, Info, ArrowUp, ArrowDown, FileSignature } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import type { LucideIcon } from 'lucide-react';
 import { centerMenuOnPhoneRef } from '@/lib/hooks/useCenteredMenuOnPhone';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -57,6 +58,8 @@ import { useListSearch } from '@/lib/hooks/useListSearch';
 import { FilterDateRange, FilterNumberRange } from '@/components/ai-interview/ColumnFilterFields';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import ExportFormatModal from '@/components/ExportFormatModal';
+import JDDownloadFormatDialog from '@/components/jobs/JDDownloadFormatDialog';
+import { downloadJobDescription, downloadJobDescriptionsZip, savedJDDownloadContent, type JDDownloadFormat } from '@/lib/utils/jdDownload';
 import { exportRows, ExportFileFormat } from '@/lib/utils/exportUtils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { usePlanFeatures } from '@/lib/hooks/usePlanFeature';
@@ -69,6 +72,7 @@ import { NoJobsFoundIllustration, NoJobsIllustration } from '@/components/jobs/J
    absolutely positioned menu — Radix portals it out of the scroll container. */
 import {
   DropdownMenu,
+  useIsPhone,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -273,6 +277,47 @@ const JobsListLoading = () => (
 );
 
 /** The status transitions the bulk Actions menu can apply. */
+/* A job row's ⋮ menu. From `sm` up it drops down under its trigger, as before;
+   on phones it opens as a bottom sheet over a dimmed page, like the version
+   rows' menu (`DropdownMenu mobileSheet`), with tall rows for thumbs. Its
+   portal still bubbles React clicks to the card, so the sheet stops them:
+   a tap on the dimmed page only closes it, never opens the job behind.
+   The row's actions are placed twice (phone card and desktop row, one hidden
+   by CSS), so only the copy whose marker is on screen opens the sheet. */
+function RowActionsMenu({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const sheet = useIsPhone(true);
+  const [onScreen, setOnScreen] = useState(false);
+  const markerRef = useCallback((el: HTMLSpanElement | null) => {
+    if (el) setOnScreen(el.getClientRects().length > 0);
+  }, []);
+  if (!sheet) {
+    return (
+      <div ref={centerMenuOnPhoneRef} className="absolute right-0 top-full mt-1 w-52 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-40">
+        {children}
+      </div>
+    );
+  }
+  const marker = <span ref={markerRef} aria-hidden="true" className="absolute" />;
+  if (!onScreen) return marker;
+  return <>{marker}{createPortal(
+    <ModalA11y onClose={onClose}>
+      <div
+        aria-label="More actions"
+        className="fixed inset-0 z-[80] flex items-end bg-[var(--raw-rgba-0-0-0-0p4)] animate-in fade-in duration-200 motion-reduce:animate-none"
+        onClick={(e) => { e.stopPropagation(); onClose(); }}
+      >
+        <div
+          className="w-full max-h-[80dvh] overflow-y-auto rounded-t-2xl border-t border-gray-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg animate-in slide-in-from-bottom duration-200 motion-reduce:animate-none [&_button]:min-h-12 [&_button]:text-base"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
+      </div>
+    </ModalA11y>,
+    document.body,
+  )}</>;
+}
+
 export type BulkStatusAction = 'disable' | 'reenable' | 'archive' | 'unarchive';
 
 export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, onViewJob, onViewApplicants, onAIMatch, onAIMatchDisabled = false, onAIMatchDisabledReason = 'You do not have permission to run AI Talent Match', onScoreResumes, onScoreResumesDisabled = false, onScoreResumesDisabledReason = 'You do not have permission to run resume scoring', onUpdateJobStatus, onEditJob, versionStatusOverrides, deletedVersionIds, onDisableJob, onRepublishJob, onArchiveJob, onUnarchiveJob, onDeleteJob, onBulkDelete, onBulkStatusChange, onCheckJobsInUse, onAllJobsInUse, quotaInfo, initialStatusFilter, forceListView, configHref, configDisabled = false }: JobsListingProps) {
@@ -422,6 +467,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
 
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
+  /* Download JD: the jobs whose JD files the format dialog is about to write —
+     one from a row's ⋮ menu, or the selection from Actions (then one ZIP). */
+  const [downloadTargets, setDownloadTargets] = useState<{ jobs: Job[]; bulk: boolean } | null>(null);
   /* Version history — expand state, lineage, per-version JD records and
      applicant counts, all from the shared hook so the Apply to Job dialog opens
      the same history from the same endpoints. */
@@ -1101,6 +1149,31 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     setShowBulkActions(false);
   };
 
+  /* Each JD is read in full (the list rows carry no description), then written
+     in the picked format: one file, or a ZIP with one file per JD. */
+  const runJDDownload = async (format: JDDownloadFormat, jobs: Job[], bulk: boolean) => {
+    const toastId = toast.loading(jobs.length === 1 ? 'Preparing the job description…' : `Preparing ${jobs.length} job descriptions…`);
+    try {
+      const jds = await Promise.all(jobs.map(job => jdService.get(job.id)));
+      let fileName: string;
+      if (jds.length === 1) {
+        const { title, markdown, sections, namePrefix } = savedJDDownloadContent(jds[0]);
+        fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix);
+      } else {
+        fileName = await downloadJobDescriptionsZip(format, jds);
+      }
+      toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
+      // Like Export: once the file is written, the selection and the actions bar clear.
+      if (bulk) {
+        clearSelection();
+        setShowBulkActions(false);
+      }
+    } catch (error) {
+      toast.dismiss(toastId);
+      showErrorToast(error, "Couldn't download the job description", { retry: () => runJDDownload(format, jobs, bulk) });
+    }
+  };
+
   useEffect(() => {
     const handleClickOutside = () => {
       if (activeDropdown) {
@@ -1431,7 +1504,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
             <div className="flex items-start gap-3">
               <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
-                <Briefcase className="h-4 w-4 text-brand-blue" />
+                <FileSignature className="h-4 w-4 text-brand-blue" />
               </div>
               <div>
                 <h1 className="tf-page-title mb-1">Jobs</h1>
@@ -2027,6 +2100,23 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                           <Download className={`w-4 h-4 ${canExportJd ? 'text-gray-700' : 'text-gray-400'}`} />
                           Export Selected
                         </button>
+                        <button
+                          onClick={() => {
+                            if (!canExportJd) {
+                              return;
+                            }
+                            setShowBulkActions(false);
+                            setDownloadTargets({ jobs: selectedVisibleJobs, bulk: true });
+                          }}
+                          aria-disabled={!canExportJd}
+                          title={!canExportJd ? 'You do not have permission to export job descriptions' : ''}
+                          className={`w-full px-3 py-2 text-left text-sm flex items-center gap-2 ${
+                            canExportJd ? 'text-gray-700 hover:bg-gray-50' : 'text-gray-400 cursor-not-allowed opacity-60'
+                          }`}
+                        >
+                          <FileText className={`w-4 h-4 ${canExportJd ? 'text-gray-700' : 'text-gray-400'}`} />
+                          Download Selected
+                        </button>
                         {onBulkDelete && (
                           <button
                             onClick={() => {
@@ -2286,7 +2376,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                         <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {activeDropdown === job.id && (
-                        <div ref={centerMenuOnPhoneRef} className="absolute right-0 top-full mt-1 w-52 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-40">
+                        <RowActionsMenu onClose={() => setActiveDropdown(null)}>
                           {job.status.toLowerCase() !== 'draft' && (
                             <button
                               onClick={(e) => {
@@ -2444,6 +2534,22 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                             </button>
                             );
                           })()}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!canExportJd) {
+                                return;
+                              }
+                              setActiveDropdown(null);
+                              setDownloadTargets({ jobs: [job], bulk: false });
+                            }}
+                            aria-disabled={!canExportJd}
+                            title={!canExportJd ? 'You do not have permission to export job descriptions' : undefined}
+                            className={`group w-full flex items-center gap-2 px-3 py-2 text-sm ${canExportJd ? 'text-gray-700' : 'text-gray-400 cursor-not-allowed opacity-60'}`}
+                          >
+                            <Download className="w-4 h-4 text-menu-icon-secondary" />
+                            <span className={MENU_ITEM_SCALE_CLASS}>Download JD</span>
+                          </button>
                           {onDeleteJob && (
                             <button
                               onClick={(e) => {
@@ -2462,7 +2568,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Delete Job</span>
                             </button>
                           )}
-                        </div>
+                        </RowActionsMenu>
                       )}
                     </div>
                   </div>
@@ -2915,6 +3021,21 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                     <span className={MENU_ITEM_SCALE_CLASS}>Unarchive Job</span>
                                   </DropdownMenuItem>
                                 )}
+                                <DropdownMenuItem
+                                  onSelect={(e) => {
+                                    if (!canExportJd) {
+                                      e.preventDefault();
+                                      return;
+                                    }
+                                    setDownloadTargets({ jobs: [versionJob], bulk: false });
+                                  }}
+                                  aria-disabled={!canExportJd}
+                                  title={!canExportJd ? 'You do not have permission to export job descriptions' : undefined}
+                                  className={canExportJd ? viewVersionsMenuItemClass : `${viewVersionsMenuItemClass} opacity-50 cursor-not-allowed`}
+                                >
+                                  <Download className="w-4 h-4 text-menu-icon-secondary" />
+                                  <span className={MENU_ITEM_SCALE_CLASS}>Download JD</span>
+                                </DropdownMenuItem>
                                 {onDeleteJob && (
                                   <DropdownMenuItem
                                     onSelect={(e) => {
@@ -3118,6 +3239,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         </div></ModalA11y>
       )}
 
+      <JDDownloadFormatDialog
+        open={!!downloadTargets}
+        onClose={() => setDownloadTargets(null)}
+        onPick={(format) => {
+          if (downloadTargets) void runJDDownload(format, downloadTargets.jobs, downloadTargets.bulk);
+        }}
+        title={downloadTargets && downloadTargets.jobs.length > 1 ? `Download ${downloadTargets.jobs.length} Job Descriptions` : 'Download Job Description'}
+        subtitle={downloadTargets && downloadTargets.jobs.length > 1 ? 'Choose a file format — saved as one ZIP file' : 'Choose a file format'}
+      />
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}

@@ -5,6 +5,7 @@ import { X, History, FileText, Check, Plus, Minus, Pencil, ChevronUp, ChevronDow
 import { buildUnifiedDiff, buildWordDiff, buildWordMatchLines, buildDiffSidePairs, buildWordCompareRows, diffLineWords, type DiffLine, type CompareRow, type CompareRowType } from '@/lib/utils/textDiff';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import remarkBreaks from 'remark-breaks';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
@@ -377,7 +378,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
            h1 size broke into a word per line in a phone-width column. */
         className={`markdown-content prose prose-sm max-w-none text-gray-700 leading-relaxed [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 max-sm:[overflow-wrap:anywhere] max-sm:[&_h1]:text-lg max-sm:[&_h2]:text-base max-sm:[&_h3]:text-sm max-sm:[&_h4]:text-sm ${diffHighlightClass(line, side)}`}
       >
-        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>
           {trimmed}
         </ReactMarkdown>
       </div>

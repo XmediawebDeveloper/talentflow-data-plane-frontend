@@ -7,6 +7,7 @@ import { ArrowLeft, MapPin, Calendar, Clock, Briefcase, CheckCircle2, FileText, 
 import { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import remarkBreaks from 'remark-breaks';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { jdService, JDResponse, JDVersion, JDAssessmentResultsResponse, AssessmentResultItem } from '@/lib/services/jdService';
@@ -1148,7 +1149,7 @@ export default function JDDetailsPage() {
               <div className="tf-panel p-6">
                 <h2 className="tf-section-title mb-4">Job Description</h2>
                 <div className="markdown-content tf-body leading-relaxed">
-                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+                  <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>
                     {(jd.description || '')}
                   </ReactMarkdown>
                 </div>

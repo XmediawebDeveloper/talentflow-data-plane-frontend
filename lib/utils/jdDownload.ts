@@ -1,3 +1,7 @@
+import type { JDResponse } from '@/lib/services/jdService';
+import { normalizeManualJDToMarkdown, stripEmptyCertificationSections } from '@/lib/utils/jdMarkdown';
+import { formatExperienceRange } from '@/lib/utils/jobExperience';
+
 export type JDDownloadFormat = 'txt' | 'docx' | 'pdf';
 
 type Run = { text: string; bold: boolean };
@@ -89,7 +93,7 @@ const toDocxBlob = async (blocks: Block[]): Promise<Blob> => {
   return Packer.toBlob(new Document({ sections: [{ properties: {}, children }] }));
 };
 
-const savePdf = async (blocks: Block[], fileName: string) => {
+const toPdfBlob = async (blocks: Block[]): Promise<Blob> => {
   const { default: jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
   const margin = 15;
@@ -162,7 +166,7 @@ const savePdf = async (blocks: Block[], fileName: string) => {
         y += 2.5;
     }
   }
-  doc.save(fileName);
+  return doc.output('blob');
 };
 
 const saveBlob = (blob: Blob, fileName: string) => {
@@ -174,18 +178,76 @@ const saveBlob = (blob: Blob, fileName: string) => {
   URL.revokeObjectURL(url);
 };
 
+const safeName = (text: string) => text.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
+
+/** The JD as a Text, Word or PDF file. `namePrefix` (e.g. the job code) goes before the title. */
+const buildJDFile = async (
+  format: JDDownloadFormat,
+  title: string,
+  markdown: string,
+  sections: JDDownloadSection[] = [],
+  namePrefix = '',
+): Promise<{ blob: Blob; fileName: string }> => {
+  const blocks = buildJDBlocks(title, markdown, sections);
+  const docTitle = blocks[0]?.kind === 'title' ? blocks[0].text : 'Job_Description';
+  const fileName = `${safeName(`${namePrefix} ${docTitle}`) || 'Job_Description'}_JD.${format}`;
+  const blob = format === 'txt'
+    ? new Blob([toPlainText(blocks)], { type: 'text/plain' })
+    : format === 'docx' ? await toDocxBlob(blocks) : await toPdfBlob(blocks);
+  return { blob, fileName };
+};
+
 /** Downloads a JD as a formatted Text, Word or PDF file; returns the file name. */
 export const downloadJobDescription = async (
   format: JDDownloadFormat,
   title: string,
   markdown: string,
   sections: JDDownloadSection[] = [],
+  namePrefix = '',
 ): Promise<string> => {
-  const blocks = buildJDBlocks(title, markdown, sections);
-  const docTitle = blocks[0]?.kind === 'title' ? blocks[0].text : 'Job_Description';
-  const fileName = `${docTitle.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '') || 'Job_Description'}_JD.${format}`;
-  if (format === 'txt') saveBlob(new Blob([toPlainText(blocks)], { type: 'text/plain' }), fileName);
-  else if (format === 'docx') saveBlob(await toDocxBlob(blocks), fileName);
-  else await savePdf(blocks, fileName);
+  const { blob, fileName } = await buildJDFile(format, title, markdown, sections, namePrefix);
+  saveBlob(blob, fileName);
   return fileName;
+};
+
+/** A saved JD as the Review step's download shows it: the JD, then its skills,
+ *  additional requirements and experience. The file name leads with the job code
+ *  and version, so two versions of one job never share a name. */
+export const savedJDDownloadContent = (jd: JDResponse) => {
+  const text = jd.description || jd.source_description || '';
+  const experience = formatExperienceRange(jd.experience_min, jd.experience_max);
+  return {
+    title: jd.title || '',
+    markdown: stripEmptyCertificationSections(jd.creation_method === 'manual' ? normalizeManualJDToMarkdown(text) : text),
+    sections: [
+      { heading: 'Skills', lines: [
+        `**Must Have:** ${(jd.must_have_skills || []).join(', ') || 'None'}`,
+        `**Nice to Have:** ${(jd.nice_to_have_skills || []).join(', ') || 'None'}`,
+      ] },
+      { heading: 'Additional Requirements', lines: [
+        `**Must Have:** ${(jd.must_have_comments || []).join('; ') || 'None'}`,
+        `**Nice to Have:** ${(jd.nice_to_have_comments || []).join('; ') || 'None'}`,
+      ] },
+      ...(experience ? [{ heading: 'Experience', lines: [experience] }] : []),
+    ] as JDDownloadSection[],
+    namePrefix: [jd.job_id, jd.version_number ? `v${jd.version_number}` : ''].filter(Boolean).join(' '),
+  };
+};
+
+/** Downloads several saved JDs as one ZIP holding one file per JD; returns the ZIP's name. */
+export const downloadJobDescriptionsZip = async (format: JDDownloadFormat, jds: JDResponse[]): Promise<string> => {
+  const { default: JSZip } = await import('jszip');
+  const zip = new JSZip();
+  const used = new Set<string>();
+  for (const jd of jds) {
+    const { title, markdown, sections, namePrefix } = savedJDDownloadContent(jd);
+    const { blob, fileName } = await buildJDFile(format, title, markdown, sections, namePrefix);
+    let name = fileName;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = fileName.replace(/(\.\w+)$/, `_${n}$1`);
+    used.add(name.toLowerCase());
+    zip.file(name, blob);
+  }
+  const zipName = `Job_Descriptions_${new Date().toISOString().split('T')[0]}.zip`;
+  saveBlob(await zip.generateAsync({ type: 'blob' }), zipName);
+  return zipName;
 };

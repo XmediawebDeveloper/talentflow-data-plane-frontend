@@ -52,6 +52,7 @@ import { toast } from 'sonner';
 import RecordPager from '@/components/RecordPager';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import remarkBreaks from 'remark-breaks';
 import { User, Tenant } from '@/lib/types/tenant';
 import AssessmentsForJD from './AssessmentsForJD';
@@ -517,7 +518,7 @@ ${job.certifications?.join(', ') || 'N/A'}
                 <div className="tf-panel p-6">
                   <h2 className="tf-section-title mb-4">Job Description</h2>
                   <div className="markdown-content text-gray-700 leading-relaxed">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{job.description || ''}</ReactMarkdown>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{job.description || ''}</ReactMarkdown>
                   </div>
                 </div>
 

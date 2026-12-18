@@ -7,6 +7,12 @@ import { Button } from './button';
 import { IconButton } from '@/components/ui/icon-button';
 import { playModalEnter, playModalExit } from './modal-motion';
 
+/* Cancel / ✕ don't take focus on mouse-down: pressing them blurred the field
+   being typed in, its on-blur check ran ("Enter a team name" appeared) and the
+   form jumped while the popup was closing. The click itself still fires, and
+   keyboard use is unchanged. */
+const keepFieldFocus = (e: React.MouseEvent) => e.preventDefault();
+
 /** Below Tailwind's `sm` (640px) — where `mobileSheet` turns into a bottom sheet. */
 const PHONE_QUERY = '(max-width: 639.98px)';
 /* Read during render (not in an effect): a modal mounted already open must be a
@@ -167,6 +173,7 @@ export function AppModalFooterButtons({
           type="button"
           variant="secondary"
           size={buttonSize}
+          onMouseDown={keepFieldFocus}
           onClick={onCancel}
           disabled={cancelDisabled}
           className={buttonClass}
@@ -298,6 +305,7 @@ export default function AppModal({
           {closeButton && (
             <IconButton bare label="Close"
               type="button"
+              onMouseDown={keepFieldFocus}
               onClick={onCancel}
               disabled={cancelDisabled}
               className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 ${

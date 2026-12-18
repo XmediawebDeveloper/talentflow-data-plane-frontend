@@ -14,6 +14,7 @@ import {
   RefreshCw,
   ArrowRightLeft,
   CircleHelp,
+  UsersRound,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -1033,7 +1034,7 @@ export default function TeamManagementPage() {
           app/(dashboard)/organization/layout.tsx — this renders the panel's content. */}
       <div ref={rootRef}>
             <PageHeader
-              icon={<Users className="h-5 w-5" />}
+              icon={<UsersRound className="h-5 w-5" />}
               title="Teams"
               description="Group users into teams, assign leads, and track each team's hiring activity."
               actions={

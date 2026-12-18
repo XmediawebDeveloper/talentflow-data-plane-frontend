@@ -3,16 +3,24 @@
 import { Toaster, toast } from 'sonner';
 
 const DEFAULT_MS = 3000; // keep in step with `duration` below and --tf-toast-ms in globals.css
+const RETRY_MS = 5000; // a toast with a Retry button stays a little longer so it can be clicked
 
 /* The timer bar under a toast (see "Toasts" in globals.css) runs for the toast's
    own duration. Sonner doesn't expose that to CSS, so every toast helper is
    wrapped once to pass it along as a custom property; a toast that never closes
    gets a class that hides the bar. All 150 files share this one `toast` object,
    so no call site has to change. */
-type Opts = { duration?: number; className?: string; style?: React.CSSProperties } & Record<string, unknown>;
-const withTimer = (data?: Opts): Opts | undefined => {
-  const d = data?.duration;
-  if (d === Infinity) return { ...data, className: `${data?.className ?? ''} tf-toast-persist`.trim() };
+type Opts = { duration?: number; className?: string; style?: React.CSSProperties; action?: unknown } & Record<string, unknown>;
+const hasRetry = (data?: Opts) => {
+  const label = (data?.action as { label?: unknown } | undefined)?.label;
+  return typeof label === 'string' && /retry/i.test(label);
+};
+/* Every toast closes within 3s; one with a Retry button gets 5s. A toast that
+   never closes (duration: Infinity — it waits for a choice) is left alone. */
+const withTimer = (input?: Opts): Opts | undefined => {
+  if (input?.duration === Infinity) return { ...input, className: `${input?.className ?? ''} tf-toast-persist`.trim() };
+  const data: Opts = { ...input, duration: hasRetry(input) ? RETRY_MS : Math.min(input?.duration ?? DEFAULT_MS, DEFAULT_MS) };
+  const d = data.duration;
   if (typeof d === 'number' && d > 0 && d !== DEFAULT_MS) {
     return { ...data, style: { ...data?.style, ['--tf-toast-ms' as string]: `${d}ms` } };
   }

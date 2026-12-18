@@ -103,7 +103,7 @@ export const StatValuePlaceholder = () => (
 /** A numeric stat counts up to a new value (useCountUp); screen readers get
  *  the final value only, never the numbers it passes through. */
 function CountedValue({ value }: { value: number }) {
-  const shown = useCountUp(value, 600, 0);
+  const shown = useCountUp(value, 600);
   return (
     <>
       <span aria-hidden="true">{shown.toLocaleString()}</span>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus, Upload, Loader2, Search, History, X, ChevronRight, ChevronDown, ArrowLeft, FileText, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2 } from 'lucide-react';
+import { Plus, Upload, Loader2, Search, History, X, ChevronRight, ChevronDown, ArrowLeft, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2, Database } from 'lucide-react';
 import { DndProvider, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
@@ -3167,7 +3167,25 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // Active filter tags for the toolbar: the grid's Folder Filters pick (grid
   // view only — that's the only view with the control) plus one per filter the
   // Filter button's badge counts (both views — those filters narrow both).
+  // The Archived quick-stat pill opens the Archived Resumes folder rather than
+  // setting a filter, so it gets a tag here too: the Filter badge counts it and
+  // Clear / Reset take the user back to All Resumes.
+  const archivedFolderId = folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id;
+  const archivedOpen = !!archivedFolderId
+    && (viewMode === 'card' ? cardViewFolder === archivedFolderId : selectedFolder === archivedFolderId);
+  const toggleArchivedFolder = () => {
+    if (!archivedFolderId) return;
+    if (viewMode === 'card') {
+      navigateToFolder(archivedOpen ? null : archivedFolderId);
+    } else {
+      setSelectedFolder(archivedOpen ? 'all' : archivedFolderId);
+      setCurrentPage(1);
+    }
+  };
   const gridToolbarFilterChips: FilterChip[] = [
+    ...(archivedOpen
+      ? [{ key: 'archived-folder', label: 'Folder', value: 'Archived', onRemove: toggleArchivedFolder }]
+      : []),
     ...(viewMode === 'card' && cardFolderFilter !== 'all' && selectedCardFolderFilterLabel
       ? [{ key: 'folder-filter', label: 'Folder', value: selectedCardFolderFilterLabel, onRemove: () => setCardFolderFilter('all') }]
       : []),
@@ -3310,7 +3328,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">
         <div className="w-full sm:w-auto min-w-0 flex items-start gap-3 max-sm:justify-center max-sm:text-center">
           <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
-            <FileText className="h-4 w-4 text-brand-blue" />
+            <Database className="h-4 w-4 text-brand-blue" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1 max-sm:justify-center">
@@ -3333,28 +3351,14 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
               )}
             </div>
             <p className="tf-body-secondary">Resumes uploaded by you</p>
-            {(() => {
-              const archivedFolderId = folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id;
-              const archivedOpen = !!archivedFolderId
-                && (viewMode === 'card' ? cardViewFolder === archivedFolderId : selectedFolder === archivedFolderId);
-              return (
-                <ResumeQuickStats
-                  source="my-resumes"
-                  className="mt-3"
-                  filters={filters}
-                  onFiltersChange={(next) => search.setFilters(next)}
-                  archivedActive={archivedOpen}
-                  onToggleArchived={archivedFolderId ? () => {
-                    if (viewMode === 'card') {
-                      navigateToFolder(archivedOpen ? null : archivedFolderId);
-                    } else {
-                      setSelectedFolder(archivedOpen ? 'all' : archivedFolderId);
-                      setCurrentPage(1);
-                    }
-                  } : undefined}
-                />
-              );
-            })()}
+            <ResumeQuickStats
+              source="my-resumes"
+              className="mt-3"
+              filters={filters}
+              onFiltersChange={(next) => search.setFilters(next)}
+              archivedActive={archivedOpen}
+              onToggleArchived={archivedFolderId ? toggleArchivedFolder : undefined}
+            />
           </div>
         </div>
         <div className="flex gap-2 w-full sm:w-auto sm:shrink-0">

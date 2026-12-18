@@ -262,9 +262,10 @@ export default function TeamFormModal({
         onCancel={requestClose}
         cancelDisabled={isSubmitting}
         cancelLabel={cancelLabel}
-        // ✕ in the header instead of the footer Cancel / Back — same handler, so
-        // unsaved edits still ask "Discard changes?" first.
-        closeButton
+        // Edit: ✕ in the header instead of the footer Cancel / Back. Create: no ✕,
+        // a footer Cancel instead. Same handler either way, so unsaved edits
+        // still ask "Discard changes?" first.
+        closeButton={isEdit}
         // Same width as Team Details, so switching modes doesn't resize the popup.
         widthClassName={TEAM_MODAL_WIDTH}
         // Phones: full-screen sheet with the buttons pinned at the bottom.
