@@ -2250,11 +2250,14 @@ export default function ResumeScoringPage({
     const candidateId = (c: { id?: string; resumeId?: string } | null | undefined) => c?.id ?? c?.resumeId;
     const apply = (): boolean => {
       if (mode === 'new') {
-        if (viewMode !== 'new' && !scoringBlockedReason) {
+        if (scoringBlockedReason) {
+          toast.error(scoringBlockedReason);
+        } else if (viewMode !== 'new') {
           setViewMode('new');
           setSelectedJob(jd && jobs.some(j => j.id === jd) ? jd : '');
           setResumeSource(null);
           setSelectedResumes([]);
+          requestJobPickerScroll();
         }
         return true;
       }
