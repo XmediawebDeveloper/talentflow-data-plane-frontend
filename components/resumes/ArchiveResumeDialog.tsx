@@ -34,6 +34,7 @@ interface VersionRow {
   created_at?: string | null;
   file_name?: string | null;
   is_archived?: boolean;
+  is_latest_version?: boolean;
 }
 
 const uploadedOn = (iso?: string | null) => {
@@ -81,7 +82,7 @@ export default function ArchiveResumeDialog({
       .then((data: VersionRow[]) => {
         if (!alive) return;
         const rows = (Array.isArray(data) ? data : [])
-          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived }))
+          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived, is_latest_version: !!v.is_latest_version }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: resumeId, rows });
       })
@@ -94,14 +95,16 @@ export default function ArchiveResumeDialog({
   const pickedRows = multi ? rows.filter((r) => chosen.includes(r.id)) : [];
   const picked = pickedRows.length ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
   const pickedLabel = picked ? versionsLabel(picked) : null;
-  /* Ticking a version leaves "All versions"; ticking every version not yet
-     archived is the same as "All versions", so it switches back to that. */
-  const selectable = rows ? rows.filter((r) => !r.is_archived).length : 0;
+  /* Ticking a version leaves "All versions"; the ticks stay exactly as set
+     (unticking the last one goes back to "All versions"). */
   const toggle = (id: string) => {
     if (id === 'all') { setChosen([]); return; }
-    const next = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
-    setChosen(next.length >= selectable ? [] : next);
+    setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
   };
+  /* "Latest" is the row the lists show (is_latest_version) — after a version
+     is archived on its own that is not the highest number. */
+  const hasLatestFlag = !!rows?.some((r) => r.is_latest_version);
+  const isLatest = (r: VersionRow, i: number) => (hasLatestFlag ? !!r.is_latest_version : i === 0);
   const isOn = (id: string) => (id === 'all' ? chosen.length === 0 : chosen.includes(id));
   /* The newest version not archived yet: archiving it alone hands "latest" to
      the next one down, as Delete does. */
@@ -169,7 +172,7 @@ export default function ArchiveResumeDialog({
               {[{ id: 'all', title: `All versions (${rows.length})`, sub: 'Archives the whole resume', archived: false },
                 ...rows.map((r, i) => ({
                   id: r.id,
-                  title: `Version ${r.version}${i === 0 ? ' · Latest' : ''}${r.is_archived ? ' · Archived' : ''}`,
+                  title: `Version ${r.version}${isLatest(r, i) ? ' · Latest' : ''}${r.is_archived ? ' · Archived' : ''}`,
                   sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.file_name].filter(Boolean).join(' · ')
                     + (r.id === newestActiveId && rows.some((o) => o.id !== r.id && !o.is_archived) ? ' — the newest version you keep becomes the latest' : ''),
                   archived: !!r.is_archived,

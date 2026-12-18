@@ -43,6 +43,7 @@ interface VersionRow {
   version: number;
   created_at?: string | null;
   file_name?: string | null;
+  is_latest_version?: boolean;
 }
 
 interface DeleteResumeDialogProps {
@@ -91,7 +92,7 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
       .then((data: VersionRow[]) => {
         if (!alive) return;
         const rows = (Array.isArray(data) ? data : [])
-          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name }))
+          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_latest_version: !!v.is_latest_version }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: pickFor, rows });
       })
@@ -104,13 +105,16 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
   const pickedRows = multi ? rows.filter((r) => chosen.includes(r.id)) : [];
   const picked = pickedRows.length ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
   const pickedLabel = picked ? versionsLabel(picked) : null;
-  /* Ticking a version leaves "All versions"; ticking every version is the
-     same as "All versions", so it switches back to that. */
+  /* Ticking a version leaves "All versions"; the ticks stay exactly as set
+     (unticking the last one goes back to "All versions"). */
   const toggle = (id: string) => {
     if (id === 'all') { setChosen([]); return; }
-    const next = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
-    setChosen(rows && next.length >= rows.length ? [] : next);
+    setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
   };
+  /* "Latest" is the row the lists show (is_latest_version) — after a version
+     is archived on its own that is not the highest number. */
+  const hasLatestFlag = !!rows?.some((r) => r.is_latest_version);
+  const isLatest = (r: VersionRow, i: number) => (hasLatestFlag ? !!r.is_latest_version : i === 0);
   const isOn = (id: string) => (id === 'all' ? chosen.length === 0 : chosen.includes(id));
 
   return (
@@ -176,9 +180,9 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
                   {[{ id: 'all', title: `All versions (${rows.length})`, sub: 'Removes the whole resume' },
                     ...rows.map((r, i) => ({
                       id: r.id,
-                      title: `Version ${r.version}${i === 0 ? ' · Latest' : ''}`,
+                      title: `Version ${r.version}${isLatest(r, i) ? ' · Latest' : ''}`,
                       sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.file_name].filter(Boolean).join(' · ')
-                        + (i === 0 ? ' — the newest version you keep becomes the latest' : ''),
+                        + (isLatest(r, i) ? ' — the newest version you keep becomes the latest' : ''),
                     }))].map((o) => (
                     <label
                       key={o.id}
