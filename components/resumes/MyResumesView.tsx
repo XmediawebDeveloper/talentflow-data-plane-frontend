@@ -7,7 +7,7 @@ import { DndProvider, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import type { ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
 import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeQuickStats from '@/components/resumes/ResumeQuickStats';
@@ -2182,6 +2182,19 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     }
   };
 
+  /* Actions bar → Archive with exactly one resume ticked opens the same
+     Archive popup as the row ⋮ menu (version picker included), as the
+     actions bar's Delete does; several ticked keep the bulk confirm. */
+  const [archiveOne, setArchiveOne] = useState<{ id: string; name: string } | null>(null);
+  const openArchiveForSelection = () => {
+    if (selectedResumes.length === 1) {
+      const r = rowById(selectedResumes[0]);
+      setArchiveOne({ id: selectedResumes[0], name: r?.candidate_name || r?.file_name || 'this resume' });
+      return;
+    }
+    setIsArchiveModalOpen(true);
+  };
+
   const handleConfirmBulkArchive = async () => {
     if (isArchivingResumes) return;
     // Close the confirm right away; progress lives in the toast (as for ZIP).
@@ -3442,7 +3455,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                           onAssessment={!isArchivedContext ? handleAssessment : undefined}
                           onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('my_resumes:assessment')))}
                           onAssessmentDisabledReason={!(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('my_resumes:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
-                          onArchive={!isArchivedContext ? () => setIsArchiveModalOpen(true) : undefined}
+                          onArchive={!isArchivedContext ? openArchiveForSelection : undefined}
                           onArchiveDisabled={!canArchiveMyResumes}
                           onArchiveDisabledReason="You do not have permission to archive resumes"
                           onUnarchive={isArchivedContext ? () => handleUnarchiveResumes(selectedResumes) : undefined}
@@ -4471,6 +4484,15 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         </>
       )}
 
+
+      {archiveOne && (
+        <ArchiveResumeDialog
+          name={archiveOne.name}
+          resumeId={archiveOne.id}
+          onCancel={() => setArchiveOne(null)}
+          onConfirm={(version) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResumes([id], version); }}
+        />
+      )}
 
       <DeleteResumeDialog
         open={deleteResumeConfirm.isOpen}
