@@ -29,7 +29,7 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import api, { dispatchUnitsConsumed } from '@/lib/services/api';
 import { scoringService, normalizeScoringStatus } from '@/lib/services/scoringService';
-import type { ScoredJdListParams, BatchScoringStatus, ScoringListFilters } from '@/lib/services/scoringService';
+import type { ScoredJdListParams, ScoredJdListResponse, BatchScoringStatus, ScoringListFilters } from '@/lib/services/scoringService';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import RecordPager from '@/components/RecordPager';
@@ -46,7 +46,6 @@ import { Button } from '@/components/ui/button';
 import { MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import FilterSelect from '@/components/ui/filter-select';
 import { DateField } from '@/components/ui/date-field';
-import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -346,6 +345,18 @@ type Verdict = 'Exact Match' | 'Partial Match' | 'No Match';
    toolbar's More Filters button, and of ScoredResumesTable's toolbar
    buttons, so both views' toolbars read the same. */
 type JobSortKey = 'scored' | 'title' | 'jdId' | 'candidates' | 'exact' | 'partial' | 'none';
+/* View by Job's More Filters fields that View by Candidates' popup has too
+   (ScoredResumesTable). A job stays when any of its scored resumes matches
+   CID / Match Status / Score Range / Resume Version (GET /scoring/jds). */
+const HISTORY_CANDIDATE_FILTER_KEYS = ['cid', 'matchStatus', 'scoreMin', 'scoreMax', 'resumeVersion', 'jdId', 'jobTitle', 'jobVersion'] as const;
+const MATCH_STATUS_PARAM: Record<string, 'exact_match' | 'partial_match' | 'no_match'> = {
+  'Exact Match': 'exact_match', 'Partial Match': 'partial_match', 'No Match': 'no_match',
+};
+/** A Score Range end on the 0.0–10.0 scale (the API rejects anything outside it). */
+const clampScore10 = (v: string): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : 0;
+};
 const JOB_SORT_OPTIONS: { value: JobSortKey; label: string }[] = [
   { value: 'scored', label: 'Last Scored' },
   { value: 'title', label: 'Job Title' },
@@ -454,7 +465,7 @@ export interface ScoredJobsPage {
   /** Anything scored at all, before search / filters. */
   anyScored: boolean;
   /** Filter options, over every scored job. */
-  facets?: { locations: string[]; industries: string[]; work_modes: string[]; job_types: string[]; creators: string[] };
+  facets?: ScoredJdListResponse['facets'];
 }
 
 interface ResumeScoringPageProps {
@@ -1181,9 +1192,19 @@ export default function ResumeScoringPage({
 
   const [showHistoryFilters, setShowHistoryFilters] = useState(false);
   // The fields inside the More Filters popup (Location / Industry sit inline).
-  const HISTORY_POPUP_FILTER_KEYS = ['createdBy', 'scoredFrom', 'scoredTo', 'workMode', 'jobType'] as const;
+  const HISTORY_POPUP_FILTER_KEYS = ['createdBy', 'scoredFrom', 'scoredTo', 'workMode', 'jobType', ...HISTORY_CANDIDATE_FILTER_KEYS] as const;
   const historySearch = useListSearch({
     initialFilters: {
+      // View by Candidates' More Filters, so both popups offer the same set.
+      // All strings, '' = off (Score Range ends included).
+      cid: '',
+      matchStatus: '',
+      scoreMin: '',
+      scoreMax: '',
+      resumeVersion: '',
+      jdId: '',
+      jobTitle: '',
+      jobVersion: '',
       createdBy: '',
       scoredFrom: '',
       scoredTo: '',
@@ -1204,6 +1225,14 @@ export default function ResumeScoringPage({
     workMode: historyWorkMode,
     jobType: historyJobType,
     industry: historyIndustry,
+    cid: historyCid,
+    matchStatus: historyMatchStatus,
+    scoreMin: historyScoreMin,
+    scoreMax: historyScoreMax,
+    resumeVersion: historyResumeVersion,
+    jdId: historyJdId,
+    jobTitle: historyJobTitle,
+    jobVersion: historyJobVersion,
   } = historySearch.filters;
   const clearHistoryFilters = historySearch.reset;
   // Active filter tags for the job list — one per filter `activeFilterCount`
@@ -1223,6 +1252,14 @@ export default function ResumeScoringPage({
     historyScoredTo !== '' && { key: 'scoredTo', label: 'Scored To', value: formatHistoryChipDate(historyScoredTo), onRemove: () => historySearch.setFilter('scoredTo', '') },
     historyWorkMode !== '' && { key: 'workMode', label: 'Work Mode', value: formatWorkMode(historyWorkMode), onRemove: () => historySearch.setFilter('workMode', '') },
     historyJobType !== '' && { key: 'jobType', label: 'Job Type', value: formatEmploymentType(historyJobType), onRemove: () => historySearch.setFilter('jobType', '') },
+    historyCid.trim() !== '' && { key: 'cid', label: 'CID', value: historyCid.trim(), onRemove: () => historySearch.setFilter('cid', '') },
+    historyMatchStatus !== '' && { key: 'matchStatus', label: 'Match Status', value: historyMatchStatus, onRemove: () => historySearch.setFilter('matchStatus', '') },
+    historyScoreMin !== '' && { key: 'scoreMin', label: 'Min Score', value: historyScoreMin, onRemove: () => historySearch.setFilter('scoreMin', '') },
+    historyScoreMax !== '' && { key: 'scoreMax', label: 'Max Score', value: historyScoreMax, onRemove: () => historySearch.setFilter('scoreMax', '') },
+    historyResumeVersion !== '' && { key: 'resumeVersion', label: 'Resume Version', value: `v${historyResumeVersion}`, onRemove: () => historySearch.setFilter('resumeVersion', '') },
+    historyJdId !== '' && { key: 'jdId', label: 'Job ID', value: historyJdId, onRemove: () => historySearch.setFilter('jdId', '') },
+    historyJobTitle !== '' && { key: 'jobTitle', label: 'Job Title', value: historyJobTitle, onRemove: () => historySearch.setFilter('jobTitle', '') },
+    historyJobVersion !== '' && { key: 'jobVersion', label: 'Job Version', value: `v${historyJobVersion}`, onRemove: () => historySearch.setFilter('jobVersion', '') },
   ].filter(Boolean) as FilterChip[];
 
   // Returning to the history list from a drill-in (role details / candidate view)
@@ -1400,6 +1437,7 @@ export default function ResumeScoringPage({
       matchFilter,
       historySearchQuery, historyCreatedBy, historyScoredFrom, historyScoredTo,
       historyLocation, historyWorkMode, historyJobType, historyIndustry,
+      historyCandidateFilters: Object.fromEntries(HISTORY_CANDIDATE_FILTER_KEYS.map((k) => [k, historySearch.filters[k]])),
       historyCurrentPage, historyItemsPerPage,
       // View by Job's Sort by and its direction.
       jobSortBy, jobSortOrder,
@@ -1426,7 +1464,19 @@ export default function ResumeScoringPage({
       }
       if (typeof s.globalSearchQuery === 'string') setGlobalSearchQuery(s.globalSearchQuery);
       if (typeof s.historySearchQuery === 'string') historySearch.setQuery(s.historySearchQuery);
+      const savedCandidateFilters = (s.historyCandidateFilters && typeof s.historyCandidateFilters === 'object'
+        ? s.historyCandidateFilters : {}) as Record<string, unknown>;
+      const savedCandidateFilter = (k: typeof HISTORY_CANDIDATE_FILTER_KEYS[number]) =>
+        typeof savedCandidateFilters[k] === 'string' ? savedCandidateFilters[k] as string : '';
       historySearch.setFilters({
+        cid: savedCandidateFilter('cid'),
+        matchStatus: savedCandidateFilter('matchStatus'),
+        scoreMin: savedCandidateFilter('scoreMin'),
+        scoreMax: savedCandidateFilter('scoreMax'),
+        resumeVersion: savedCandidateFilter('resumeVersion'),
+        jdId: savedCandidateFilter('jdId'),
+        jobTitle: savedCandidateFilter('jobTitle'),
+        jobVersion: savedCandidateFilter('jobVersion'),
         createdBy: typeof s.historyCreatedBy === 'string' ? s.historyCreatedBy : '',
         scoredFrom: typeof s.historyScoredFrom === 'string' ? s.historyScoredFrom : '',
         scoredTo: typeof s.historyScoredTo === 'string' ? s.historyScoredTo : '',
@@ -1451,7 +1501,8 @@ export default function ResumeScoringPage({
   // Back to page 1 when the job list's search / filters change — but not when
   // the saved ones are put back on return from a drill-in (see the hook).
   useResetPageOnChange(
-    [historySearchQuery, historyCreatedBy, historyScoredFrom, historyScoredTo, historyLocation, historyWorkMode, historyJobType, historyIndustry],
+    [historySearchQuery, historyCreatedBy, historyScoredFrom, historyScoredTo, historyLocation, historyWorkMode, historyJobType, historyIndustry,
+      historyCid, historyMatchStatus, historyScoreMin, historyScoreMax, historyResumeVersion, historyJdId, historyJobTitle, historyJobVersion],
     () => setHistoryCurrentPage(1),
     listStateRestored && historySearch.query === historySearchQuery,
   );
@@ -1470,17 +1521,23 @@ export default function ResumeScoringPage({
     work_mode: historyWorkMode || undefined,
     job_type: historyJobType || undefined,
     industry: historyIndustry || undefined,
-    match_status: matchFilter === 'Exact Match' ? 'exact_match'
-      : matchFilter === 'Partial Match' ? 'partial_match'
-      : matchFilter === 'No Match' ? 'no_match'
-      : undefined,
+    // The verdict pill, else More Filters' Match Status (hidden while a pill is on).
+    match_status: MATCH_STATUS_PARAM[matchFilter ?? ''] ?? MATCH_STATUS_PARAM[historyMatchStatus],
+    cid: historyCid.trim() || undefined,
+    score_min: historyScoreMin === '' ? undefined : clampScore10(historyScoreMin),
+    score_max: historyScoreMax === '' ? undefined : clampScore10(historyScoreMax),
+    resume_version: historyResumeVersion === '' ? undefined : Number(historyResumeVersion),
+    job_code: historyJdId || undefined,
+    job_title: historyJobTitle || undefined,
+    job_version: historyJobVersion === '' ? undefined : Number(historyJobVersion),
     sort_by: jobSortBy === 'scored' ? undefined : jobSortBy,
     sort_dir: jobSortOrder === 'desc' ? undefined : jobSortOrder,
     page: historyCurrentPage,
     page_size: historyItemsPerPage,
   }), [historySearchQuery, historyCreatedBy, historyScoredFrom, historyScoredTo, historyLocation,
-    historyWorkMode, historyJobType, historyIndustry, matchFilter, jobSortBy, jobSortOrder,
-    historyCurrentPage, historyItemsPerPage]);
+    historyWorkMode, historyJobType, historyIndustry, matchFilter, historyMatchStatus, historyCid,
+    historyScoreMin, historyScoreMax, historyResumeVersion, historyJdId, historyJobTitle, historyJobVersion,
+    jobSortBy, jobSortOrder, historyCurrentPage, historyItemsPerPage]);
   useEffect(() => {
     if (!onQueryHistory || !listStateRestored) return;
     const t = setTimeout(() => {
@@ -3042,8 +3099,30 @@ export default function ResumeScoringPage({
     const matchesIndustry = historyIndustry === '' ||
       (item.jdIndustryType || '').toLowerCase() === historyIndustry.toLowerCase();
 
+    // Job ID / Job Title / Job Version — exact, as in View by Candidates.
+    const matchesJobFields = (historyJdId === '' || (jdCodeOf(item) || '') === historyJdId)
+      && (historyJobTitle === '' || (item.jobTitle || '').trim() === historyJobTitle)
+      && (historyJobVersion === '' || String(item.jdVersionNumber || 1) === historyJobVersion);
+
+    /* CID / Match Status / Score Range / Resume Version: the job stays when
+       any of its loaded scores passes all of them (the server applies the
+       same rule; rows with no scores loaded can't be judged here). */
+    const statusFilter = matchFilter ? '' : historyMatchStatus;
+    const cidQuery = historyCid.trim().toLowerCase();
+    const scoreLo = historyScoreMin === '' ? 0 : clampScore10(historyScoreMin);
+    const scoreHi = historyScoreMax === '' ? 10 : clampScore10(historyScoreMax);
+    const resumeLevelOn = !!(statusFilter || cidQuery || historyResumeVersion) || scoreLo > 0 || scoreHi < 10;
+    const scores = item.scoredResumes || [];
+    const matchesResumeFields = !resumeLevelOn || scores.length === 0 || scores.some((r) => {
+      const rating = Math.round((r.overallRating10 ?? (r.scorePercentage ?? 0) / 10) * 10) / 10;
+      return (!statusFilter || r.matchStatus === statusFilter)
+        && (!cidQuery || String(r.candidateCid || '').toLowerCase().includes(cidQuery))
+        && rating >= Math.min(scoreLo, scoreHi) && rating <= Math.max(scoreLo, scoreHi)
+        && (!historyResumeVersion || String(r.version || r.resumeVersion || 1) === historyResumeVersion);
+    });
+
     return matchesSearch && matchesCreatedBy && matchesScoredDate && matchesLocation
-      && matchesWorkMode && matchesJobType && matchesIndustry;
+      && matchesWorkMode && matchesJobType && matchesIndustry && matchesJobFields && matchesResumeFields;
   };
 
   if (viewMode === 'details' && selectedHistoryItem) {
@@ -3999,7 +4078,7 @@ export default function ResumeScoringPage({
                     showClickArrow
                     icon={card.icon}
                     label={card.label}
-                    value={card.count.toLocaleString()}
+                    value={card.count}
                     loading={countsPending}
                     sparkline={false}
                     onClick={() => {
@@ -4272,12 +4351,138 @@ export default function ResumeScoringPage({
                   ?? [...new Set(scoredHistory.map(i => i.jdEmploymentType).filter(Boolean))];
                 const uniqueCreators = historyPage?.facets?.creators
                   ?? [...new Set(scoredHistory.map(i => i.jdCreatedByName).filter(Boolean))];
+                // Options over every scored job (server facets), else the rows in hand.
+                const uniqueJdIds = historyPage?.facets?.job_ids
+                  ?? [...new Set(scoredHistory.map(i => jdCodeOf(i)).filter(Boolean))] as string[];
+                const uniqueJobTitles = historyPage?.facets?.job_titles
+                  ?? [...new Set(scoredHistory.map(i => (i.jobTitle || '').trim()).filter(Boolean))].sort();
+                const uniqueJobVersions = (historyPage?.facets?.job_versions
+                  ?? [...new Set(scoredHistory.map(i => i.jdVersionNumber || 1))].sort((a, b) => a - b)).map(String);
+                const uniqueResumeVersions = (historyPage?.facets?.resume_versions
+                  ?? [...new Set(scoredHistory.flatMap(i => (i.scoredResumes || []).map(r => Number(r.version || r.resumeVersion || 1))))]
+                    .sort((a, b) => a - b)).map(String);
                 const selectCls = "w-full sm:w-full px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg";
                 const labelCls = "block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5";
                 const draft = historySearch.draftFilters;
                 return (
                   <>
+                    {/* View by Candidates' fields first, in its order; then the
+                        job-only ones (Created By, Work Mode, Job Type). */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                      <div>
+                        <label htmlFor="history-filter-cid" className={labelCls}>CID</label>
+                        <input
+                          id="history-filter-cid"
+                          type="text"
+                          value={draft.cid}
+                          onChange={(e) => historySearch.setDraftFilter('cid', e.target.value)}
+                          placeholder="Search CID..."
+                          className="tf-input placeholder:text-gray-500"
+                        />
+                      </div>
+                      {/* Dropped while a verdict pill is on — the pill already
+                          picks the verdict, as in View by Candidates. */}
+                      {!matchFilter && (
+                        <div>
+                          <label className={labelCls}>Match Status</label>
+                          <FilterSelect
+                            value={draft.matchStatus}
+                            onChange={v => historySearch.setDraftFilter('matchStatus', v)}
+                            ariaLabel="Match Status"
+                            className={selectCls}
+                            options={[
+                              { value: '', label: 'All Statuses' },
+                              { value: 'Exact Match', label: 'Exact Match' },
+                              { value: 'Partial Match', label: 'Partial Match' },
+                              { value: 'No Match', label: 'No Match' },
+                            ]}
+                          />
+                        </div>
+                      )}
+                      <div>
+                        <label className={labelCls}>Score Range (0.0 – 10.0)</label>
+                        <div className="flex gap-2">
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            step={0.1}
+                            value={draft.scoreMin}
+                            onChange={(e) => historySearch.setDraftFilter('scoreMin', e.target.value)}
+                            placeholder="0.0"
+                            aria-label="Minimum score"
+                            className="tf-input min-w-0 placeholder:text-gray-500"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            max={10}
+                            step={0.1}
+                            value={draft.scoreMax}
+                            onChange={(e) => historySearch.setDraftFilter('scoreMax', e.target.value)}
+                            placeholder="10.0"
+                            aria-label="Maximum score"
+                            className="tf-input min-w-0 placeholder:text-gray-500"
+                          />
+                        </div>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className={labelCls}>Scored Date</label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <DateField aria-label="Scored from" placeholder="From" value={draft.scoredFrom} max={draft.scoredTo || undefined} onChange={v => historySearch.setDraftFilter('scoredFrom', v)} />
+                          <DateField aria-label="Scored to" placeholder="To" value={draft.scoredTo} min={draft.scoredFrom || undefined} onChange={v => historySearch.setDraftFilter('scoredTo', v)} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className={labelCls}>Resume Version</label>
+                        <FilterSelect
+                          value={draft.resumeVersion}
+                          onChange={v => historySearch.setDraftFilter('resumeVersion', v)}
+                          ariaLabel="Resume Version"
+                          className={selectCls}
+                          options={[
+                            { value: '', label: 'All Versions' },
+                            ...uniqueResumeVersions.map(v => ({ value: v, label: `v${v}` })),
+                          ]}
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Job ID</label>
+                        <SearchableSelect
+                          value={draft.jdId}
+                          onChange={(v) => historySearch.setDraftFilter('jdId', v || '')}
+                          options={uniqueJdIds.map((code) => ({ value: code, label: code }))}
+                          allLabel="All Job IDs"
+                          placeholder="All Job IDs"
+                          searchPlaceholder="Search Job ID..."
+                          ariaLabel="Filter by Job ID"
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Job Title</label>
+                        <SearchableSelect
+                          value={draft.jobTitle}
+                          onChange={(v) => historySearch.setDraftFilter('jobTitle', v || '')}
+                          options={uniqueJobTitles.map((title) => ({ value: title, label: title }))}
+                          allLabel="All Job Titles"
+                          placeholder="All Job Titles"
+                          searchPlaceholder="Search job title..."
+                          ariaLabel="Filter by Job Title"
+                        />
+                      </div>
+                      <div>
+                        <label className={labelCls}>Job Version</label>
+                        <FilterSelect
+                          value={draft.jobVersion}
+                          onChange={v => historySearch.setDraftFilter('jobVersion', v)}
+                          ariaLabel="Job Version"
+                          className={selectCls}
+                          options={[
+                            { value: '', label: 'All Versions' },
+                            ...uniqueJobVersions.map(v => ({ value: v, label: `v${v}` })),
+                          ]}
+                        />
+                      </div>
                       <div>
                         <label className={labelCls}>Created By</label>
                         <FilterSelect
@@ -4307,16 +4512,6 @@ export default function ResumeScoringPage({
                           ]}
                         />
                       </div>
-                      <FilterRangeRow>
-                      <div>
-                        <label className={labelCls}>Scored From</label>
-                        <DateField aria-label="Scored From" value={draft.scoredFrom} max={draft.scoredTo || undefined} onChange={v => historySearch.setDraftFilter('scoredFrom', v)} />
-                      </div>
-                      <div>
-                        <label className={labelCls}>Scored To</label>
-                        <DateField aria-label="Scored To" value={draft.scoredTo} min={draft.scoredFrom || undefined} onChange={v => historySearch.setDraftFilter('scoredTo', v)} />
-                      </div>
-                      </FilterRangeRow>
                       <div>
                         <label className={labelCls}>Job Type</label>
                         <FilterSelect
@@ -4580,10 +4775,15 @@ export default function ResumeScoringPage({
                         })
                         .map(item => ({ jdId: item.jobId, jdCode: jdCodeOf(item) || undefined, jdTitle: item.jobTitle, status: statusOf(item) }));
                       const selectionJobLock = resolveSelectionJobLock(tickedJobs);
-                      const assessmentAllowed = jobActionPerms.canCreateAssessments && !selectionJobLock;
-                      const assessmentReason = selectionJobLock ?? jobActionPerms.assessmentDeniedReason;
-                      const interviewAllowed = jobActionPerms.mayInviteAIInterview && !selectionJobLock;
-                      const interviewReason = selectionJobLock ?? jobActionPerms.aiInterviewDeniedReason;
+                      // Two or more jobs ticked (e.g. Select all): both invites go
+                      // to one job, so they stay greyed with why.
+                      const multiJob = tickedJobs.length > 1;
+                      const baseAssessmentAllowed = jobActionPerms.canCreateAssessments && !selectionJobLock;
+                      const assessmentAllowed = baseAssessmentAllowed && !multiJob;
+                      const assessmentReason = selectionJobLock ?? (baseAssessmentAllowed ? 'Select a single job to create or send an AI Assessment' : jobActionPerms.assessmentDeniedReason);
+                      const baseInterviewAllowed = jobActionPerms.mayInviteAIInterview && !selectionJobLock;
+                      const interviewAllowed = baseInterviewAllowed && !multiJob;
+                      const interviewReason = selectionJobLock ?? (baseInterviewAllowed ? 'Select a single job to create or send an AI Interview' : jobActionPerms.aiInterviewDeniedReason);
                       /* THE invite popup with the ticked jobs' candidates:
                          for the one ticked job (its latest version — the one
                          the row shows), or with several on the popup's own

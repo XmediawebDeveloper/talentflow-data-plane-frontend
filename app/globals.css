@@ -722,6 +722,7 @@ input[type="password"]::-ms-clear {
   --raw-64748b: #64748b;
   --raw-666666: #666666;
   --raw-667eea: #667eea;
+  --raw-67e8f9: #67e8f9;
   --raw-687492: #687492;
   --raw-6aa5ff: #6aa5ff;
   --raw-6b7280: #6b7280;
@@ -755,6 +756,8 @@ input[type="password"]::-ms-clear {
   --raw-9ca3af: #9ca3af;
   --raw-9d174d: #9d174d;
   --raw-a5b4fc: #a5b4fc;
+  --raw-a5c4fb: #a5c4fb;
+  --raw-a5f3fc: #a5f3fc;
   --raw-a78bfa: #a78bfa;
   --raw-a855f7: #a855f7;
   --raw-a9cbff: #a9cbff;
@@ -766,6 +769,7 @@ input[type="password"]::-ms-clear {
   --raw-b91c1c: #b91c1c;
   --raw-b9caf6: #b9caf6;
   --raw-bbf7d0: #bbf7d0;
+  --raw-bfdbfe: #bfdbfe;
   --raw-bfe0ce: #bfe0ce;
   --raw-c2410c: #c2410c;
   --raw-c2415a: #c2415a;
@@ -849,6 +853,7 @@ input[type="password"]::-ms-clear {
   --raw-fcd34d: #fcd34d;
   --raw-fce3c4: #fce3c4;
   --raw-fce7f3: #fce7f3;
+  --raw-fdba74: #fdba74;
   --raw-fecaca: #fecaca;
   --raw-fef2f2: #fef2f2;
   --raw-fef4f3: #fef4f3;
@@ -978,8 +983,13 @@ input[type="password"]::-ms-clear {
   --raw-rgba-37-99-235-0p25: rgba(37, 99, 235, 0.25);
   --raw-rgba-37-99-235-0p3: rgba(37, 99, 235, 0.3);
   --raw-rgba-56-189-248-0p35: rgba(56, 189, 248, 0.35);
+  --raw-rgba-59-130-246-0p15: rgba(59, 130, 246, 0.15);
   --raw-rgba-59-130-246-0p2: rgba(59, 130, 246, 0.2);
+  --raw-rgba-59-130-246-0p22: rgba(59, 130, 246, 0.22);
+  --raw-rgba-59-130-246-0p3: rgba(59, 130, 246, 0.3);
+  --raw-rgba-59-130-246-0p35: rgba(59, 130, 246, 0.35);
   --raw-rgba-59-130-246-0p4: rgba(59, 130, 246, 0.4);
+  --raw-rgba-59-130-246-0p6: rgba(59, 130, 246, 0.6);
   --raw-rgba-6-182-212-0p12: rgba(6, 182, 212, 0.12);
   --raw-rgba-6-182-212-0p14: rgba(6, 182, 212, 0.14);
   --raw-rgba-6-182-212-0p25: rgba(6, 182, 212, 0.25);
@@ -2586,6 +2596,22 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 .dark .hover\:text-brand-cyan:hover        { color: #a5f3fc; }
 .dark .group:hover .group-hover\:text-brand-blue { color: #bfdbfe; }
 
+/* Text with an alpha (text-brand-blue/70 …): the rules above match the plain
+   class only, so these kept the dark ink and vanished on dark surfaces
+   (filter chip labels). Same lifted tint, same alpha. */
+.dark .text-brand-blue\/30 { color: color-mix(in srgb, var(--raw-93c5fd) 30%, transparent); }
+.dark .text-brand-blue\/40 { color: color-mix(in srgb, var(--raw-93c5fd) 40%, transparent); }
+.dark .text-brand-blue\/60 { color: color-mix(in srgb, var(--raw-93c5fd) 60%, transparent); }
+.dark .text-brand-blue\/70 { color: color-mix(in srgb, var(--raw-93c5fd) 70%, transparent); }
+.dark .text-brand-blue\/80 { color: color-mix(in srgb, var(--raw-93c5fd) 80%, transparent); }
+.dark .text-brand-blue\/85 { color: color-mix(in srgb, var(--raw-93c5fd) 85%, transparent); }
+.dark .text-brand-cyan\/70 { color: color-mix(in srgb, var(--raw-67e8f9) 70%, transparent); }
+.dark .text-brand-cyan\/80 { color: color-mix(in srgb, var(--raw-67e8f9) 80%, transparent); }
+.dark .text-brand-orange-deep\/90 { color: color-mix(in srgb, var(--raw-fdba74) 90%, transparent); }
+.dark .hover\:text-brand-blue\/50:hover { color: color-mix(in srgb, var(--raw-bfdbfe) 50%, transparent); }
+.dark .hover\:text-brand-blue\/80:hover { color: color-mix(in srgb, var(--raw-bfdbfe) 80%, transparent); }
+.dark .hover\:text-brand-cyan\/80:hover { color: color-mix(in srgb, var(--raw-a5f3fc) 80%, transparent); }
+
 /* Solid brand surfaces keep white labels, so they only need lifting off
    the page enough to stay distinguishable from the card behind them. */
 .dark .bg-brand-blue    { background-color: #2563eb; }
@@ -2634,6 +2660,28 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 .dark .ring-brand-orange\/15 { --tw-ring-color: rgba(234, 124, 20, 0.28); }
 .dark .ring-brand-orange\/20 { --tw-ring-color: rgba(234, 124, 20, 0.35); }
 .dark .ring-brand-teal\/15   { --tw-ring-color: rgba(13, 148, 136, 0.28); }
+
+/* Breakpoint variants (lg:text-brand-blue …): the rules above match the plain
+   class only. The Assessment / AI Interview / candidate-result side menus set
+   their active item with lg: classes over tabPill's solid bg-brand-blue, whose
+   dark repaint then won — dark ink on bright blue. Same lifts, per breakpoint;
+   placed after the plain rules so they win. */
+.dark .lg\:text-brand-blue { @variant lg { color: var(--raw-93c5fd); } }
+/* lg:bg-brand-blue/5 + lg:ring-brand-blue/20 only mark the ACTIVE side-menu item:
+   a stronger tint, a visible ring and brighter text so it stands out on dark. */
+.dark .lg\:bg-brand-blue\/5 { @variant lg { background-color: var(--raw-rgba-59-130-246-0p3); } }
+.dark .lg\:bg-brand-blue\/5.lg\:text-brand-blue { @variant lg { color: var(--raw-bfdbfe); } }
+.dark .lg\:bg-transparent { @variant lg { background-color: transparent; } }
+/* box-shadow, not --tw-ring-color: `.dark .shadow-sm` sets box-shadow outright,
+   which drops the ring. */
+.dark .lg\:ring-brand-blue\/20 { @variant lg { box-shadow: 0 0 0 1px var(--raw-rgba-59-130-246-0p6); } }
+.dark .lg\:border-brand-blue\/15 { @variant lg { border-color: var(--raw-rgba-59-130-246-0p3); } }
+.dark .lg\:hover\:text-brand-blue:hover { @variant lg { color: var(--raw-bfdbfe); } }
+.dark .lg\:hover\:bg-brand-blue\/5:hover { @variant lg { background-color: var(--raw-rgba-59-130-246-0p2); } }
+.dark .max-lg\:text-brand-blue-2 { @variant max-lg { color: var(--raw-a5c4fb); } }
+.dark .max-lg\:bg-brand-blue\/5 { @variant max-lg { background-color: var(--raw-rgba-59-130-246-0p15); } }
+.dark .max-lg\:ring-brand-blue\/10 { @variant max-lg { --tw-ring-color: var(--raw-rgba-59-130-246-0p22); } }
+.dark .max-sm\:ring-brand-blue\/10 { @variant max-sm { --tw-ring-color: var(--raw-rgba-59-130-246-0p22); } }
 
 /* ══════════════════════════════════════════════════════════
    APP-WIDE DARK GAPS
@@ -3130,8 +3178,9 @@ button, a, [role="button"], [data-slot="select-trigger"], [data-slot="tabs-trigg
 
 /* ── Small "Add" pill button ─────────────────────────────────
    Low-emphasis add action with clear default / hover / active /
-   focus states. Brand-blue tinted and token-based (dark mode
-   handled automatically via the brand palette). */
+   focus states. Brand-blue tinted and token-based. --brand-blue is
+   the same navy in both themes, so dark mode gets its own lifted
+   blue below (navy on the dark page was barely visible). */
 .btn-add {
   display: inline-flex;
   flex-shrink: 0;
@@ -3158,6 +3207,22 @@ button, a, [role="button"], [data-slot="select-trigger"], [data-slot="tabs-trigg
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-blue) 40%, transparent);
   outline-offset: 1px;
+}
+/* Dark: the same light blue as `.dark .text-brand-blue`, on a stronger tint. */
+.dark .btn-add {
+  color: var(--raw-93c5fd);
+  border-color: color-mix(in srgb, var(--raw-60a5fa) 50%, transparent);
+  background-color: color-mix(in srgb, var(--raw-2563eb) 18%, transparent);
+}
+.dark .btn-add:hover {
+  border-color: color-mix(in srgb, var(--raw-60a5fa) 75%, transparent);
+  background-color: color-mix(in srgb, var(--raw-2563eb) 28%, transparent);
+}
+.dark .btn-add:active {
+  background-color: color-mix(in srgb, var(--raw-2563eb) 36%, transparent);
+}
+.dark .btn-add:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--raw-60a5fa) 60%, transparent);
 }
 
 /* ── iOS auto-zoom on input focus ─────────────────────────────
@@ -5194,7 +5259,7 @@ html { @variant short { font-size: 14px; } }
     transition: transform 0.2s ease-in, opacity 0.2s ease-in, height 0.2s ease;
   }
   [data-sonner-toaster] [data-sonner-toast][data-styled='true']:not([data-type='loading']):not(.tf-toast-persist) {
-    animation: tf-toast-timer var(--tf-toast-ms, 4500ms) linear forwards;
+    animation: tf-toast-timer var(--tf-toast-ms, 3000ms) linear forwards;
   }
   /* Same selector as the animation above, plus the hover state, so it wins: the bar holds
      still exactly while sonner holds the toast open. */

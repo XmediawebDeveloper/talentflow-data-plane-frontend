@@ -624,6 +624,13 @@ export function resolveInviteTargetState(
  * Match's own job lists) that have no JobActionLockProvider around them and
  * so must check each ticked job's status for themselves.
  */
+/** Why a selection spanning two or more jobs can't be invited: an AI
+ *  Assessment / AI Interview belongs to one job. */
+export const MULTI_JOB_INVITE_MESSAGE = {
+  assessment: 'Select candidates from a single job to create or send an AI Assessment',
+  interview: 'Select candidates from a single job to create or send an AI Interview',
+} as const;
+
 export function resolveSelectionJobLock(jobs: InviteTargetJob[]): string | null {
   if (jobs.some((j) => j.status === 'Archived')) return 'JD is archived';
   if (jobs.some((j) => j.status === 'Disabled')) return 'JD is disabled';
@@ -2633,10 +2640,15 @@ Best regards`);
         const selectionArchivedCount = bulkRows.filter((r) => r.isArchived).length;
         // Only deleted resumes ticked: nobody left to invite.
         const onlyDeleted = bulkRows.length === 0;
-        const assessmentAllowed = canCreateAssessments && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
-        const assessmentReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? assessmentDeniedReason);
-        const interviewAllowed = mayInviteAIInterview && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
-        const interviewReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? aiInterviewDeniedReason);
+        // Candidates from two or more jobs (e.g. Select all on the cross-job
+        // list): both invites go to one job, so they stay greyed with why.
+        const multiJob = selectionJobs.length > 1;
+        const baseAssessmentAllowed = canCreateAssessments && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const assessmentAllowed = baseAssessmentAllowed && !multiJob;
+        const assessmentReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseAssessmentAllowed ? MULTI_JOB_INVITE_MESSAGE.assessment : assessmentDeniedReason));
+        const baseInterviewAllowed = mayInviteAIInterview && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const interviewAllowed = baseInterviewAllowed && !multiJob;
+        const interviewReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseInterviewAllowed ? MULTI_JOB_INVITE_MESSAGE.interview : aiInterviewDeniedReason));
         return (
           <>
             {/* Always offered (permission aside): THE invite popup with the ticked

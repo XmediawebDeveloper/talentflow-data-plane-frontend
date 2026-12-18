@@ -321,7 +321,7 @@ export default function CompanyProfilePage() {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const isDirty = (Object.keys(initialFormState) as (keyof typeof initialFormState)[])
     .some(k => companyData[k] !== savedData[k]);
-  const { pendingHref, clearPending } = useLeaveGuard(isEditing && isDirty);
+  const { pendingHref, clearPending, leave } = useLeaveGuard(isEditing && isDirty);
 
   // The Branding logo, for the hero. Only for users who may read Branding, so
   // nobody gets a 403; everyone else keeps the initials.
@@ -1153,7 +1153,7 @@ export default function CompanyProfilePage() {
           title="Leave without saving?"
           subtitle="Your edits to the company profile will be lost."
           cancelLabel="Stay"
-          actions={[{ label: 'Leave', onClick: () => { const href = pendingHref; clearPending(); if (href) router.push(href); } }]}
+          actions={[{ label: 'Leave', onClick: leave }]}
         >
           <p className="tf-body-secondary">Click Stay, then Save Changes to keep them.</p>
         </AppModal>

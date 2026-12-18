@@ -7593,7 +7593,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={Briefcase}
               label="Configured Jobs"
-              value={isLoadingStats ? statValuePlaceholder : totalJobs.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : totalJobs}
               sparkline={false}
               onClick={() => openAssessmentsList('jobs')}
             >
@@ -7616,7 +7616,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={FileText}
               label="Total Assessments"
-              value={isLoadingStats ? statValuePlaceholder : stats.total_assessments.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : stats.total_assessments}
               sparkline={false}
               onClick={() => openAssessmentsList('all')}
             >
@@ -7632,7 +7632,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={Globe}
               label="Active Assessments"
-              value={isLoadingStats ? statValuePlaceholder : stats.active_assessments.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : stats.active_assessments}
               sparkline={false}
               onClick={() => openAssessmentsList('active')}
             >
@@ -7648,7 +7648,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={Users}
               label="Total Assessed"
-              value={isLoadingStats ? statValuePlaceholder : candidatesAssessed.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : candidatesAssessed}
               sparkline={false}
               onClick={() => openAssessmentsList('completed-candidates')}
             >

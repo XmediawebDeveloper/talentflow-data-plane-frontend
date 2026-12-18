@@ -106,8 +106,8 @@ function CountedValue({ value }: { value: number }) {
   const shown = useCountUp(value, 600, 0);
   return (
     <>
-      <span aria-hidden="true">{shown}</span>
-      <span className="sr-only">{value}</span>
+      <span aria-hidden="true">{shown.toLocaleString()}</span>
+      <span className="sr-only">{value.toLocaleString()}</span>
     </>
   );
 }

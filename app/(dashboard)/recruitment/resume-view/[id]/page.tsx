@@ -221,7 +221,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import CandidateActivityCard from '@/components/resumes/CandidateActivityCard';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import ArchiveResumeDialog from '@/components/resumes/ArchiveResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import {
@@ -976,10 +976,20 @@ Best regards`);
   // Same archive / unarchive as My Resumes: filed into Archived Resumes, and
   // put back in the folder it came from (else Root) on unarchive.
   const handleArchive = () => { if (resume) setArchiveOpen(true); };
-  const confirmArchive = async () => {
+  /* One version (the popup's version picker), as Delete does it: if it is the
+     one on screen the page shows it archived; else the page re-reads, the
+     version on screen staying active. */
+  const confirmArchive = async (version?: ArchiveResumeVersionTarget) => {
     setArchiveOpen(false);
     if (!resume) return;
     try {
+      if (version) {
+        const folderId = await archiveResumeToArchivedFolder(version.id, resume.folderId || null, undefined, { onlyThisVersion: true });
+        toast.success(`Version ${version.version} archived`);
+        if (version.id === resumeId) setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
+        else void fetchResume();
+        return;
+      }
       const folderId = await archiveResumeToArchivedFolder(resumeId, resume.folderId || null);
       setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
       toast.success('Resume archived');
@@ -2923,7 +2933,7 @@ Best regards`);
       )}
 
       {archiveOpen && (
-        <ArchiveResumeDialog name={getCandidateName()} onCancel={() => setArchiveOpen(false)} onConfirm={() => void confirmArchive()} />
+        <ArchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setArchiveOpen(false)} onConfirm={(version) => void confirmArchive(version)} />
       )}
       <DeleteResumeDialog
         open={deleteOpen}

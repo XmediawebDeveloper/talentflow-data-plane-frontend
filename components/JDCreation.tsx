@@ -1072,6 +1072,8 @@ const STEP2_REQUIRED_MESSAGES = {
   mustHaveSkills: 'At least one must-have skill required',
   experience: 'Experience is required',
   industryType: 'Industry Type is required',
+  locations: 'At least one location is required',
+  locationNotAdded: 'Click Add to use the city you selected',
 } as const;
 const STEP2_REQUIRED_FIELD_ORDER = [
   'mustHaveSkills', 'experience', 'industryType', 'salaryRange', 'allowOverqualified', 'locations',
@@ -1849,6 +1851,9 @@ const DroppableCommentsContainer = ({ category, onDrop, children }: DroppableCom
 // the recruiter is blocked here with a visible error, and extraction drops anything above
 // this there, so no path can store an impossible requirement.
 const MAX_EXPERIENCE_YEARS = 50;
+// One message per box, so the error can sit under the box that holds the bad value.
+const EXPERIENCE_FROM_TOO_HIGH_MESSAGE = `Minimum experience cannot exceed ${MAX_EXPERIENCE_YEARS} years.`;
+const EXPERIENCE_TO_TOO_HIGH_MESSAGE = `Maximum experience cannot exceed ${MAX_EXPERIENCE_YEARS} years.`;
 
 const FALLBACK_EXPERIENCE_LEVELS: ExperienceLevel[] = [
   { id: 1, code: 'entry', label: 'Entry Level (0-2 Years)', min_years: 0, max_years: 2, sort_order: 1, is_active: true },
@@ -4734,16 +4739,26 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
   /* The prefilled band, if any, that the recruiter can accept with one click. */
   const experiencePrefillBandToConfirm = (() => {
-    if (!experienceYearsMissingForExperiencedRole || experienceYearsExplicit) return null;
+    if (experienceYearsExplicit) return null;
+    if (!experienceYearsMissingForExperiencedRole && !extractedData.experienceRequired) return null;
     const { from, to } = experienceYearsInBoxes;
     if (Math.max(from ?? 0, to ?? 0) <= 0) return null;
+    // Required needs a minimum above 0, so a 0-N band would not settle it.
+    if (extractedData.experienceRequired && !((from ?? 0) > 0)) return null;
     return { from, to };
   })();
 
-  const EXPERIENCE_YEARS_REQUIRED_MESSAGE =
-    'Years of experience are required for this role. This JD is not a Fresher / Entry-level role, '
-    + 'so the From / To years cannot be left empty or 0 - enter the minimum (and maximum) years '
-    + 'of experience a candidate must have.';
+  /* Experience marked Required: the minimum (From) years must be above 0, fresher
+     JD or not - a role that really takes 0 years unticks Required. Years that are
+     only a level-band prefill count as empty, as above. */
+  const minExperienceMissingWhileRequired = Boolean(extractedData.experienceRequired)
+    && (!experienceYearsExplicit || !((experienceYearsInBoxes.from ?? 0) > 0));
+  const minExperienceMissing = experienceYearsMissingForExperiencedRole || minExperienceMissingWhileRequired;
+
+  /* One short field-level message for both rules, shown under the From box. */
+  const MIN_EXPERIENCE_REQUIRED_MESSAGE = 'Minimum experience is required';
+  const showMinExperienceError = minExperienceMissing
+    && Boolean(extractedData.experience?.trim() || validationErrors.experience === MIN_EXPERIENCE_REQUIRED_MESSAGE);
 
   // RS20: Job Hopping auto-default, kept in sync with the backend's
   // app/utils/job_hopping.py (same >= 3 years rule, same numeric-only
@@ -4812,7 +4827,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       if (prev.mustHaveSkills === STEP2_REQUIRED_MESSAGES.mustHaveSkills && (extractedData.mustHaveSkills?.length ?? 0) > 0) next.mustHaveSkills = undefined;
       if (prev.experience === STEP2_REQUIRED_MESSAGES.experience && extractedData.experience?.trim()) next.experience = undefined;
       if (prev.industryType === STEP2_REQUIRED_MESSAGES.industryType && extractedData.industryType?.trim()) next.industryType = undefined;
-      if (prev.locations && (!extractedData.locationsRequired || (extractedData.locations?.length ?? 0) > 0)) next.locations = undefined;
+      if ((prev.locations === STEP2_REQUIRED_MESSAGES.locations || prev.locations === STEP2_REQUIRED_MESSAGES.locationNotAdded)
+          && (extractedData.locations?.length ?? 0) > 0) next.locations = undefined;
       if (prev.allowOverqualified
           && (!experienceHasCeiling || (extractedData.allowOverqualified !== null && extractedData.allowOverqualified !== undefined))) {
         next.allowOverqualified = undefined;
@@ -5326,7 +5342,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       salary_currency: extractedData.salaryCurrency,
       employment_type: extractedData.employmentType,
       remote_type: extractedData.workModel,
-      assessment_guidance: extractedData.assessmentGuidance || undefined,
+      assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
       additional_details: extractedData.additionalDetails?.trim() ? extractedData.additionalDetails : null,
       allow_overqualified: extractedData.allowOverqualified,
       coding_required: extractedData.codingRequired,
@@ -5995,6 +6011,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setGeneratedJD((prev) => prev + content);
     };
 
+    // The SSE client calls onError AND then throws the same error. Without this
+    // flag both onError and the catch below ran the fallback, so a single failure
+    // showed its error toast twice.
+    let streamErrorHandled = false;
+    let fallbackPromise: Promise<void> | null = null;
+
     try {
       await jdService.generateStream(generationInput, {
         onChunk: (content: string) => {
@@ -6070,6 +6092,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           }
         },
         onError: (message: string, errorCode?: string) => {
+          streamErrorHandled = true;
           flushChunks();
           console.error('[TalentFlow] Stream error:', message, 'Code:', errorCode);
           setStreamError(message);
@@ -6094,7 +6117,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             return;
           }
 
-          fallbackToNonStreaming().catch(() => {
+          fallbackPromise = fallbackToNonStreaming().catch(() => {
             // Error already handled in fallback function
           });
         }
@@ -6102,6 +6125,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       flushChunks(); // a stream that ended without a complete event
     } catch (streamErr) {
       flushChunks();
+      if (streamErrorHandled) {
+        // onError already showed the toast / ran the fallback for this error.
+        await fallbackPromise;
+        return;
+      }
       console.error('[TalentFlow] Streaming failed, falling back:', streamErr);
       setIsStreaming(false);
 
@@ -7070,10 +7098,19 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     return true;
   };
 
+  /* Confirms an item added on the Extract step, straight away — waiting for
+     the save made it lag behind the item appearing. A failed save follows with
+     its own error toast. Long requirements are shortened in the message. */
+  const toastItemAdded = (kind: 'Skill' | 'Requirement', item: string, listLabel: string) => {
+    const shown = item.length > 60 ? `${item.slice(0, 57).trimEnd()}…` : item;
+    toast.success({ title: `${kind} added successfully`, description: `"${shown}" added to ${listLabel}.` });
+  };
+
   const handleAddSkill = async (category: 'mustHaveSkills' | 'niceToHaveSkills') => {
     if (newSkill.trim()) {
       const skillToAdd = newSkill.trim();
       const fieldLabel = category === 'mustHaveSkills' ? 'Must-have skills' : 'Nice-to-have skills';
+      const listLabel = category === 'mustHaveSkills' ? 'Must-Have Skills' : 'Nice-to-Have Skills';
 
       if (!validateExtractedItemText(skillToAdd, fieldLabel)) {
         return;
@@ -7085,11 +7122,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       console.log('[Add] Adding skill:', skillToAdd, 'to', category);
 
+      // Newest first: the list shows its first SKILL_PREVIEW_LIMIT entries, so
+      // the new skill is in view without expanding the whole list.
       const updatedMustHave = category === 'mustHaveSkills'
-        ? [...extractedData.mustHaveSkills, skillToAdd]
+        ? [skillToAdd, ...extractedData.mustHaveSkills]
         : extractedData.mustHaveSkills;
       const updatedNiceToHave = category === 'niceToHaveSkills'
-        ? [...extractedData.niceToHaveSkills, skillToAdd]
+        ? [skillToAdd, ...extractedData.niceToHaveSkills]
         : extractedData.niceToHaveSkills;
 
       setExtractedData(prev => ({
@@ -7099,10 +7138,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }));
       setNewSkill('');
       setEditingCategory(null);
-      // A new skill appends to the end, which is behind the "+N more" fold on a
-      // long list — expand so the recruiter sees what they just added.
-      setExpandedSkillCategories(prev => ({ ...prev, [category]: true }));
       markExtractedDataModified();
+      toastItemAdded('Skill', skillToAdd, listLabel);
 
       if (category === 'mustHaveSkills') {
         setValidationErrors(prev => ({ ...prev, mustHaveSkills: undefined }));
@@ -7227,7 +7264,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       // A requirement is a line, so it reads as one whether the recruiter typed it
       // or extraction supplied it.
-      const updatedComments = [...extractedData.mustHaveComments, sentenceCase(commentToAdd)];
+      // Newest first, in view without expanding the list (as skills).
+      const updatedComments = [sentenceCase(commentToAdd), ...extractedData.mustHaveComments];
 
       setExtractedData(prev => ({
         ...prev,
@@ -7235,10 +7273,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }));
       setNewComment('');
       setEditingCategory(null);
-      // Appended past the "+N requirements" fold — expand so it stays in view.
-      setExpandedSkillCategories(prev => ({ ...prev, mustHaveComments: true }));
       markExtractedDataModified(); // Mark as modified for regeneration
       setValidationErrors(prev => ({ ...prev, mustHaveComments: undefined }));
+      toastItemAdded('Requirement', commentToAdd, 'Must-Have Additional Requirements');
 
       if (editingId) {
         try {
@@ -7374,13 +7411,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       setExtractedData(prev => ({
         ...prev,
-        niceToHaveComments: [...(prev.niceToHaveComments || []), sentenceCase(commentToAdd)],
+        // Newest first, in view without expanding the list (as skills).
+        niceToHaveComments: [sentenceCase(commentToAdd), ...(prev.niceToHaveComments || [])],
       }));
       setNewComment('');
       setEditingCategory(null);
-      // Appended past the "+N requirements" fold — expand so it stays in view.
-      setExpandedSkillCategories(prev => ({ ...prev, niceToHaveComments: true }));
       markExtractedDataModified(); // Mark as modified for regeneration
+      toastItemAdded('Requirement', commentToAdd, 'Nice-to-Have Additional Requirements');
     }
   };
 
@@ -7677,20 +7714,16 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // Requirements. Blocking publish on a control the recruiter can no longer see would
     // be an unfixable error.
 
-    // Experience is required - check for empty string, null, undefined, or whitespace only
-    if (!extractedData.experience || extractedData.experience.trim() === '') {
-      missingFields.push(jdIsFresherOrEntryLevel
-        ? 'Experience'
-        : 'Experience (years) - required because this is not a Fresher / Entry-level role');
-      errors.experience = jdIsFresherOrEntryLevel
-        ? STEP2_REQUIRED_MESSAGES.experience
-        : EXPERIENCE_YEARS_REQUIRED_MESSAGE;
+    // Minimum years required: Experience ticked Required, or a non-fresher JD
+    // (see minExperienceMissing) - empty or 0 is not an answer.
+    if (minExperienceMissing) {
+      missingFields.push('Minimum experience');
+      errors.experience = MIN_EXPERIENCE_REQUIRED_MESSAGE;
     }
-    // Not a fresher / entry-level JD: the years themselves are required, and
-    // 0-0 is not an answer (see experienceYearsMissingForExperiencedRole).
-    else if (experienceYearsMissingForExperiencedRole) {
-      missingFields.push('Experience (years) - required because this is not a Fresher / Entry-level role');
-      errors.experience = EXPERIENCE_YEARS_REQUIRED_MESSAGE;
+    // Experience is required - check for empty string, null, undefined, or whitespace only
+    else if (!extractedData.experience || extractedData.experience.trim() === '') {
+      missingFields.push('Experience');
+      errors.experience = STEP2_REQUIRED_MESSAGES.experience;
     }
 
     // Industry Type is required - check for empty string, null, undefined, or whitespace only
@@ -7715,10 +7748,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       errors.salaryRange = salaryRangeError;
     }
 
-    // Location validation - if location is marked as required but no locations added, show error
-    if (extractedData.locationsRequired && (!extractedData.locations || extractedData.locations.length === 0)) {
+    // Every job needs at least one location, whether or not "Required field" is
+    // ticked. A city picked but not added gets its own hint.
+    if (!extractedData.locations || extractedData.locations.length === 0) {
       missingFields.push('At least one Location');
-      errors.locations = 'Location is marked as required but no locations added';
+      errors.locations = newLocation.city.trim()
+        ? STEP2_REQUIRED_MESSAGES.locationNotAdded
+        : STEP2_REQUIRED_MESSAGES.locations;
     }
 
     // Allow Overqualified Candidates is a required Yes/No choice - the recruiter must
@@ -8054,7 +8090,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         salary_currency: extractedData.salaryCurrency,
         employment_type: extractedData.employmentType,
         remote_type: extractedData.workModel,
-        assessment_guidance: extractedData.assessmentGuidance || undefined,
+        assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
         // JD22. NULL, not undefined, when the box is empty: the backend updates with
         // exclude_unset, so an omitted key leaves the stored text in place and CLEARING
         // the box could never take effect - the recruiter deleted the shift/WFO lines,
@@ -8264,10 +8300,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
     // Experience is required - check for empty string, null, undefined, or whitespace only
     const experienceValue = extractedData.experience?.trim() || '';
-    if (!experienceValue) {
+    if (minExperienceMissing) {
+      missingFields.push('Minimum experience');
+    } else if (!experienceValue) {
       missingFields.push('Experience');
-    } else if (experienceYearsMissingForExperiencedRole) {
-      missingFields.push('Experience (years) - required because this is not a Fresher / Entry-level role');
     }
 
     // Industry Type is required - check for empty string, null, undefined, or whitespace only
@@ -8481,7 +8517,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         compensation_type: extractedData.compensationType,
         salary_currency: extractedData.salaryCurrency,
         job_level: experiencePayload.jobLevel,
-        assessment_guidance: extractedData.assessmentGuidance || undefined,
+        assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
         // JD22. NULL, not undefined, when the box is empty: the backend updates with
         // exclude_unset, so an omitted key leaves the stored text in place and CLEARING
         // the box could never take effect - the recruiter deleted the shift/WFO lines,
@@ -8843,7 +8879,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         compensation_type: extractedData.compensationType,
         salary_currency: extractedData.salaryCurrency,
         job_level: experiencePayload.jobLevel,
-        assessment_guidance: extractedData.assessmentGuidance || undefined,
+        assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
         // JD22. NULL, not undefined, when the box is empty: the backend updates with
         // exclude_unset, so an omitted key leaves the stored text in place and CLEARING
         // the box could never take effect - the recruiter deleted the shift/WFO lines,
@@ -10246,6 +10282,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       >
                         Add
                       </Button>
+                      {/* Closes the input without adding, as on Must-Have Skills. */}
+                      <IconButton label="Cancel"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setNewSkill('');
+                          setEditingCategory(null);
+                        }}
+                        className="flex-shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </IconButton>
                     </div>
                   )}
                   <DroppableSkillsContainer
@@ -10327,6 +10375,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         >
                           Add
                         </Button>
+                        {/* Closes the input without adding, as on Must-Have Skills. */}
+                        <IconButton label="Cancel"
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            setNewComment('');
+                            setEditingCategory(null);
+                          }}
+                          className="flex-shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </IconButton>
                       </div>
                     )}
                     <DroppableCommentsContainer
@@ -10410,6 +10470,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         >
                           Add
                         </Button>
+                        {/* Closes the input without adding, as on Must-Have Skills. */}
+                        <IconButton label="Cancel"
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            setNewComment('');
+                            setEditingCategory(null);
+                          }}
+                          className="flex-shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </IconButton>
                       </div>
                     )}
                     <DroppableCommentsContainer
@@ -10699,13 +10771,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       // The value is not stored, so an out-of-range figure can never reach
                       // the JD. The backend enforces the same ceiling for extracted values,
                       // where there is no one to show an error to.
-                      const over = [fromYears, toYearsValue].find(
-                        (v) => v !== null && v > MAX_EXPERIENCE_YEARS,
-                      );
-                      if (over !== undefined && over !== null) {
+                      const fromOver = fromYears !== null && fromYears > MAX_EXPERIENCE_YEARS;
+                      const toOver = toYearsValue !== null && toYearsValue > MAX_EXPERIENCE_YEARS;
+                      if (fromOver || toOver) {
                         setValidationErrors(prev => ({
                           ...prev,
-                          experience: `Experience cannot exceed ${MAX_EXPERIENCE_YEARS} years.`,
+                          experience: fromOver ? EXPERIENCE_FROM_TOO_HIGH_MESSAGE : EXPERIENCE_TO_TOO_HIGH_MESSAGE,
                         }));
                         return;
                       }
@@ -10722,11 +10793,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         setValidationErrors(prev => ({ ...prev, experience: undefined }));
                       }
                     };
+                    // Over-the-ceiling error belongs to one box: only that box turns red and
+                    // the message sits under it (it used to sit under From even when To was wrong).
+                    const overBox = validationErrors.experience === EXPERIENCE_FROM_TOO_HIGH_MESSAGE ? 'from'
+                      : validationErrors.experience === EXPERIENCE_TO_TOO_HIGH_MESSAGE ? 'to'
+                      : null;
+                    const fromInvalid = showMinExperienceError || overBox === 'from';
                     const inputClass = `w-full px-3 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue bg-white text-sm text-black ${
-                      validationErrors.experience ? 'border-destructive-line' : 'border-gray-200'
+                      validationErrors.experience && !overBox ? 'border-destructive-line' : 'border-gray-200'
                     } ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`;
                     return (
-                      <div className="flex items-center gap-2 mb-3">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-x-2 mb-3">
                         <input
                           type="number"
                           min={0}
@@ -10741,8 +10818,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           }}
                           onBlur={() => setExperienceDraft(null)}
                           placeholder="From (years)"
+                          aria-label="Minimum experience (years)"
+                          aria-invalid={fromInvalid || undefined}
+                          aria-describedby={[
+                            overBox === 'from' ? 'experience-over-error' : '',
+                            showMinExperienceError ? 'experience-min-error' : '',
+                          ].filter(Boolean).join(' ') || undefined}
                           disabled={isRegenerating}
-                          className={inputClass}
+                          className={`${inputClass}${fromInvalid ? ' !border-destructive-line' : ''}`}
                         />
                         <span className="tf-body-muted">to</span>
                         <input
@@ -10760,58 +10843,69 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           // has finished typing, not partway through a number.
                           onBlur={() => setExperienceDraft(null)}
                           placeholder="To (years)"
+                          aria-label="Maximum experience (years)"
+                          aria-invalid={overBox === 'to' || undefined}
+                          aria-describedby={overBox === 'to' ? 'experience-over-error' : undefined}
                           disabled={isRegenerating}
-                          className={inputClass}
+                          className={`${inputClass}${overBox === 'to' ? ' !border-destructive-line' : ''}`}
                         />
                         <span className="tf-body-muted whitespace-nowrap">years</span>
+                        {overBox && (
+                          <p
+                            id="experience-over-error"
+                            role="alert"
+                            className={`tf-error mt-1.5 flex items-start gap-1 ${overBox === 'to' ? 'col-start-3' : 'col-start-1'} col-span-2`}
+                          >
+                            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
+                            {validationErrors.experience}
+                          </p>
+                        )}
                       </div>
                     );
                   })()}
-                  {validationErrors.experience && validationErrors.experience !== EXPERIENCE_YEARS_REQUIRED_MESSAGE && (
+                  {validationErrors.experience
+                    && validationErrors.experience !== MIN_EXPERIENCE_REQUIRED_MESSAGE
+                    && validationErrors.experience !== EXPERIENCE_FROM_TOO_HIGH_MESSAGE
+                    && validationErrors.experience !== EXPERIENCE_TO_TOO_HIGH_MESSAGE && (
                     <p className="tf-error mb-2 flex items-center gap-1">
                       <AlertCircle className="w-4 h-4" />
                       {validationErrors.experience}
                     </p>
                   )}
-                  {/* Not a fresher / entry-level JD, and the years are empty, 0-0, or only
-                      a level-band prefill that will not be saved. Said live, not only on
-                      Next, so the recruiter sees why before trying to continue. */}
-                  {experienceYearsMissingForExperiencedRole && (extractedData.experience?.trim() || validationErrors.experience === EXPERIENCE_YEARS_REQUIRED_MESSAGE) && (
-                    <div
-                      role="alert"
-                      className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 px-3 py-2"
-                    >
+                  {/* Minimum years missing (Required ticked, or not a fresher JD): one
+                      short line under the From box. Said live once something is typed,
+                      not only on Next, so the recruiter sees it before continuing. */}
+                  {showMinExperienceError && (
+                    <p id="experience-min-error" role="alert" className="tf-error mb-2 flex items-center gap-1">
+                      <AlertCircle className="w-4 h-4" />
+                      {MIN_EXPERIENCE_REQUIRED_MESSAGE}
+                    </p>
+                  )}
+                  {/* The years in the boxes are only the level's default band, which is
+                      not saved unless the recruiter confirms it. */}
+                  {showMinExperienceError && experiencePrefillBandToConfirm && (
+                    <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 px-3 py-2">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-500" />
                       <div className="min-w-0 text-xs leading-relaxed text-red-900 dark:text-red-200">
                         <p>
-                          <strong>Experience is a must for this role.</strong> This JD is not a
-                          {' '}<strong>Fresher / Entry-level</strong> role, so the years of experience
-                          cannot be left empty or <strong>0</strong>. Enter the From / To years a
-                          candidate must have.
+                          The {experiencePrefillBandToConfirm.from ?? 0}
+                          {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
+                          shown above are only the default band for the level - the JD itself does
+                          not state any years, so they will not be saved unless you confirm them.
                         </p>
-                        {experiencePrefillBandToConfirm && (
-                          <>
-                            <p className="mt-1">
-                              The {experiencePrefillBandToConfirm.from ?? 0}
-                              {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
-                              shown above are only the default band for the level - the JD itself does
-                              not state any years, so they will not be saved unless you confirm them.
-                            </p>
-                            <button
-                              type="button"
-                              disabled={isRegenerating}
-                              onClick={() => {
-                                setExperienceYearsExplicit(true);
-                                setValidationErrors(prev => ({ ...prev, experience: undefined }));
-                                markExtractedDataModified();
-                              }}
-                              className="mt-2 inline-flex items-center rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-950/50 disabled:opacity-60"
-                            >
-                              Use {experiencePrefillBandToConfirm.from ?? 0}
-                              {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
-                            </button>
-                          </>
-                        )}
+                        <button
+                          type="button"
+                          disabled={isRegenerating}
+                          onClick={() => {
+                            setExperienceYearsExplicit(true);
+                            setValidationErrors(prev => ({ ...prev, experience: undefined }));
+                            markExtractedDataModified();
+                          }}
+                          className="mt-2 inline-flex items-center rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-950/50 disabled:opacity-60"
+                        >
+                          Use {experiencePrefillBandToConfirm.from ?? 0}
+                          {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
+                        </button>
                       </div>
                     </div>
                   )}

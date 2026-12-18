@@ -61,7 +61,7 @@ export default function TeamStatsCards({ stats, unassignedUsers = null, noLeadTe
           <UnitStatCard
             key={c.key}
             label={c.label}
-            value={(c.value ?? 0).toLocaleString()}
+            value={c.value ?? 0}
             icon={c.icon}
             strong={c.key === 'total'}
             loading={isLoading}

@@ -10,6 +10,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/resumeDownload';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import VersionCompareModal from '@/components/VersionCompareModal';
 
 interface VersionHistoryModalProps {
   candidateName?: string;
@@ -59,6 +60,8 @@ export default function VersionHistoryModal({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [comparison, setComparison] = useState<{ newer: Resume; older: Resume } | null>(null);
   const [isComparing, setIsComparing] = useState(false);
+  /* The full-text, word-by-word view of the same pair, on top of this one. */
+  const [showTextChanges, setShowTextChanges] = useState(false);
 
   // If isOpen is provided and false, don't render anything
   if (isOpen === false) {
@@ -231,6 +234,27 @@ export default function VersionHistoryModal({
               <p className="mt-4 tf-body-muted">
                 These two versions carry the same extracted details — the difference is in the file itself.
               </p>
+            )}
+
+            {/* The fields above are a summary; the resume text itself shows
+                every added, removed, edited or moved line. */}
+            {(comparison.older.extracted_text || comparison.newer.extracted_text) && (
+              <button
+                type="button"
+                onClick={() => setShowTextChanges(true)}
+                className="tf-btn tf-btn-secondary tf-btn-sm mt-4 max-sm:w-full"
+              >
+                <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
+                See text changes
+              </button>
+            )}
+            {showTextChanges && (
+              <VersionCompareModal
+                older={{ version: comparison.older.version, name: comparison.older.file_name, text: comparison.older.extracted_text || '' }}
+                newer={{ version: comparison.newer.version, name: comparison.newer.file_name, text: comparison.newer.extracted_text || '' }}
+                zIndexClassName="z-[60]"
+                onClose={() => setShowTextChanges(false)}
+              />
             )}
           </div>
         ) : (

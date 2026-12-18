@@ -23,6 +23,7 @@ import PlanChangeSuspendedBlock from '@/components/plan-change/PlanChangeSuspend
 import { AdminAssignedPlanProvider } from '@/components/providers/AdminAssignedPlanProvider';
 import { InviteDialogProvider } from '@/components/talent-match-invite/InviteDialogProvider';
 import RouteGuard from '@/components/RouteGuard';
+import { syncListModule } from '@/lib/navigation/listStateScope';
 import { masterDataService } from '@/lib/services';
 import { setConfiguredExperienceLevels } from '@/lib/utils/jobExperience';
 import { takeBootstrapPart } from '@/lib/services/shellBootstrap';
@@ -234,6 +235,10 @@ export default function DashboardLayout({
   // Sideways tab / pill strips (scrollbar hidden): the mouse wheel scrolls them
   // left-right, so a laptop / tablet with a mouse can reach every tab.
   useEffect(() => installStripWheelScroll(), []);
+
+  // Saved list filters last only while the user stays in one module (see
+  // listStateScope). Pages that save none (Dashboard) still count as a module.
+  useEffect(() => { syncListModule(pathname); }, [pathname]);
 
   useEffect(() => {
     const handleSessionExpired = () => setSessionExpiredVisible(true);

@@ -103,7 +103,14 @@ const sortOrderLabels = (field: JobSortBy): { desc: string; asc: string } =>
     ? { desc: 'Newest first', asc: 'Oldest first' }
     : field === 'applicants' || field === 'assessed' || field === 'interviewed'
       ? { desc: 'Highest first', asc: 'Lowest first' }
-      : { desc: 'Z → A', asc: 'A → Z' };
+      : field === 'status'
+        ? { desc: 'Archived first', asc: 'Live first' }
+        : { desc: 'Z → A', asc: 'A → Z' };
+
+/** The order a field starts in when it is picked: text A → Z, status live first,
+ *  dates and counts newest / highest first. Keeping the previous order made Job Title open Z → A. */
+const defaultSortOrder = (field: JobSortBy): 'asc' | 'desc' =>
+  field === 'title' || field === 'status' || field === 'industry' ? 'asc' : 'desc';
 
 const viewVersionsMenuItemClass = 'group text-gray-700 dark:text-slate-200';
 const viewVersionsMenuItemOrangeClass = 'group text-orange-700 dark:text-orange-300 [&_svg]:!text-current';
@@ -1772,6 +1779,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     onChange={(v) => {
                       const value = v as JobSortBy;
                       setSortBy(value);
+                      setSortOrder(defaultSortOrder(value));
                     }}
                     ariaLabel="Sort jobs by"
                     className="w-auto data-[size=default]:h-7 sm:data-[size=default]:h-7 py-0 sm:py-0 pl-2.5 sm:pl-2.5 pr-2 sm:pr-2 bg-transparent dark:bg-transparent border-0 shadow-none rounded-md sm:rounded-md text-gray-700"
@@ -2136,7 +2144,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56 bg-white dark:bg-slate-900">
                   <DropdownMenuLabel className="text-xs text-gray-500">Sort by</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup value={sortBy} onValueChange={(v) => setSortBy(v as JobSortBy)}>
+                  <DropdownMenuRadioGroup value={sortBy} onValueChange={(v) => { setSortBy(v as JobSortBy); setSortOrder(defaultSortOrder(v as JobSortBy)); }}>
                     {JOB_SORT_OPTIONS.map((o) => (
                       <DropdownMenuRadioItem key={o.value} value={o.value}>{o.label}</DropdownMenuRadioItem>
                     ))}
@@ -2176,7 +2184,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   ? versionLineage.lineages[versionKey]?.filter((v) => !deletedVersionIds.has(v.id))
                   : versionLineage.lineages[versionKey];
                 /* A Draft only opens in the JD editor, so without Edit permission
-                   the card and its View icon are greyed and do nothing (RBAC:
+                   the card is greyed and does nothing (RBAC:
                    tooltip only) — the user stays on this list. */
                 const draftLocked = job.status.toLowerCase() === 'draft' && !canUpdateJd;
                 const versionsExpanded = versionLineage.isExpanded(versionKey);
@@ -2252,16 +2260,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       );
                     })()}
 
-                    {/* View Button - icon only. Shown on every row for a
-                        consistent action set. */}
-                    <IconButton label="View" tooltip={draftLocked ? 'You do not have permission to edit draft job descriptions' : 'View'}
-                      variant="secondary"
-                      onClick={(e) => { e.stopPropagation(); if (!draftLocked) onViewJob(job); }}
-                      aria-disabled={draftLocked || undefined}
-                      className={`!h-7 !w-7 !p-0 rounded-md ${draftLocked ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </IconButton>
+                    {/* View Button - icon only. Not shown on Draft rows. */}
+                    {job.status.toLowerCase() !== 'draft' && (
+                      <IconButton label="View" tooltip="View"
+                        variant="secondary"
+                        onClick={(e) => { e.stopPropagation(); onViewJob(job); }}
+                        className="!h-7 !w-7 !p-0 rounded-md"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </IconButton>
+                    )}
 
                     <div className="relative">
                       {/* Same Button (secondary, h-9 w-9) as Edit and View, so

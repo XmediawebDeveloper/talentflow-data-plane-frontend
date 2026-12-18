@@ -1,6 +1,7 @@
 'use client'
 
 import { FileText, Calendar, Folder, TrendingUp, CheckCircle, Target, LucideIcon } from 'lucide-react';
+import { CountUp } from '@/components/ui/count-up';
 
 interface StatCard {
   type: 'total' | 'monthly' | 'folders' | 'applied' | 'available';
@@ -66,7 +67,6 @@ export default function StatsCards({ cards }: StatsCardsProps) {
     const config = CARD_CONFIG[card.type];
     if (!config) return null;
     const { icon: Icon, iconBg, iconColor, label, hint, format } = config;
-    const value = format ? format(card.value) : card.value;
     const isTrend = typeof hint === 'object';
 
     return (
@@ -78,7 +78,7 @@ export default function StatsCards({ cards }: StatsCardsProps) {
           <span className="text-sm text-muted-foreground font-medium truncate">{label}</span>
         </div>
         <div className="text-2xl sm:text-3xl font-semibold text-foreground mb-1 tracking-tight tabular-nums">
-          {value}
+          <CountUp value={card.value} format={format} />
         </div>
         {isTrend ? (
           <div className="flex items-center gap-1 text-xs text-green-600 font-medium">

@@ -25,6 +25,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AttachmentPicker, AttachmentList } from '@/components/support/TicketAttachments';
 import { saveBlob } from '@/lib/supportAttachments';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
+import { CountUp } from '@/components/ui/count-up';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import KeepHeight from '@/components/ui/keep-height';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
@@ -430,7 +431,7 @@ export default function InternalTicketAdmin() {
   /* Placeholder until stats arrive ('—' if they failed) rather than a
      provisional 0 that then jumps. */
   const statCount = (value: number | undefined) =>
-    value !== undefined ? value : statsFailed ? '—' : <StatValuePlaceholder />;
+    value !== undefined ? <CountUp value={value} /> : statsFailed ? '—' : <StatValuePlaceholder />;
   const openTickets = statCount(stats?.open_tickets);
   const inProgressTickets = statCount(stats?.in_progress_tickets);
   const resolvedTickets = statCount(stats?.resolved_tickets);

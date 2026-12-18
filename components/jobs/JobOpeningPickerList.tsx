@@ -24,6 +24,7 @@ import { onListCacheInvalidate } from '@/lib/utils/listCache';
 import { getTokens } from '@/lib/services/api';
 import { FolderIconIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { clickableProps } from '@/lib/a11y/clickableProps';
+import { useCreatedJobHighlight, CREATED_JOB_HIGHLIGHT_CLASS } from '@/lib/hooks/useCreatedJobHighlight';
 import { IconButton } from '@/components/ui/icon-button';
 
 /** Same rows-per-page the Job Openings list starts on. */
@@ -232,6 +233,8 @@ export default function JobOpeningPickerList({
      AFTER the collapse, in `getPublishedJobs`, on the full list. */
   const [fetchedJobs, setFetchedJobs] = useState<Job[] | null>(() => cachedJobsForSession());
   const [loadingJobs, setLoadingJobs] = useState(true);
+  /* Back from Create New Job (`?created=<id>`): outline the new job's card. */
+  const createdJobId = useCreatedJobHighlight(!loadingJobs);
   const [jobsError, setJobsError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const lastReloadSignal = useRef(reloadSignal);
@@ -722,7 +725,7 @@ export default function JobOpeningPickerList({
                       : lineageSelected
                         ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10'
                         : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]'
-                  }`}
+                  } ${createdJobId === job.id ? CREATED_JOB_HIGHLIGHT_CLASS : ''}`}
                 >
                   {/* flex-wrap below sm: radio + job info share the first row,
                       level with the Job ID / Job Name line; the buttons wrap
