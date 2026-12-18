@@ -968,6 +968,20 @@ export const resumeService = {
       throw new Error(handleApiError(error));
     }
   },
+
+  /** The Unarchive popup's version picker: unarchive only these versions of
+   *  the resume (the rest stay archived; the newest not archived becomes the
+   *  latest). Returns each restored version and the folder it is in now. */
+  async unarchiveVersions(resumeId: string, versionIds: string[]): Promise<{ restored: { id: string; version: number; folder_id: string | null }[] }> {
+    try {
+      const response = await api.post(`/resumes/${resumeId}/unarchive-versions`, { version_ids: versionIds });
+      dispatchUnitsConsumed();
+      dispatchResumesChanged();
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
 };
 
 export interface FolderDeletionInfo {

@@ -33,7 +33,8 @@ import { NoResumesFoundState } from '@/components/resumes/ResumeEmptyStates';
 import { RESUME_DELETE_OWNER_ONLY_REASON } from '@/lib/permissions/resumeDelete';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
-import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
+import { versionsLabel } from '@/components/resumes/DeleteResumeDialog';
 import { IconButton } from '@/components/ui/icon-button';
 /* Loading placeholder that mirrors THIS table's real structure — the same
    columns in the same order (checkbox, Candidate Name with email · phone under
@@ -254,7 +255,7 @@ interface ResumeTableProps {
   onVersion?: (resume: Resume) => void;
   highlightQuery?: string;
   /** `version`: one version picked in the Archive popup — archive only it. */
-  onArchive?: (resumeId: string, version?: ArchiveResumeVersionTarget) => void;
+  onArchive?: (resumeId: string, versions?: ArchiveResumeVersionTarget[]) => void;
   /** True when Archive applies here but the viewer's permission is off — the
    * menu item stays visible but disabled with this reason instead of firing. */
   onArchiveDisabled?: boolean;
@@ -1474,19 +1475,15 @@ export default function ResumeTable({
             setShowArchiveModal(false);
             setSelectedResumeForAction(null);
           }}
-          onConfirm={async (version) => {
+          onConfirm={async (versions) => {
             if (onArchive) {
-              onArchive(selectedResumeForAction.id, version);
+              onArchive(selectedResumeForAction.id, versions);
             } else {
               // Fallback: call API directly
               try {
-                await archiveResumeToArchivedFolder(
-                  version?.id ?? selectedResumeForAction.id,
-                  selectedResumeForAction.folderId,
-                  undefined,
-                  { onlyThisVersion: !!version },
-                );
-                toast.success(version ? `Version ${version.version} archived` : 'Resume archived successfully');
+                if (versions?.length) await archiveResumeVersions(versions, selectedResumeForAction.folderId);
+                else await archiveResumeToArchivedFolder(selectedResumeForAction.id, selectedResumeForAction.folderId);
+                toast.success(versions?.length ? `${versionsLabel(versions)} archived` : 'Resume archived successfully');
               } catch (error) {
                 showErrorToast(error, "Couldn't archive the resume");
               }

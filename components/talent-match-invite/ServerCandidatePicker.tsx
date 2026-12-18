@@ -8,8 +8,8 @@ import { SourceIcon } from './inviteSources';
 import InviteFolderTree, { flattenTree, isArchivedFolder, isRootFolder } from './InviteFolderTree';
 import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import ResumeRowMenu, { type ResumeRowAction } from './ResumeRowMenu';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
 import type { ExtraMode } from './ExtraCandidatesInput';
 import { useAuth } from '@/lib/hooks/useAuth';
 import FilterSelect from '@/components/ui/filter-select';
@@ -1033,27 +1033,28 @@ export default function ServerCandidatePicker({
   };
   // `version`: one version picked in the Archive popup — only it is archived;
   // the candidate stays, another version becomes the latest (as Delete).
-  const archiveResume = async (id: string, version?: ArchiveResumeVersionTarget) => {
+  const archiveResume = async (id: string, versions?: ArchiveResumeVersionTarget[]) => {
     try {
       // Where it lived, so Unarchive can put it back (the page's stash).
       let from: string | undefined = filters.folder_id || undefined;
       if (!from) { try { from = (await resumeService.get(id)).folder_id; } catch { /* unknown: unarchive goes to root */ } }
-      await archiveResumeToArchivedFolder(version?.id ?? id, from, archivedFolderId ?? undefined, { onlyThisVersion: !!version });
+      if (versions?.length) await archiveResumeVersions(versions, from, archivedFolderId ?? undefined);
+      else await archiveResumeToArchivedFolder(id, from, archivedFolderId ?? undefined, { onlyThisVersion: false });
       unpick(id);
-      toast.success(version ? `Version ${version.version} archived` : 'Resume archived successfully');
+      toast.success(versions?.length ? `${versionsLabel(versions)} archived` : 'Resume archived successfully');
     } catch (err) {
-      showErrorToast(err, version ? `Couldn't archive version ${version.version}` : "Couldn't archive resume");
+      showErrorToast(err, versions?.length ? `Couldn't archive ${versionsLabel(versions).toLowerCase()}` : "Couldn't archive resume");
     } finally {
       setReloadTick((n) => n + 1);
       void reloadFolders();
     }
   };
-  const deleteResume = async (id: string, archived: boolean, version?: DeleteResumeVersionTarget) => {
+  const deleteResume = async (id: string, archived: boolean, versions?: DeleteResumeVersionTarget[]) => {
     try {
-      if (version) {
-        // Just one version: the candidate stays, another version becomes the latest.
-        await resumeService.delete(version.id, { onlyThisVersion: true });
-        toast.success(`Version ${version.version} deleted`);
+      if (versions?.length) {
+        // Some versions: the candidate stays, another version becomes the latest.
+        await deleteResumeVersions(versions);
+        toast.success(`${versionsLabel(versions)} deleted`);
       } else {
         await resumeService.delete(id);
         unpick(id);
@@ -1802,7 +1803,7 @@ export default function ServerCandidatePicker({
           name={archiveAsk.name || 'this candidate'}
           resumeId={archiveAsk.id}
           onCancel={() => doneAsking(setArchiveAsk)}
-          onConfirm={(version) => { const a = archiveAsk; doneAsking(setArchiveAsk); void archiveResume(a.id, version); }}
+          onConfirm={(versions) => { const a = archiveAsk; doneAsking(setArchiveAsk); void archiveResume(a.id, versions); }}
         />,
         document.body,
       )}
@@ -1811,7 +1812,7 @@ export default function ServerCandidatePicker({
         names={deleteAsk ? [deleteAsk.name] : []}
         resumeId={deleteAsk?.id}
         onCancel={() => doneAsking(setDeleteAsk)}
-        onConfirm={(version) => { const d = deleteAsk; doneAsking(setDeleteAsk); if (d) void deleteResume(d.id, d.archived, version); }}
+        onConfirm={(versions) => { const d = deleteAsk; doneAsking(setDeleteAsk); if (d) void deleteResume(d.id, d.archived, versions); }}
       />
       <DeleteFolderDialog
         target={deleteFolderAsk}

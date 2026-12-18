@@ -1380,6 +1380,7 @@ export default function AITalentMatchPage({
     date_to: candidateFilterDateTo || undefined,
     band: candidateRatingBand ?? undefined,
     scored: candidateFilterScored || undefined,
+    scored_scope: candidateFilterScored && historyPageView === 'resumes' ? ('any' as const) : undefined,
     cid: debouncedCandidateCid.trim() || undefined,
     job_code: debouncedCandidateJobCode.trim() || undefined,
     skills: debouncedCandidateSkills.trim() || undefined,
@@ -1390,7 +1391,7 @@ export default function AITalentMatchPage({
     version_count_min: candidateFilterVersionCountMin === '' ? undefined : candidateFilterVersionCountMin,
     version_count_max: candidateFilterVersionCountMax === '' ? undefined : candidateFilterVersionCountMax,
   }), [
-    candidateFilterScored, debouncedCandidateCid, debouncedCandidateJobCode, debouncedCandidateSkills,
+    candidateFilterScored, historyPageView, debouncedCandidateCid, debouncedCandidateJobCode, debouncedCandidateSkills,
     debouncedCandidateUploadedBy, candidateFilterUploadedFrom, candidateFilterUploadedTo,
     candidateFilterResumeVersion, candidateFilterVersionCountMin, candidateFilterVersionCountMax,
     candidateCurrentPage, candidateItemsPerPage, candidateSortBy, candidateSortOrder, candidateSearchQuery,

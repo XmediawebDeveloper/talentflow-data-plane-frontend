@@ -1,16 +1,32 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { Archive, Eye, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { Skeleton } from '@/components/ui/skeleton';
-import { resumeService } from '@/lib/services/resumeService';
-import type { DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import { resumeService, archiveResumeToArchivedFolder } from '@/lib/services/resumeService';
+import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
+import { versionsLabel, type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
 
 /** A single version picked in the version picker. Absent → the resume (as before). */
 export type ArchiveResumeVersionTarget = DeleteResumeVersionTarget;
+
+/** Archives the picked versions one at a time (each with onlyThisVersion, so
+ *  the versions not picked stay active and the newest of them becomes the
+ *  latest), filing each into Archived Resumes. One after another, not in
+ *  parallel: each archive may hand "latest" on. Returns the Archived folder id. */
+export async function archiveResumeVersions(
+  versions: ArchiveResumeVersionTarget[],
+  fromFolderId?: string | null,
+  archivedFolderId?: string,
+): Promise<string | undefined> {
+  let folderId: string | undefined;
+  for (const v of versions) {
+    folderId = await archiveResumeToArchivedFolder(v.id, fromFolderId, archivedFolderId, { onlyThisVersion: true });
+  }
+  return folderId;
+}
 
 interface VersionRow {
   id: string;
@@ -18,6 +34,7 @@ interface VersionRow {
   created_at?: string | null;
   file_name?: string | null;
   is_archived?: boolean;
+  is_latest_version?: boolean;
 }
 
 const uploadedOn = (iso?: string | null) => {
@@ -32,7 +49,7 @@ const uploadedOn = (iso?: string | null) => {
  * wording, layout and buttons can't drift apart. Render it while open.
  *
  * Given `resumeId`, its versions are loaded and, when there are two or more,
- * the user picks which one to archive — the same picker as Delete Resume.
+ * the user picks which ones to archive — the same picker as Delete Resume.
  */
 export default function ArchiveResumeDialog({
   name,
@@ -45,26 +62,35 @@ export default function ArchiveResumeDialog({
   /** The resume being archived. Its versions are listed when there are two or more. */
   resumeId?: string;
   onCancel: () => void;
-  /** No argument: archive the resume, as before. A target: archive only that
-   *  version (resumeService.archive(id, true, { onlyThisVersion: true })). */
-  onConfirm: (version?: ArchiveResumeVersionTarget) => void;
+  /** No argument: archive the resume, as before. Targets: archive only those
+   *  versions (archiveResumeVersions). */
+  onConfirm: (versions?: ArchiveResumeVersionTarget[]) => void;
 }) {
   /* Versions of the resume. Loaded once per resume; the picker shows only when
      there are two or more. */
   const [versions, setVersions] = useState<{ for: string; rows: VersionRow[] } | null>(null);
-  const [choice, setChoice] = useState<'all' | string>('all');
+  /* Ticked versions. None ticked = "All versions". */
+  const [chosen, setChosen] = useState<string[]>([]);
+  /* The version shown in the preview popup (View). */
+  const [preview, setPreview] = useState<{ id: string; title: string; fileName?: string } | null>(null);
   useEffect(() => {
     if (!resumeId) return;
     let alive = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setChoice('all');
+    setChosen([]);
     resumeService.getVersions(resumeId)
       .then((data: VersionRow[]) => {
         if (!alive) return;
         const rows = (Array.isArray(data) ? data : [])
-          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived }))
+          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived, is_latest_version: !!v.is_latest_version }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: resumeId, rows });
+        /* Some versions already archived: open with just the ones still
+           active ticked (they are what Archive would act on), not "All
+           versions". With none archived, "All versions" stays the default. */
+        if (rows.length > 1 && rows.some((r) => r.is_archived)) {
+          setChosen(rows.filter((r) => !r.is_archived).map((r) => r.id));
+        }
       })
       .catch(() => { if (alive) setVersions({ for: resumeId, rows: [] }); });
     return () => { alive = false; };
@@ -72,11 +98,34 @@ export default function ArchiveResumeDialog({
   const rows = resumeId && versions && versions.for === resumeId ? versions.rows : null;
   const loadingVersions = !!resumeId && rows === null;
   const multi = !!rows && rows.length > 1;
-  const picked = multi && choice !== 'all' ? rows.find((r) => r.id === choice) ?? null : null;
-  const pickedLabel = picked ? `Version ${picked.version}` : null;
+  const pickedRows = multi ? rows.filter((r) => chosen.includes(r.id)) : [];
+  const picked = pickedRows.length ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
+  const pickedLabel = picked ? versionsLabel(picked) : null;
+  /* Ticking a version leaves "All versions"; the ticks stay exactly as set
+     (unticking the last one goes back to "All versions"). */
+  const toggle = (id: string) => {
+    if (id === 'all') { setChosen([]); return; }
+    setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  };
+  /* "Latest" is the row the lists show (is_latest_version) — after a version
+     is archived on its own that is not the highest number. */
+  const hasLatestFlag = !!rows?.some((r) => r.is_latest_version);
+  const isLatest = (r: VersionRow, i: number) => (hasLatestFlag ? !!r.is_latest_version : i === 0);
+  const isOn = (id: string) => (id === 'all' ? chosen.length === 0 : chosen.includes(id));
   /* The newest version not archived yet: archiving it alone hands "latest" to
      the next one down, as Delete does. */
   const newestActiveId = rows?.find((r) => !r.is_archived)?.id;
+
+  if (preview) {
+    return (
+      <ResumeTextPreviewModal
+        resumeId={preview.id}
+        title={preview.title}
+        subtitle={preview.fileName}
+        onClose={() => setPreview(null)}
+      />
+    );
+  }
 
   return (
     <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
@@ -124,48 +173,48 @@ export default function ArchiveResumeDialog({
             <fieldset className="space-y-2">
               <legend className="mb-2 flex items-center gap-2 tf-row-title">
                 <Layers className="h-4 w-4 text-brand-blue" />
-                This resume has {rows.length} versions — which one do you want to archive?
+                This resume has {rows.length} versions — which ones do you want to archive?
               </legend>
               {[{ id: 'all', title: `All versions (${rows.length})`, sub: 'Archives the whole resume', archived: false },
                 ...rows.map((r, i) => ({
                   id: r.id,
-                  title: `Version ${r.version}${i === 0 ? ' · Latest' : ''}${r.is_archived ? ' · Archived' : ''}`,
+                  title: `Version ${r.version}${isLatest(r, i) ? ' · Latest' : ''}${r.is_archived ? ' · Archived' : ''}`,
                   sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.file_name].filter(Boolean).join(' · ')
-                    + (r.id === newestActiveId && rows.some((o) => o.id !== r.id && !o.is_archived) ? ' — the previous version becomes the latest' : ''),
+                    + (r.id === newestActiveId && rows.some((o) => o.id !== r.id && !o.is_archived) ? ' — the newest version you keep becomes the latest' : ''),
                   archived: !!r.is_archived,
                 }))].map((o) => (
                 <label
                   key={o.id}
                   className={`flex items-start gap-3 rounded-lg border px-3 py-2 transition-colors ${o.archived
                     ? 'cursor-not-allowed border-gray-200 opacity-60'
-                    : choice === o.id
+                    : isOn(o.id)
                       ? 'cursor-pointer border-brand-orange/40 bg-brand-orange/5'
                       : 'cursor-pointer border-gray-200 hover:bg-gray-50'}`}
                 >
                   <input
-                    type="radio"
+                    type="checkbox"
                     name="archive-resume-version"
                     value={o.id}
-                    checked={choice === o.id}
+                    checked={isOn(o.id)}
                     disabled={o.archived}
-                    onChange={() => setChoice(o.id)}
+                    onChange={() => toggle(o.id)}
                     className="mt-1 accent-brand-orange"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-gray-900">{o.title}</span>
                     {o.sub && <span className="block text-xs text-gray-500 [overflow-wrap:anywhere]">{o.sub}</span>}
                   </span>
-                  {/* Look at this version before deciding — opens in this
-                      tab, like every other View in the app. */}
+                  {/* Look at this version before deciding — in the resume preview
+                      popup; closing it comes back here with the ticks kept. */}
                   {o.id !== 'all' && (
-                    <Link
-                      href={`/recruitment/resume-view/${encodeURIComponent(o.id)}`}
-                      onClick={(e) => e.stopPropagation()}
+                    <button
+                      type="button"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); const r = rows?.find((x) => x.id === o.id); setPreview({ id: o.id, title: o.title, fileName: r?.file_name ?? undefined }); }}
                       title="View this version"
                       className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 self-center rounded-md border border-gray-200 bg-white px-2 text-xs font-medium text-brand-blue hover:bg-brand-blue/5"
                     >
                       <Eye className="h-3.5 w-3.5" /> View
-                    </Link>
+                    </button>
                   )}
                 </label>
               ))}
@@ -179,12 +228,12 @@ export default function ArchiveResumeDialog({
           <Button
             variant="primary"
             size="md"
-            onClick={() => onConfirm(picked ? { id: picked.id, version: picked.version } : undefined)}
+            onClick={() => onConfirm(picked ?? undefined)}
             disabled={loadingVersions}
             icon={<Archive className="w-4 h-4" />}
             className="flex-1"
           >
-            {picked ? `Archive ${pickedLabel}` : 'Archive'}
+            {picked ? (picked.length === 1 ? `Archive ${pickedLabel}` : `Archive ${picked.length} Versions`) : 'Archive'}
           </Button>
         </div>
       </div>

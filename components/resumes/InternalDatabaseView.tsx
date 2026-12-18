@@ -34,7 +34,7 @@ import { scoringService } from '@/lib/services/scoringService';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { handleQuotaError } from '@/lib/utils/quotaErrorHandler';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
 import FeatureGate from '@/components/shared/FeatureGate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePlanFeatures, usePlanLock } from '@/lib/hooks/usePlanFeature';
@@ -462,16 +462,16 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ ids: string[]; names: string[] } | null>(null);
 
-  const executeDelete = async (ids: string[], version?: DeleteResumeVersionTarget) => {
-    if (version) {
+  const executeDelete = async (ids: string[], versions?: DeleteResumeVersionTarget[]) => {
+    if (versions?.length) {
       try {
-        await resumeService.delete(version.id, { onlyThisVersion: true });
+        await deleteResumeVersions(versions);
         // Clear the acted-on row from the selection (hides the bulk bar when it
         // was the only pick); the list refreshes via usePagedList's invalidation.
         setSelectedResumes(prev => prev.filter(r => !ids.includes(r)));
-        toast.success(`Version ${version.version} deleted`);
+        toast.success(`${versionsLabel(versions)} deleted`);
       } catch (error) {
-        showErrorToast(error, `Couldn't delete version ${version.version}`);
+        showErrorToast(error, `Couldn't delete ${versionsLabel(versions).toLowerCase()}`);
       }
       return;
     }
@@ -1451,9 +1451,9 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         names={deleteConfirm?.names ?? []}
         resumeId={deleteConfirm?.ids.length === 1 ? deleteConfirm.ids[0] : undefined}
         onCancel={() => setDeleteConfirm(null)}
-        onConfirm={(version) => {
+        onConfirm={(versions) => {
           if (deleteConfirm) {
-            executeDelete(deleteConfirm.ids, version);
+            executeDelete(deleteConfirm.ids, versions);
             setDeleteConfirm(null);
           }
         }}

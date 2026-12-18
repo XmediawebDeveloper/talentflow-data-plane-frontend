@@ -6,8 +6,9 @@ import { Plus, Upload, Loader2, Search, History, X, ChevronRight, ChevronDown, A
 import { DndProvider, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
+import UnarchiveResumeDialog from '@/components/resumes/UnarchiveResumeDialog';
 import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeQuickStats from '@/components/resumes/ResumeQuickStats';
@@ -36,7 +37,7 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import { useListSearch } from '@/lib/hooks/useListSearch';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { Resume, Folder as FolderType, Job } from '@/lib/types/types';
-import { resumeService, folderService, RESUMES_CHANGED_EVENT, ensureArchivedFolder, archiveResumeToArchivedFolder, type FolderDeleteResult } from '@/lib/services/resumeService';
+import { resumeService, folderService, RESUMES_CHANGED_EVENT, ensureArchivedFolder, type FolderDeleteResult } from '@/lib/services/resumeService';
 import { Resume as ApiResume, Folder as ApiFolder, FolderDeletionInfo } from '@/lib/services/resumeService';
 import { convertApiResumeToRow, convertApiFolderToTree } from '@/lib/utils/resumeMappers';
 import { formatCandidateExperience } from '@/lib/utils/resumeExperience';
@@ -1921,20 +1922,20 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     setDeleteResumeConfirm({ isOpen: true, ids, names });
   };
 
-  const confirmDeleteResumes = async (version?: DeleteResumeVersionTarget) => {
+  const confirmDeleteResumes = async (versions?: DeleteResumeVersionTarget[]) => {
     const { ids } = deleteResumeConfirm;
     setDeleteResumeConfirm({ isOpen: false, ids: [], names: [] });
-    /* One version of a multi-version resume: the row stays (another version
+    /* Some versions of a multi-version resume: the row stays (another version
        becomes the latest) — the RESUMES_CHANGED refetch redraws it. */
-    if (version) {
+    if (versions?.length) {
       try {
-        await resumeService.delete(version.id, { onlyThisVersion: true });
+        await deleteResumeVersions(versions);
         // Clear the acted-on row from the selection (hides the bulk bar when it
         // was the only pick); RESUMES_CHANGED refetches the list.
         setSelectedResumes(prev => prev.filter(id => !ids.includes(id)));
-        toast.success(`Version ${version.version} deleted`);
+        toast.success(`${versionsLabel(versions)} deleted`);
       } catch (error) {
-        showErrorToast(error, `Couldn't delete version ${version.version}`);
+        showErrorToast(error, `Couldn't delete ${versionsLabel(versions).toLowerCase()}`);
       }
       return;
     }
@@ -2069,9 +2070,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   }, []);
 
   // Handle archive resumes - sets is_archived AND moves to Archived Resumes folder
-  const handleArchiveResumes = async (resumeIds: string[], version?: ArchiveResumeVersionTarget) => {
-    // One version picked in the Archive popup: only it is archived.
-    if (version) return handleArchiveResumeVersion(resumeIds[0], version);
+  const handleArchiveResumes = async (resumeIds: string[], versions?: ArchiveResumeVersionTarget[]) => {
+    // Versions picked in the Archive popup: only they are archived.
+    if (versions?.length) return handleArchiveResumeVersion(resumeIds[0], versions);
     try {
       // Find the "Archived Resumes" folder
       const known = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
@@ -2162,23 +2163,22 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     }
   };
 
-  /* One version of a multi-version resume (the Archive popup's version
-     picker), as Delete does it: only that version goes to Archived Resumes and
+  /* Some versions of a multi-version resume (the Archive popup's version
+     picker), as Delete does it: only those versions go to Archived Resumes and
      the row stays (another version becomes the latest) — the RESUMES_CHANGED
      refetch the move fires redraws the list and every count. */
-  const handleArchiveResumeVersion = async (resumeId: string, version: ArchiveResumeVersionTarget) => {
+  const handleArchiveResumeVersion = async (resumeId: string, versions: ArchiveResumeVersionTarget[]) => {
     try {
       const archivedFolderId = folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id;
-      await archiveResumeToArchivedFolder(
-        version.id,
+      await archiveResumeVersions(
+        versions,
         resumes.find(r => r.id === resumeId)?.folderId,
         archivedFolderId,
-        { onlyThisVersion: true },
       );
       setSelectedResumes(prev => prev.filter(id => id !== resumeId));
-      toast.success(`Version ${version.version} archived`);
+      toast.success(`${versionsLabel(versions)} archived`);
     } catch (error) {
-      showErrorToast(error, `Couldn't archive version ${version.version}`);
+      showErrorToast(error, `Couldn't archive ${versionsLabel(versions).toLowerCase()}`);
     }
   };
 
@@ -2210,6 +2210,20 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // handleArchiveResumes). Falls back to Root for resumes with no stash
   // entry (archived before this fix, or stash cleared).
   const handleUnarchiveResumes = async (resumeIds: string[]) => {
+    /* One resume with several versions: the Unarchive popup lists them and
+       restores only the ticked ones (nothing ticked by default). */
+    if (resumeIds.length === 1) {
+      try {
+        const versions = await resumeService.getVersions(resumeIds[0]);
+        if (Array.isArray(versions) && versions.length > 1) {
+          const r = rowById(resumeIds[0]);
+          setUnarchiveOne({ id: resumeIds[0], name: r?.candidate_name || r?.file_name || 'this resume' });
+          return;
+        }
+      } catch {
+        // Versions unknown: unarchive it as before.
+      }
+    }
     try {
       const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
       if (!rootFolder) {
@@ -2293,6 +2307,42 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       );
     } catch (error) {
       showErrorToast(error, "Couldn't unarchive the resumes");
+    }
+  };
+
+  /* The Unarchive popup's ticked versions: only they are restored (the rest
+     stay archived, the newest restored one becomes the latest). The ones still
+     filed in Archived Resumes go back to the folder they were archived from,
+     else Root — as above. The move / unarchive fire RESUMES_CHANGED, which
+     refetches the list and every count. */
+  const [unarchiveOne, setUnarchiveOne] = useState<{ id: string; name: string } | null>(null);
+  const handleUnarchiveVersions = async (resumeId: string, versions: ArchiveResumeVersionTarget[]) => {
+    try {
+      const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
+      const archivedFolder = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
+      const { restored } = await resumeService.unarchiveVersions(resumeId, versions.map(v => v.id));
+      let stash: Record<string, string> = {};
+      try { stash = JSON.parse(localStorage.getItem('archivedResumePrevFolder') || '{}'); } catch { stash = {}; }
+      const validFolderIds = new Set(folders.map(f => f.id));
+      const targetFolderFor = (id: string): string | undefined => {
+        const prev = stash[id];
+        return prev && validFolderIds.has(prev) && prev !== archivedFolder?.id ? prev : rootFolder?.id;
+      };
+      await Promise.all(restored
+        .filter(r => !r.folder_id || r.folder_id === archivedFolder?.id)
+        .map(async (r) => {
+          const target = targetFolderFor(r.id);
+          if (target) await resumeService.move(r.id, target, true);
+        }));
+      try {
+        restored.forEach(r => { delete stash[r.id]; });
+        localStorage.setItem('archivedResumePrevFolder', JSON.stringify(stash));
+      } catch {
+      }
+      setSelectedResumes(prev => prev.filter(id => id !== resumeId));
+      toast.success(`${versionsLabel(versions)} unarchived`);
+    } catch (error) {
+      showErrorToast(error, `Couldn't unarchive ${versionsLabel(versions).toLowerCase()}`);
     }
   };
 
@@ -3670,7 +3720,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                      resume, and now drops onto a row to place it. */
                   enableRowReorder
                   reorderScopeKey={selectedFolder || 'all'}
-                  onArchive={(resumeId, version) => handleArchiveResumes([resumeId], version)}
+                  onArchive={(resumeId, versions) => handleArchiveResumes([resumeId], versions)}
                   onArchiveDisabled={!canArchiveMyResumes}
                   onArchiveDisabledReason="You do not have permission to archive resumes"
                   onUnarchive={(resumeId) => handleUnarchiveResumes([resumeId])}
@@ -4214,7 +4264,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                             highlightQuery={appliedSearchQuery}
                             enableRowReorder
                             reorderScopeKey={cardViewFolder || 'all'}
-                            onArchive={(resumeId, version) => handleArchiveResumes([resumeId], version)}
+                            onArchive={(resumeId, versions) => handleArchiveResumes([resumeId], versions)}
                             onArchiveDisabled={!canArchiveMyResumes}
                             onArchiveDisabledReason="You do not have permission to archive resumes"
                             onUnarchive={(resumeId) => handleUnarchiveResumes([resumeId])}
@@ -4485,12 +4535,21 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       )}
 
 
+      {unarchiveOne && (
+        <UnarchiveResumeDialog
+          name={unarchiveOne.name}
+          resumeId={unarchiveOne.id}
+          onCancel={() => setUnarchiveOne(null)}
+          onConfirm={(versions) => { const id = unarchiveOne.id; setUnarchiveOne(null); void handleUnarchiveVersions(id, versions); }}
+        />
+      )}
+
       {archiveOne && (
         <ArchiveResumeDialog
           name={archiveOne.name}
           resumeId={archiveOne.id}
           onCancel={() => setArchiveOne(null)}
-          onConfirm={(version) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResumes([id], version); }}
+          onConfirm={(versions) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResumes([id], versions); }}
         />
       )}
 
