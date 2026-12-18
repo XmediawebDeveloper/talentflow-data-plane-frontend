@@ -1625,14 +1625,21 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       // Restored to the NORMAL look in finally, never to a saved "previous" value:
       // an overlapping capture would otherwise save the hidden/white state and
       // restore to it, leaving the page stuck white until a refresh.
+      // No scrollbars in the frame: the vision check reads a page scrollbar as a docked app strip.
+      const scrollEls = [document.documentElement, document.body, page].filter(Boolean) as HTMLElement[];
+      const restorePage = () => {
+        if (card) card.style.visibility = '';
+        if (page) page.style.background = '';
+        scrollEls.forEach((el) => { el.style.overflow = ''; });
+      };
       if (card) card.style.visibility = 'hidden';
       if (page) page.style.background = 'var(--raw-ffffff)';
+      scrollEls.forEach((el) => { el.style.overflow = 'hidden'; });
       // WATCHDOG: puts the page back after 10s even if the capture never settles
       // and `finally` never runs — the blank must never outlive a few seconds.
       const watchdog = window.setTimeout(() => {
         console.warn('[ShareBar] capture watchdog fired — restoring the page');
-        if (card) card.style.visibility = '';
-        if (page) page.style.background = '';
+        restorePage();
       }, 10000);
       try {
         // Wait (bounded) for a frame that shows the white page - see grabFreshFrame.
@@ -1642,8 +1649,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
         return blob ? { blob, meta } : null;
       } finally {
         window.clearTimeout(watchdog);
-        if (card) card.style.visibility = '';
-        if (page) page.style.background = '';
+        restorePage();
       }
     } finally {
       source.close();

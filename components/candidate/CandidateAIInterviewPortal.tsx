@@ -339,8 +339,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // interacting normally. Shrinking the browser zoom to minimum makes an in-page
   // recorder/extension widget tiny enough to evade the vision check, so at the
   // Hide step we refuse to verify while zoomed OUT relative to this baseline (or
-  // below an absolute floor) and ask the candidate to reset to 100%. Tracks the
-  // MAX DPR seen so zooming in then out can't lower the baseline.
+  // below an absolute floor) and ask the candidate to reset to 100%.
   const baselineDprRef = useRef<number>(1);
   // Pre-interview single-active-session lease: true when another browser/device
   // already holds this interview link (blocks the second person from system
@@ -2021,15 +2020,17 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     setStartSubmitting(false);
   }, [startSubmitting, token, requestEntireScreenShare]);
 
-  // Track the highest browser zoom (devicePixelRatio) seen — used as the "not
-  // zoomed out" baseline for the Hide-step zoom guard. Zooming OUT only lowers
-  // DPR, so the max seen approximates the candidate's normal (≈100%) zoom.
+  // Zoom-guard baseline: DPR at load, re-taken only when the window moves to another monitor.
   useEffect(() => {
+    let screenKey = `${window.screen.width}x${window.screen.height}`;
+    baselineDprRef.current = window.devicePixelRatio || 1;
     const sync = () => {
-      const dpr = window.devicePixelRatio || 1;
-      if (dpr > baselineDprRef.current) baselineDprRef.current = dpr;
+      const key = `${window.screen.width}x${window.screen.height}`;
+      if (key !== screenKey) {
+        screenKey = key;
+        baselineDprRef.current = window.devicePixelRatio || 1;
+      }
     };
-    sync();
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
   }, []);
@@ -2123,6 +2124,12 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       const restores = hideEls.map((el) => {
         el.style.visibility = 'hidden';
         return () => { el.style.visibility = ''; };
+      });
+      // No scrollbars in the frame: the vision check reads a page scrollbar as a docked app strip.
+      [document.documentElement, document.body, shareBarPageRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.overflow = 'hidden';
+        restores.push(() => { el.style.overflow = ''; });
       });
       // The outer page wrapper — its background is swapped to WHITE for the
       // capture (see shareBarPageRef declaration). Restored to its normal
@@ -2279,7 +2286,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     // an in-page recorder/extension widget shrinks small enough to slip past the
     // vision check. We ALLOW down to 75% zoom (some candidates prefer a slightly
     // smaller page) and only block BELOW that. Blocked when DPR dropped >25%
-    // below the max seen (zoomed out since load), or below an absolute floor
+    // below the load-time baseline (zoomed out since load), or below an absolute floor
     // (covers loading already deeply zoomed out).
     {
       const dpr = window.devicePixelRatio || 1;
