@@ -18,7 +18,7 @@ import ResumeTable from './ResumeTable';
 import MoveToFolderList from '@/components/resumes/MoveToFolderList';
 import { MAX_FOLDER_DEPTH } from '@/components/FolderTree';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import type { ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget } from '@/components/resumes/ArchiveResumeDialog';
 import FolderTree, { FOLDER_NAME_MAX_LENGTH } from './FolderTree';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
@@ -770,6 +770,19 @@ export default function SelectSourceModal({
   /* Archive and multi-resume Download confirm in the My Resumes design
      (ResumeBulkConfirmModal) before running. */
   const [bulkConfirm, setBulkConfirm] = useState<ResumeBulkConfirmKind | null>(null);
+
+  /* Archive Selected with exactly one resume ticked opens the same Archive
+     popup as the row ⋮ menu (version picker included), as Delete does for one
+     resume; several ticked keep the bulk confirm below. */
+  const [archiveOne, setArchiveOne] = useState<{ id: string; name: string } | null>(null);
+  const openArchiveForSelection = () => {
+    if (actionIds.length === 1) {
+      const r = rowOf(actionIds[0]);
+      setArchiveOne({ id: actionIds[0], name: r?.candidate_name || r?.file_name || 'this resume' });
+      return;
+    }
+    setBulkConfirm('archive');
+  };
 
   const handleBulkArchive = async () => {
     const ids = [...actionIds];
@@ -1722,7 +1735,7 @@ export default function SelectSourceModal({
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => { if (!canArchiveMyResumes || busy) return; closeActionsMenu(); setBulkConfirm('archive'); }}
+                                onClick={() => { if (!canArchiveMyResumes || busy) return; closeActionsMenu(); openArchiveForSelection(); }}
                                 aria-disabled={!canArchiveMyResumes || busy}
                                 title={!canArchiveMyResumes ? 'You do not have permission to archive resumes' : ''}
                                 className={item(canArchiveMyResumes && !busy)}
@@ -2110,6 +2123,15 @@ export default function SelectSourceModal({
         onConfirm={() => void (bulkConfirm === 'zip' ? runZipDownload() : handleBulkArchive())}
         zIndexClass="z-[70]"
       />
+
+      {archiveOne && (
+        <ArchiveResumeDialog
+          name={archiveOne.name}
+          resumeId={archiveOne.id}
+          onCancel={() => setArchiveOne(null)}
+          onConfirm={(version) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResume(id, version); }}
+        />
+      )}
 
       <DeleteResumeDialog
         open={!!deleteResumeTarget}
