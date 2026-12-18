@@ -76,7 +76,7 @@ export function showErrorToast(error: unknown, title: string, options: ErrorToas
   return toast.error(title, {
     id,
     description: description ?? errorNextStep(error),
-    duration: retry ? 10000 : 6000,
+    duration: retry ? 5000 : 3000,
     action: retry ? { label: 'Retry', onClick: () => { void retry(); } } : undefined,
   });
 }

@@ -4,7 +4,7 @@ import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { scrollHandoffRef } from '@/lib/scrollHandoff';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import JobIdBadge, { JOB_HEADLINE_ROW, JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
-import { WorkInProgressIcon } from '@/components/icons/nav-icons';
+import { WorkInProgressIcon, ResumeScoringIcon } from '@/components/icons/nav-icons';
 import { Cell, Pie, PieChart as RechartsPieChart } from 'recharts';
 import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { Briefcase, Search, FileText, User, MapPin, Mail, Phone, CheckCircle, TrendingUp, Download, Clock, History, Eye, X, ArrowLeft, Send, MousePointer, PlayCircle, CheckCircle2, XCircle, Loader2, Square, CheckSquare, Building2, Calendar, Users, ChevronDown, FileDown, Video, MinusSquare, ChevronsUpDown, ChevronsDownUp, MoreVertical, Info, PieChart, RefreshCw, Layers, ClipboardList, MinusCircle, Plus } from 'lucide-react';
@@ -3976,7 +3976,7 @@ export default function ResumeScoringPage({
         <div className={`tf-page-sheet ${pageView === 'list' ? 'min-h-[calc(100dvh-7rem)]' : ''}`}>
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Resume Scoring' }]} />
         <PageHeader
-          icon={<ClipboardList className="h-5 w-5" />}
+          icon={<ResumeScoringIcon className="h-5 w-5" />}
           title="Resume Scoring"
           description="View and manage previously scored resumes"
           actions={

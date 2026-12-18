@@ -29,6 +29,7 @@ import { ArrowLeft,
   X,
   MoreVertical,
   Download,
+  Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
@@ -1819,7 +1820,7 @@ export default function UserManagement() {
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
     <div ref={rootRef}>
       <PageHeader
-        icon={<UserCog className="h-5 w-5" />}
+        icon={<Users className="h-5 w-5" />}
         title="User Management"
         // Hidden on phones — the title is enough there and the line costs a row.
         description={<span className="hidden sm:inline">Add people and give each one a role. What a person can do comes only from their role.</span>}
