@@ -67,6 +67,12 @@ export default function UnarchiveResumeDialog({
   const picked = (rows ?? []).filter((r) => chosen.includes(r.id)).map((r) => ({ id: r.id, version: r.version }));
   const pickedLabel = picked.length ? versionsLabel(picked) : null;
   const toggle = (id: string) => setChosen((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  /* Select all: every archived version, or none when they all are ticked.
+     Part-ticked shows as indeterminate. */
+  const archivedIds = (rows ?? []).filter(isArchived).map((r) => r.id);
+  const allOn = archivedIds.length > 0 && archivedIds.every((id) => chosen.includes(id));
+  const someOn = !allOn && archivedIds.some((id) => chosen.includes(id));
+  const toggleAll = () => setChosen(allOn ? [] : archivedIds);
 
   if (preview) {
     return (
@@ -123,6 +129,24 @@ export default function UnarchiveResumeDialog({
                 <Layers className="h-4 w-4 text-brand-blue" />
                 This resume has {rows.length} versions — which ones do you want to unarchive?
               </legend>
+              {archivedIds.length > 1 && (
+                <label
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 transition-colors ${allOn
+                    ? 'border-emerald-300 bg-emerald-50'
+                    : 'border-gray-200 hover:bg-gray-50'}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={allOn}
+                    ref={(el) => { if (el) el.indeterminate = someOn; }}
+                    onChange={toggleAll}
+                    className="accent-emerald-600"
+                  />
+                  <span className="text-sm font-medium text-gray-900">
+                    Select all archived versions ({archivedIds.length})
+                  </span>
+                </label>
+              )}
               {rows.map((r, i) => {
                 const archived = isArchived(r);
                 const on = chosen.includes(r.id);
