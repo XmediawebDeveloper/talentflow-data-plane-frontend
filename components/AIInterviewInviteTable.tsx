@@ -941,6 +941,25 @@ export default function AIInterviewInviteTable({
     if (onViewDetails && hasResultToOpen(inv)) {
       actions.push({ key: 'view', label: 'View Results', Icon: Eye, run: () => onViewDetails(inv), iconClassName: 'text-menu-icon-view' });
     }
+    // A re-shared candidate's replaced attempts: open the latest one that was finished.
+    if (onViewDetails && !inv.is_previous_attempt && Number(inv.reshare_count || 0) > 0) {
+      actions.push({
+        key: 'view-previous',
+        label: 'View Previous Results',
+        Icon: History,
+        run: async () => {
+          try {
+            const res = await aiInterviewService.getPreviousAttempts(inv.id);
+            const done = [...res.attempts].reverse().find((a) => a.status === 'completed' || a.status === 'terminated');
+            if (!done) { toast.info('No earlier attempt result is available for this candidate'); return; }
+            onViewDetails({ ...inv, id: `${inv.id}:${done.index}`, session_id: inv.id, is_previous_attempt: true, attempt_index: done.index, attempt_number: done.attempt_number });
+          } catch (e) {
+            showReshareErrorToast(e, "Couldn't load the earlier results");
+          }
+        },
+        iconClassName: 'text-menu-icon-view',
+      });
+    }
     /* View Resume — only for candidates invited from a resume ("Via Resume");
        a direct-email invite has no resume behind it. Any status: the resume is
        the recruiter's own record, not part of the interview. */

@@ -580,6 +580,7 @@ export default function AssessmentInviteTable({
                           onEdit,
                           onRevoke,
                           revokingId,
+                          onViewPreviousResult: (inv, attemptId) => onOpenResult({ ...inv, attempt_id: attemptId }),
                           onViewResult: canOpenResult(invitation) || invitation.status === 'completed' || !!invitation.completed_at
                             ? onOpenResult
                             : undefined,
@@ -609,6 +610,7 @@ export default function AssessmentInviteTable({
               onEdit,
               onRevoke,
               revokingId,
+              onViewPreviousResult: (inv, attemptId) => onOpenResult({ ...inv, attempt_id: attemptId }),
               onViewResult: canOpenResult(invitation) || invitation.status === 'completed' || !!invitation.completed_at
                 ? onOpenResult
                 : undefined,

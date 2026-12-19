@@ -557,6 +557,8 @@ export function buildInvitationRowActions(inv: any, opts: {
   onRevoke?: (inv: any) => void;
   revokingId?: string | null;
   onViewResult?: (inv: any) => void;
+  /** Open the result of an attempt a Re-share replaced (the latest one with details). */
+  onViewPreviousResult?: (inv: any, attemptId: string) => void;
   /** This invitation's assessment is archived (its own status, not its JD's)
    *  — Copy Link, Resend, Edit and Revoke stay visible but disabled; View
    *  Result is unaffected. Mirrors AI Interview's `configArchived`. */
@@ -596,6 +598,24 @@ export function buildInvitationRowActions(inv: any, opts: {
       Icon: Eye,
       run: () => opts.onViewResult!(inv),
       disabled: !inv.attempt_id,
+      iconClassName: 'text-menu-icon-view',
+    });
+  }
+  if (opts.onViewPreviousResult && Number(inv.reshare_count || 0) > 0) {
+    actions.push({
+      key: 'view-previous',
+      label: 'View Previous Results',
+      Icon: History,
+      run: async () => {
+        try {
+          const res = await assessmentService.getPreviousAttempts(inv._assessment_id || inv.assessment_id, inv.id);
+          const attempt = res.items.find((a) => a.attempt_id && a.details_available) ?? res.items.find((a) => a.attempt_id);
+          if (!attempt?.attempt_id) { toast.info('No earlier attempt result is available for this candidate'); return; }
+          opts.onViewPreviousResult!(inv, attempt.attempt_id);
+        } catch (e) {
+          showErrorToast(e, "Couldn't load the earlier results");
+        }
+      },
       iconClassName: 'text-menu-icon-view',
     });
   }
