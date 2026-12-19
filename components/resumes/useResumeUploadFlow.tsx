@@ -308,6 +308,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       retryable: item.retryable !== false,
       candidateName: item.candidate_name,
       resumeId: item.resume_id,
+      canOverwrite: item.can_overwrite !== false,
     })) || [],
   });
 
@@ -421,7 +422,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
      matched resume, or it could not be read) — the caller keeps its old popup. */
   const [historyResolve, setHistoryResolve] = useState<{ itemId: string; dup: DuplicateFile } | null>(null);
   const openHistoryResolution = async (
-    item: { id: string; fileName: string; resumeId?: string; uploadedAt?: string },
+    item: { id: string; fileName: string; resumeId?: string; uploadedAt?: string; canOverwrite?: boolean },
     isDuplicate: boolean,
   ): Promise<boolean> => {
     if (!item.resumeId) return false;
@@ -433,6 +434,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           fileName: item.fileName,
           uploadedAt: item.uploadedAt,
           isDuplicate,
+          canOverwrite: item.canOverwrite,
           contentDifferences: [],
           existingResume: {
             id: r.id,
@@ -691,6 +693,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                   retryable: item.retryable !== false,
                   candidateName: item.candidate_name,
                   resumeId: item.resume_id,
+                  canOverwrite: item.can_overwrite !== false,
                 })) || [],
               }
             : record
@@ -786,6 +789,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       contentDifferences: string[];
       isDuplicate: boolean;
       targetFolderId?: string;
+      canOverwrite?: boolean;
     };
   }> => {
     setUploadStartedThisSession(true);
@@ -969,6 +973,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                 contentDifferences: contentDifferences,
                 isDuplicate: isExactDuplicate,
                 targetFolderId: targetFolderId,
+                canOverwrite: detail?.can_overwrite !== false,
               }
             };
           }
@@ -1066,6 +1071,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           retryable: item.retryable !== false,
           candidateName: item.candidate_name,
           resumeId: item.resume_id,
+          canOverwrite: item.can_overwrite !== false,
         })) || [];
       } catch (e) {
         console.error('Error fetching initial batch status:', e);
@@ -1119,6 +1125,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                     retryable: item.retryable !== false,
                     candidateName: item.candidate_name,
                     resumeId: item.resume_id,
+                    canOverwrite: item.can_overwrite !== false,
                   })) || [],
                 }
               : record
@@ -1312,6 +1319,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
               existingResume: duplicateData.existingResume,
               contentDifferences: duplicateData.contentDifferences || [],
               isDuplicate: duplicateData.isDuplicate,
+              canOverwrite: duplicateData.canOverwrite,
             }]);
             setPendingUploadFolderId(duplicateData.targetFolderId);
             setPendingUploadFolderLabel(duplicateData.targetFolderPath);
@@ -1570,10 +1578,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                   /* ── One file table, used by the Table view and by each upload's
                      "Show files". Row click, version picking and Retry / Cancel
                      call the same handlers the file list always used. ── */
-                  type UploadFile = { id: string; status: string; fileName: string; errorMessage?: string; candidateName?: string; resumeId?: string; retryable?: boolean };
+                  type UploadFile = { id: string; status: string; fileName: string; errorMessage?: string; candidateName?: string; resumeId?: string; retryable?: boolean; canOverwrite?: boolean };
                   type UploadRecord = (typeof displayRecords)[number];
                   const isVersionedFile = (f: UploadFile) => f.status === 'versioned' || f.status === 'version';
-                  const toVersionItem = (f: UploadFile) => ({ id: f.id, fileName: f.fileName, candidateName: f.candidateName || '', resumeId: f.resumeId });
+                  const toVersionItem = (f: UploadFile) => ({ id: f.id, fileName: f.fileName, candidateName: f.candidateName || '', resumeId: f.resumeId, canOverwrite: f.canOverwrite });
                   /* One file's status, in the same words and colours as the pills. */
                   const fileStatus = (file: UploadFile) => {
                     const s = file.status;

@@ -351,6 +351,9 @@ export interface ResumeVersion {
   currentCompany?: string;
   location?: string;
   professionalSummary?: string;
+  /** Set by the resume page: this version is archived (on its own, or with
+      the whole resume). */
+  isArchived?: boolean;
 }
 
 export interface ResumeListResponse {
