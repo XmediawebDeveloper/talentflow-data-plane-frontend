@@ -2449,7 +2449,7 @@ export default function AITalentMatchPage({
       setMatchedCandidates([]);
       setMatchError(null);
       setViewMode('matching');
-      setShowMatchingPanel(true);
+      void startUrlMatch(preselectedJobId);
       return;
     } else if (shouldShowResults) {
       // User clicked "AI Talent Match Results" - show existing results or empty state
@@ -2480,7 +2480,7 @@ export default function AITalentMatchPage({
       }
 
       setTimeout(() => {
-        setShowMatchingPanel(true);
+        void startUrlMatch(preselectedJobId);
       }, 300);
     }
   }, [jobs, jobsLoaded, matchHistory, knownSessions, deepLinkLookups, searchParams]);
@@ -2498,9 +2498,70 @@ export default function AITalentMatchPage({
   const publishedJobs = jobs.filter(j => j.status === 'Published' || j.status === 'Active');
   const selectedJobData = jobs.find(j => j.id === selectedJob);
 
-  const handleRunAIMatch = (jobId?: string) => {
+  /* A JD's status as the server has it NOW (lowercase), read live rather than
+     from the page's job lists, which load once per visit. Read before every
+     run and whenever a job's results are on screen / the tab regains focus,
+     so Disable / Archive locks Run AI Match and Run Again at once, and
+     Enable / Unarchive unlocks them at once. Takes priority in jdStatusOf. */
+  const [liveJdStatus, setLiveJdStatus] = useState<Record<string, string>>({});
+  const refreshJdStatus = async (jdId: string): Promise<string | undefined> => {
+    try {
+      const status = (await jdService.get(jdId))?.status?.toLowerCase();
+      if (status) setLiveJdStatus(prev => (prev[jdId] === status ? prev : { ...prev, [jdId]: status }));
+      return status;
+    } catch {
+      return undefined; // keep what the page already knows
+    }
+  };
+
+  // The job whose results are on screen: re-read its status on open and
+  // whenever the user comes back to this tab (e.g. after archiving it, or
+  // enabling it again, on Job Openings in another tab).
+  useEffect(() => {
+    if (viewMode !== 'results' || !selectedJob) return;
+    void refreshJdStatus(selectedJob);
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') void refreshJdStatus(selectedJob);
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, selectedJob]);
+
+  /** False (with a toast) when the job is Disabled / Archived — checked against
+   *  the live status, falling back to what the page knows if that read fails.
+   *  Every way a match run starts goes through this. */
+  const canStartMatchFor = async (jdId: string): Promise<boolean> => {
+    const status = (await refreshJdStatus(jdId)) ?? jdStatusOf(jdId)?.toLowerCase();
+    if (status !== 'disabled' && status !== 'archived') return true;
+    toast.error(status === 'archived'
+      ? 'This job is archived — unarchive it to run AI Talent Match'
+      : 'This job is disabled — enable it to run AI Talent Match');
+    return false;
+  };
+
+  /** A run asked for by the URL (`view=matching`, or a hand-off from another
+   *  page) on a locked job: show that job's results instead. */
+  const startUrlMatch = async (jdId: string) => {
+    if (await canStartMatchFor(jdId)) {
+      setShowMatchingPanel(true);
+      return;
+    }
+    isMatchingInProgress.current = false;
+    setShowMatchingPanel(false);
+    setViewMode('results');
+    updateUrlParams({ jdId, view: 'results' }, { replace: true });
+  };
+
+  const handleRunAIMatch = async (jobId?: string) => {
     const jobToMatch = jobId || selectedJob;
     if (!jobToMatch) return;
+
+    if (!(await canStartMatchFor(jobToMatch))) return;
 
     // Mark that we're in an active matching session to prevent URL effect interference
     isMatchingInProgress.current = true;
@@ -2747,9 +2808,11 @@ export default function AITalentMatchPage({
    *  whichever source has it. `jobs` starts from the user's OWN JDs (my-jds),
    *  so in a tenant where someone else created the job it can be missing —
    *  then the job's lineage, then the match session's own `jd_status` (sent
-   *  for every session, whoever created the JD). Undefined = unknown. */
+   *  for every session, whoever created the JD). A live read (liveJdStatus)
+   *  wins over all of them. Undefined = unknown. */
   const jdStatusOf = (jdId: string): string | undefined => {
-    const raw = jobs.find(j => j.id === jdId)?.status
+    const raw = liveJdStatus[jdId]
+      || jobs.find(j => j.id === jdId)?.status
       || lineageByJob[historyKeyForJd(jdId)]?.find(v => v.id === jdId)?.status
       || allMatchSessions.find(s => s.jd_id === jdId && s.jd_status)?.jd_status;
     if (!raw) return undefined;
@@ -8399,7 +8462,7 @@ export default function AITalentMatchPage({
       || '';
     const resultsJobCode = selectedJobData?.jobId || resultsLineageEntry?.job_id;
     const resultsVersionNumber = resultsLineageEntry?.version_number ?? selectedJobData?.currentVersion;
-    const resultsJobStatus = (resultsLineageEntry?.status || selectedJobData?.status || jdStatusOf(selectedJob) || '').toLowerCase();
+    const resultsJobStatus = (liveJdStatus[selectedJob] || resultsLineageEntry?.status || selectedJobData?.status || jdStatusOf(selectedJob) || '').toLowerCase();
     const canRunAgainHere = resultsJobStatus !== 'disabled' && resultsJobStatus !== 'archived';
 
     const matchedVersionOptions: { jdId: string; number: number; matchedAt?: Date; session?: AIMatchSessionVersion['session'] }[] = (historyVersionsByJob[resultsHistoryKey] ?? [])
@@ -9284,14 +9347,18 @@ export default function AITalentMatchPage({
               <Button
                 variant="primary"
                 onClick={() => {
-                  if (!canRunAiMatch) {
+                  if (!canRunAiMatch || !canRunAgainHere) {
                     return;
                   }
                   handleRunAIMatch(selectedJob);
                 }}
-                aria-disabled={!canRunAiMatch}
-                className={`${(!canRunAiMatch ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
-                title={!canRunAiMatch ? 'You do not have permission to run AI Talent Match' : ''}
+                aria-disabled={!canRunAiMatch || !canRunAgainHere}
+                className={`${(!canRunAiMatch || !canRunAgainHere ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+                title={!canRunAiMatch
+                  ? 'You do not have permission to run AI Talent Match'
+                  : !canRunAgainHere
+                    ? `This job is ${resultsJobStatus} — ${resultsJobStatus === 'archived' ? 'unarchive' : 'enable'} it to run AI Talent Match`
+                    : ''}
               >
                 <Sparkles className="w-4 h-4" />
                 Run AI Match
