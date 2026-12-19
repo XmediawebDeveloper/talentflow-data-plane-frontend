@@ -37,6 +37,8 @@ export interface DuplicateFile {
   existingResume: ExistingResume;
   contentDifferences: string[];
   isDuplicate: boolean; // true = exact duplicate, false = version (has changes)
+  /** False when another recruiter uploaded the existing resume (only they or an admin may overwrite). */
+  canOverwrite?: boolean;
 }
 
 interface DuplicateResumeModalProps {
@@ -313,6 +315,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
       candidateName: existing.candidate_name,
       email: existing.email,
       versionLimitReached: atVersionLimit(d),
+      overwriteBlocked: d.canOverwrite === false,
       existing: {
         fileName: existing.file_name,
         fileSize: existing.file_size ? formatFileSize(existing.file_size) : undefined,

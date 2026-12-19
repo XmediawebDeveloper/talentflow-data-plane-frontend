@@ -13,6 +13,7 @@ export interface VersionedBatchItem {
   fileName: string;
   candidateName: string;
   resumeId?: string;
+  canOverwrite?: boolean;
 }
 
 interface BulkVersionResolutionModalProps {
@@ -64,6 +65,7 @@ export default function BulkVersionResolutionModal({ items, onClose, onResolved 
       candidateName: item.candidateName || r?.candidate_name || 'Unknown',
       email: r?.email || r?.candidate_email,
       versionLimitReached: !!r && (r.version_count || r.version || 1) >= MAX_VERSIONS_PER_RESUME,
+      overwriteBlocked: item.canOverwrite === false,
       existing: {
         fileName: r?.file_name || '-',
         fileSize: formatFileSize(r?.file_size),

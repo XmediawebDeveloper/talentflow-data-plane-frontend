@@ -35,6 +35,9 @@ interface VersionRow {
   file_name?: string | null;
   is_archived?: boolean;
   is_latest_version?: boolean;
+  /** False for another recruiter's version of a shared candidate. */
+  can_archive?: boolean;
+  uploaded_by_name?: string | null;
 }
 
 const uploadedOn = (iso?: string | null) => {
@@ -82,14 +85,16 @@ export default function ArchiveResumeDialog({
       .then((data: VersionRow[]) => {
         if (!alive) return;
         const rows = (Array.isArray(data) ? data : [])
-          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived, is_latest_version: !!v.is_latest_version }))
+          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived, is_latest_version: !!v.is_latest_version, can_archive: v.can_archive !== false, uploaded_by_name: v.uploaded_by_name }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: resumeId, rows });
         /* Some versions already archived: open with just the ones still
            active ticked (they are what Archive would act on), not "All
            versions". With none archived, "All versions" stays the default. */
-        if (rows.length > 1 && rows.some((r) => r.is_archived)) {
-          setChosen(rows.filter((r) => !r.is_archived).map((r) => r.id));
+        /* Versions another recruiter uploaded can't be archived here, so
+           "All versions" is off and only this user's own versions are ticked. */
+        if (rows.length > 1 && rows.some((r) => r.is_archived || !r.can_archive)) {
+          setChosen(rows.filter((r) => !r.is_archived && r.can_archive).map((r) => r.id));
         }
       })
       .catch(() => { if (alive) setVersions({ for: resumeId, rows: [] }); });
@@ -98,6 +103,7 @@ export default function ArchiveResumeDialog({
   const rows = resumeId && versions && versions.for === resumeId ? versions.rows : null;
   const loadingVersions = !!resumeId && rows === null;
   const multi = !!rows && rows.length > 1;
+  const othersVersions = !!rows && rows.some((r) => !r.can_archive);
   const pickedRows = multi ? rows.filter((r) => chosen.includes(r.id)) : [];
   const picked = pickedRows.length ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
   const pickedLabel = picked ? versionsLabel(picked) : null;
@@ -175,13 +181,14 @@ export default function ArchiveResumeDialog({
                 <Layers className="h-4 w-4 text-brand-blue" />
                 This resume has {rows.length} versions — which ones do you want to archive?
               </legend>
-              {[{ id: 'all', title: `All versions (${rows.length})`, sub: 'Archives the whole resume', archived: false },
+              {[{ id: 'all', title: `All versions (${rows.length})`, sub: othersVersions ? 'Other recruiters uploaded some versions — you can archive only your own' : 'Archives the whole resume', archived: othersVersions },
                 ...rows.map((r, i) => ({
                   id: r.id,
                   title: `Version ${r.version}${isLatest(r, i) ? ' · Latest' : ''}${r.is_archived ? ' · Archived' : ''}`,
-                  sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.file_name].filter(Boolean).join(' · ')
-                    + (r.id === newestActiveId && rows.some((o) => o.id !== r.id && !o.is_archived) ? ' — the newest version you keep becomes the latest' : ''),
-                  archived: !!r.is_archived,
+                  sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.uploaded_by_name && othersVersions ? `by ${r.uploaded_by_name}` : null, r.file_name].filter(Boolean).join(' · ')
+                    + (!r.can_archive ? ' — only its uploader or an admin can archive it' : '')
+                    + (r.can_archive && r.id === newestActiveId && rows.some((o) => o.id !== r.id && !o.is_archived) ? ' — the newest version you keep becomes the latest' : ''),
+                  archived: !!r.is_archived || !r.can_archive,
                 }))].map((o) => (
                 <label
                   key={o.id}
@@ -229,7 +236,7 @@ export default function ArchiveResumeDialog({
             variant="primary"
             size="md"
             onClick={() => onConfirm(picked ?? undefined)}
-            disabled={loadingVersions}
+            disabled={loadingVersions || (othersVersions && !picked)}
             icon={<Archive className="w-4 h-4" />}
             className="flex-1"
           >

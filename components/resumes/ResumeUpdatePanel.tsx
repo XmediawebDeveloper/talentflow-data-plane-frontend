@@ -38,6 +38,8 @@ export interface ResumeUpdateItem {
   incoming: ResumeUpdateSide;
   /** This candidate already has the most versions allowed — no new version for it. */
   versionLimitReached?: boolean;
+  /** Another recruiter's version: only its uploader or an admin may overwrite it. */
+  overwriteBlocked?: boolean;
 }
 
 export interface ResumeUpdateResolution {
@@ -178,15 +180,18 @@ export default function ResumeUpdatePanel({
   const tally = { discard: 0, overwrite: 0, version: 0 };
   let undecided = 0;
   let blocked = 0;
+  let overwriteBlockedCount = 0;
   for (const item of items) {
     const a = actionOf(item);
     if (!a) undecided += 1;
     else if (a === 'version' && limitOf(item)) blocked += 1;
+    else if (a === 'overwrite' && item.overwriteBlocked) overwriteBlockedCount += 1;
     else tally[a] += 1;
   }
   const units = tally.overwrite + tally.version;
-  const canConfirm = count > 0 && undecided === 0 && blocked === 0 && !submitting;
+  const canConfirm = count > 0 && undecided === 0 && blocked === 0 && overwriteBlockedCount === 0 && !submitting;
   const everyAtLimit = count > 0 && items.every(limitOf);
+  const everyOverwriteBlocked = count > 0 && items.every((i) => !!i.overwriteBlocked);
 
   const setRowAction = (key: string, action: ResumeUpdateAction) =>
     setOverrides((prev) => {
@@ -256,7 +261,9 @@ export default function ResumeUpdatePanel({
       ? (many ? `Choose an action for all resumes, or for each of the ${undecided} left.` : 'Choose an action to continue.')
       : blocked > 0
         ? `${blocked} resume${blocked === 1 ? '' : 's'} already ${blocked === 1 ? 'has' : 'have'} ${maxVersions} versions — choose Overwrite or Discard for ${blocked === 1 ? 'it' : 'them'}.`
-        : null;
+        : overwriteBlockedCount > 0
+          ? `${overwriteBlockedCount} resume${overwriteBlockedCount === 1 ? ' was' : 's were'} uploaded by another recruiter — only they or an admin can overwrite. Choose New version or Discard.`
+          : null;
 
   return (
     <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 w-full max-w-3xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden">
@@ -345,7 +352,8 @@ export default function ResumeUpdatePanel({
                 const own = overrides[item.key];
                 const effective = actionOf(item);
                 const atLimit = limitOf(item);
-                const isBlocked = effective === 'version' && atLimit;
+                const overwriteOff = !!item.overwriteBlocked;
+                const isBlocked = (effective === 'version' && atLimit) || (effective === 'overwrite' && overwriteOff);
                 return (
                   <li key={item.key} className={`px-3 py-2 ${isBlocked ? 'bg-red-50' : ''}`}>
                     <div className="flex flex-col gap-2 xs:flex-row xs:items-center">
@@ -372,14 +380,14 @@ export default function ResumeUpdatePanel({
                       <div className="flex items-center gap-1.5 self-end xs:self-auto shrink-0" role="group" aria-label={`Action for ${item.candidateName}`}>
                         {(['discard', 'overwrite', 'version'] as const).map((a) => {
                           const Icon = ACTION_ICON[a];
-                          const off = a === 'version' && atLimit;
+                          const off = (a === 'version' && atLimit) || (a === 'overwrite' && overwriteOff);
                           const state = own === a ? ACTION_ON[a] : !own && effective === a ? ACTION_INHERITED[a] : 'bg-white dark:bg-slate-900 text-gray-500 border-gray-200 dark:border-slate-700 hover:border-brand-blue/30 hover:text-brand-blue';
                           return (
                             <IconButton
                               bare
                               key={a}
                               label={`${ACTION_LABEL[a]} — ${item.candidateName}`}
-                              tooltip={off ? `Already has ${maxVersions} versions — the most allowed` : own === a ? `${ACTION_LABEL[a]} (this resume) · click to follow all` : ACTION_LABEL[a]}
+                              tooltip={off ? (a === 'overwrite' ? 'Uploaded by another recruiter — only they or an admin can overwrite' : `Already has ${maxVersions} versions — the most allowed`) : own === a ? `${ACTION_LABEL[a]} (this resume) · click to follow all` : ACTION_LABEL[a]}
                               tooltipPosition="top"
                               onClick={() => { if (!off && !submitting) setRowAction(item.key, a); }}
                               aria-pressed={effective === a}
@@ -394,7 +402,9 @@ export default function ResumeUpdatePanel({
                     </div>
                     {isBlocked && (
                       <p className="mt-1.5 text-xs text-red-700">
-                        Already has {maxVersions} versions — choose Overwrite or Discard for this resume.
+                        {effective === 'overwrite'
+                          ? 'Uploaded by another recruiter — choose New version or Discard for this resume.'
+                          : `Already has ${maxVersions} versions — choose Overwrite or Discard for this resume.`}
                       </p>
                     )}
                     {own && !isBlocked && (
@@ -440,7 +450,7 @@ export default function ResumeUpdatePanel({
           <h4 className="text-sm font-medium text-gray-900 dark:text-slate-50">Choose an action{many ? ' for all resumes' : ''}:</h4>
           {OPTIONS.map((opt) => {
             const Icon = ACTION_ICON[opt.key];
-            const locked = opt.key === 'version' && everyAtLimit;
+            const locked = (opt.key === 'version' && everyAtLimit) || (opt.key === 'overwrite' && everyOverwriteBlocked);
             const isPicked = selectedAction === opt.key && !locked;
             return (
               <button
@@ -473,7 +483,9 @@ export default function ResumeUpdatePanel({
                     </div>
                     <p className="tf-meta mt-0.5">
                       {locked
-                        ? `${many ? 'Every one of these candidates already has' : 'This candidate already has'} ${maxVersions} versions — the most allowed. Overwrite or discard instead.`
+                        ? opt.key === 'overwrite'
+                          ? `Uploaded by another recruiter — only they or an admin can overwrite ${many ? 'these resumes' : 'it'}. Save as a new version instead.`
+                          : `${many ? 'Every one of these candidates already has' : 'This candidate already has'} ${maxVersions} versions — the most allowed. Overwrite or discard instead.`
                         : opt.text}
                     </p>
                     <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
