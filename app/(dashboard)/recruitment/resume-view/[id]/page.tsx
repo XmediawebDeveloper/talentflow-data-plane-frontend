@@ -239,6 +239,7 @@ import {
 } from '@/lib/constants/resumePools';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { IconButton } from '@/components/ui/icon-button';
 import { ResumeScoringIcon } from '@/components/icons/nav-icons';
 import { useUrlTab } from '@/lib/hooks/useUrlTab';
@@ -348,6 +349,8 @@ export default function ResumeViewPage() {
     : viewSource === 'ai-talent-match' ? aiMatchJobId
     : null;
   const [crumbJob, setCrumbJob] = useState<{ id: string; title: string; version: number | null } | null>(null);
+  // View JD: the job this resume was matched against on AI Talent Match.
+  const [showMatchJD, setShowMatchJD] = useState(false);
   useEffect(() => {
     if (crumbPool || !crumbJobId) return;
     let cancelled = false;
@@ -1717,6 +1720,20 @@ Best regards`);
                       >
                         <Share2 className="w-4 h-4" />
                         Share
+                      </button>
+                    )}
+                    {/* Opened from one job's AI Talent Match results: read that job's JD
+                        here, in the JD view dialog. */}
+                    {viewSource === 'ai-talent-match' && aiMatchJobId && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMatchJD(true)}
+                        aria-haspopup="dialog"
+                        title="Read the job description this resume was matched against"
+                        className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg transition-colors text-sm text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue"
+                      >
+                        <Eye className="w-4 h-4" />
+                        View JD
                       </button>
                     )}
                     {/* From a job's AI Talent Match Result: the Invite menu's two
@@ -3090,6 +3107,14 @@ Best regards`);
             </div>
           </div>
         </div></ModalA11y>
+      )}
+
+      {showMatchJD && viewSource === 'ai-talent-match' && aiMatchJobId && (
+        <JDFullViewModal
+          jdId={aiMatchJobId}
+          jdTitle={(crumbJob && crumbJob.id === aiMatchJobId ? crumbJob.title : aiMatchJobTitle) || undefined}
+          onClose={() => setShowMatchJD(false)}
+        />
       )}
 
       {/* The attachment, read in place. Rendered after the share dialog so it
