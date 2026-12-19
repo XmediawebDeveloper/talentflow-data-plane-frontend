@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
+import ResumeQuickStats, { type QuickStatsFilters } from '@/components/resumes/ResumeQuickStats';
 import ListPagination from '@/components/ListPagination';
 import StatsCards from '@/components/StatsCards';
 import SearchFilterBarCompact from '@/components/SearchFilterBarCompact';
@@ -33,7 +34,7 @@ import { scoringService } from '@/lib/services/scoringService';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { handleQuotaError } from '@/lib/utils/quotaErrorHandler';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
 import FeatureGate from '@/components/shared/FeatureGate';
 import { Skeleton } from '@/components/ui/skeleton';
 import { usePlanFeatures, usePlanLock } from '@/lib/hooks/usePlanFeature';
@@ -52,6 +53,7 @@ import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/r
 import { NoMatchingResumesState, NoResumesYetState } from '@/components/resumes/ResumeEmptyStates';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import KeepHeight from '@/components/ui/keep-height';
 
 interface SearchFilters {
   skills?: string[];
@@ -63,10 +65,11 @@ interface SearchFilters {
   noticePeriod?: string;
   uploadDateRange?: { start?: string; end?: string };
   uploadedBy?: string;
-  sourceType?: string;
   cid?: string;
   fileType?: string;
   fileCountRange?: { min?: number; max?: number };
+  /** Set from the stats strip: 'scored' | 'not_scored'. */
+  scored?: string | null;
 }
 
 /** GET /resumes params for one page of the Shared Database. */
@@ -112,11 +115,11 @@ function buildInternalDbQuery(
   if (filters.uploadedBy) q.uploaded_by_name = filters.uploadedBy;
   if (filters.uploadDateRange?.start) q.upload_date_from = filters.uploadDateRange.start;
   if (filters.uploadDateRange?.end) q.upload_date_to = filters.uploadDateRange.end;
-  if (filters.sourceType) q.source_type = filters.sourceType;
   if (filters.cid) q.cid = filters.cid;
   if (filters.fileType) q.file_type = filters.fileType;
   if (filters.fileCountRange?.min !== undefined) q.file_count_min = filters.fileCountRange.min;
   if (filters.fileCountRange?.max !== undefined) q.file_count_max = filters.fileCountRange.max;
+  if (filters.scored) q.scored = filters.scored === 'scored';
   return q;
 }
 
@@ -216,11 +219,14 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   const filters = search.filters as SearchFilters;
   const [sortBy, setSortBy] = useState('latest');
   const [versionFilter, setVersionFilter] = useState<ResumeVersionFilter>('all');
+  // Cache the full version-filtered fetch so paging within the same
+  // search/filters/sort doesn't re-scan the whole database on every page change.
+  const versionsAllCacheRef = useRef<{ key: string; at: number; all: Awaited<ReturnType<typeof resumeService.list>> } | null>(null);
   /* Header badge: the whole Shared Database, never the filtered view. */
   const [libraryTotal, setLibraryTotal] = useState<number | null>(null);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(10);
 
   /* Server-paged: one GET /resumes page (10 rows) for the current search,
      filters, sort and page. Search/sort/filter all run on the server (it
@@ -265,7 +271,17 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       /* Versions filter: every matching row, kept on `version_count`, then
          this page sliced out — the total is the filtered set's. */
       const { page, page_size, ...rest } = apiQuery;
-      const all = await fetchAllRows((ps, pg) => resumeService.list({ ...rest, page: pg, page_size: ps }));
+      const cacheKey = JSON.stringify(rest);
+      const cached = versionsAllCacheRef.current;
+      // 30s expiry so an upload/delete/refresh shows fresh rows soon after.
+      if (!cached || cached.key !== cacheKey || Date.now() - cached.at > 30_000) {
+        versionsAllCacheRef.current = {
+          key: cacheKey,
+          at: Date.now(),
+          all: await fetchAllRows((ps, pg) => resumeService.list({ ...rest, page: pg, page_size: ps })),
+        };
+      }
+      const all = versionsAllCacheRef.current.all as Awaited<ReturnType<typeof resumeService.list>>;
       noteVersions(all.total_including_versions);
       const kept = keepByVersion(all.items || [], version_filter);
       const start = (page - 1) * page_size;
@@ -282,6 +298,16 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
      and survives paging, so bulk actions read the ticked rows from the shared
      row cache, not from the 10 on screen. */
   const { selectedResumes, setSelectedResumes, rowById, selectedRows, rememberRows } = useResumeSelection(resumes);
+  // Clear the ticked resumes when the search, filters or Versions filter change,
+  // so a bulk action never hits rows hidden by the new search (the selection
+  // still survives paging, folders and switching tabs).
+  const selectionScopeKey = JSON.stringify([appliedSearchQuery, filters, versionFilter]);
+  const selectionScopeRef = useRef(selectionScopeKey);
+  useEffect(() => {
+    if (selectionScopeRef.current === selectionScopeKey) return;
+    selectionScopeRef.current = selectionScopeKey;
+    setSelectedResumes([]);
+  }, [selectionScopeKey, setSelectedResumes]);
   /* "Select all resumes" — every page of the current list (same search,
      filters, sort and versions). The rows go into the shared row cache so
      the bulk actions can read them; team-member email resumes stay out. */
@@ -376,10 +402,10 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     return () => { cancelled = true; };
   }, [isUploadModalOpen]);
 
-  // Self-heal admin-API resume usage on page mount. Fire-and-forget — never
-  // blocks rendering. The backend caps deltas at ±200 to keep this safe.
+  // Check usage drift on every open (no throttle); the backend writes nothing
+  // when there is none, and the quota widget refreshes when it corrects one.
   useEffect(() => {
-    resumeService.reconcileUsage();
+    resumeService.reconcileUsage({ force: true });
   }, []);
 
   // Reset to page 1 when filters or search change
@@ -436,16 +462,16 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ ids: string[]; names: string[] } | null>(null);
 
-  const executeDelete = async (ids: string[], version?: DeleteResumeVersionTarget) => {
-    if (version) {
+  const executeDelete = async (ids: string[], versions?: DeleteResumeVersionTarget[]) => {
+    if (versions?.length) {
       try {
-        await resumeService.delete(version.id, { onlyThisVersion: true });
+        await deleteResumeVersions(versions);
         // Clear the acted-on row from the selection (hides the bulk bar when it
         // was the only pick); the list refreshes via usePagedList's invalidation.
         setSelectedResumes(prev => prev.filter(r => !ids.includes(r)));
-        toast.success(`Version ${version.version} deleted`);
+        toast.success(`${versionsLabel(versions)} deleted`);
       } catch (error) {
-        showErrorToast(error, `Couldn't delete version ${version.version}`);
+        showErrorToast(error, `Couldn't delete ${versionsLabel(versions).toLowerCase()}`);
       }
       return;
     }
@@ -513,7 +539,12 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
 
           toast.loading(`Processing resumes: ${processed}/${total} (${percentage}%)`, { id: toastId });
 
-          if (status.status === 'completed' || status.pending === 0) {
+          // Don't stop on pending === 0 alone: once a file moves to 'processing',
+          // pending drops to 0 while it is still running (same rule as useResumeUploadFlow).
+          const stillActive = status.items
+            ? status.items.some((item: { status?: string }) => item.status === 'pending' || item.status === 'processing')
+            : status.pending > 0;
+          if (status.status === 'completed' || !stillActive) {
             clearInterval(pollInterval);
 
             if (status.errors > 0) {
@@ -537,10 +568,10 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         }
       }, 2000); // Poll every 2 seconds
 
-      // Set a timeout to stop polling after 10 minutes
+      // Safety timeout: stop polling after 60 minutes (it stops by itself when done)
       setTimeout(() => {
         clearInterval(pollInterval);
-      }, 600000);
+      }, 3600000);
 
     } catch (error) {
       handleQuotaError(error, router, 'Failed to start bulk upload');
@@ -720,6 +751,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     openInvite({
       kind: 'interview',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › Shared Database, which opens first.
       pickInto: 'internal-db',
       onSent: () => setSelectedResumes([]),
@@ -741,17 +774,20 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     }
 
     const selected = selectedRows;
-    const resume = selected[0];
+    // The row may be missing from the row cache; fall back to the selected id
+    // instead of crashing on undefined.
+    const resume = selected[0] as Resume | undefined;
+    const resumeId = resume?.id ?? selectedResumes[0];
     toast.loading('Downloading resume...', { id: 'db-download' });
     try {
-      const blob = await resumeService.download(resume.id);
+      const blob = await resumeService.download(resumeId);
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = resume.fileName || `${resume.name || 'resume'}.pdf`;
+      link.download = resume?.fileName || `${resume?.name || 'resume'}.pdf`;
       document.body.appendChild(link);
       link.click();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
       document.body.removeChild(link);
       toast.success('Resume downloaded', { id: 'db-download' });
       setSelectedResumes([]);
@@ -784,9 +820,13 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       for (let i = 0; i < selected.length; i++) {
         const resume = selected[i];
         const fileName = resume.fileName || `${resume.name || `resume_${i + 1}`}_resume`;
+        // Prefix the resume id so two candidates who both uploaded e.g.
+        // "Resume.pdf" don't overwrite each other inside the zip (which silently
+        // dropped files and under-reported the count).
+        const zipPath = `resumes/${resume.id || i + 1}_${fileName}`;
         try {
           const blob = await resumeService.download(resume.id);
-          files[`resumes/${fileName}`] = new Uint8Array(await blob.arrayBuffer());
+          files[zipPath] = new Uint8Array(await blob.arrayBuffer());
         } catch (error) {
           // One unreadable file shouldn't cost the recruiter the whole archive.
           console.error(`[TalentFlow] Failed to download ${fileName}:`, error);
@@ -807,7 +847,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
       link.download = `resumes_${new Date().toISOString().slice(0, 10)}.zip`;
       document.body.appendChild(link);
       link.click();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
       document.body.removeChild(link);
 
       toast.success(
@@ -879,6 +919,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     openInvite({
       kind: 'assessment',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › Shared Database, which opens first.
       pickInto: 'internal-db',
       onSent: () => setSelectedResumes([]),
@@ -1101,18 +1143,27 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                 {/* Standard: the whole Shared Database, never the filtered view —
                     search, filters and Versions narrow the list, not this badge. */}
                 {headerTotal.toLocaleString()} Resumes
-                {typeof totalIncludingVersions === 'number' && totalIncludingVersions > headerTotal && (
-                  <span
-                    title={`${headerTotal.toLocaleString()} resumes + ${(totalIncludingVersions - headerTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
-                  >
-                    {' '}(+{(totalIncludingVersions - headerTotal).toLocaleString()} {totalIncludingVersions - headerTotal === 1 ? 'version' : 'versions'})
-                  </span>
-                )}
               </span>
+              {/* Older versions in a muted chip of their own, so the main badge reads
+                  as one number. */}
+              {typeof totalIncludingVersions === 'number' && totalIncludingVersions > headerTotal && (
+                <span
+                  className="tf-badge bg-gray-100 text-gray-600 ring-1 ring-gray-200"
+                  title={`${headerTotal.toLocaleString()} resumes + ${(totalIncludingVersions - headerTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
+                >
+                  +{(totalIncludingVersions - headerTotal).toLocaleString()} {totalIncludingVersions - headerTotal === 1 ? 'version' : 'versions'}
+                </span>
+              )}
             </div>
             <p className="tf-body-secondary">
               Search and filter resumes shared across your organization
             </p>
+            <ResumeQuickStats
+              source="internal-db"
+              className="mt-3"
+              filters={filters as QuickStatsFilters}
+              onFiltersChange={(next) => search.setFilters(next as Record<string, unknown>)}
+            />
           </div>
         </div>
       </div>
@@ -1132,7 +1183,10 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             children, so they ride along with the sticky bar — no
             overflow-hidden, which would clip the open filter panel. Offset by
             --crumb-h (set by the page) so it pins just below the sticky
-            breadcrumb instead of under it. */}
+            breadcrumb instead of under it.
+            Nothing in the shared database at all (unfiltered total 0, nothing
+            narrowing) → no bar: there is nothing to search. */}
+        {!(libraryTotal === 0 && totalResumes === 0 && !loading && !appliedSearchQuery && activeFilterCount === 0 && versionFilter === 'all') && (
         <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white dark:bg-slate-900">
           <SearchFilterBarCompact
             searchQuery={searchQuery}
@@ -1177,8 +1231,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                         onApplyToJobDisabled={isPlanLocked('resume_scoring') || !(isTenantAdmin || (hasPermission('canRunScoring') && hasPermissionCode('internal_db:score')))}
                         onApplyToJobDisabledReason={!(isTenantAdmin || (hasPermission('canRunScoring') && hasPermissionCode('internal_db:score'))) ? "You do not have permission to score resumes" : PLAN_LOCKED_MESSAGE}
                         onAssessment={handleBulkAssessment}
-                        onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('internal_db:assessment')))}
-                        onAssessmentDisabledReason={!(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('internal_db:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
+                        onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('internal_db:assessment')))}
+                        onAssessmentDisabledReason={!(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('internal_db:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
                         onAIInterview={handleBulkAIInterview}
                         onAIInterviewDisabled={isPlanLocked('ai_interview') || !(isTenantAdmin || (hasPermission('canInviteAIInterviews') && hasPermissionCode('internal_db:invite_ai_interview')))}
                         onAIInterviewDisabledReason={!(isTenantAdmin || (hasPermission('canInviteAIInterviews') && hasPermissionCode('internal_db:invite_ai_interview'))) ? "You do not have permission to invite candidates to an AI interview" : PLAN_LOCKED_MESSAGE}
@@ -1205,6 +1259,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             ]}
           />
         </div>
+        )}
 
         {loading && (
           <div className="flex items-center justify-center py-3 border-b border-gray-100 dark:border-slate-700 bg-brand-blue/5 dark:bg-brand-blue/10">
@@ -1236,6 +1291,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           </div>
         )}
 
+        <KeepHeight settled={!loading} resetKey={`${pageSize}-${totalResumes}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
         <ResumeTable
           flushCards
           showTeamMemberBadge
@@ -1261,7 +1317,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           onVersion={handleShowVersionHistory}
           highlightQuery={appliedSearchQuery}
           emptyState={
-            appliedSearchQuery || activeFilterCount > 0 ? (
+            appliedSearchQuery || activeFilterCount > 0 || versionFilter !== 'all' ? (
               <NoMatchingResumesState
                 description={appliedSearchQuery
                   ? `No resumes match "${appliedSearchQuery}"${activeFilterCount > 0 ? ' with the selected filters' : ''}. Try a different name, skill or keyword.`
@@ -1272,17 +1328,18 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             )
           }
         />
+        </KeepHeight>
 
-        {/* The Job Descriptions pager (shared ListPagination). This list
-            pages a fixed 10 at a time, so 10 is its only size. */}
+        {/* The Job Descriptions pager (shared ListPagination), with the same
+            sizes as My Resumes. */}
         <ListPagination
           currentPage={currentPage}
           itemsPerPage={pageSize}
           totalItems={totalResumes}
           onPageChange={handlePageChange}
-          onItemsPerPageChange={() => {}}
+          onItemsPerPageChange={setPageSize}
           itemLabel="resumes"
-          pageSizeOptions={[pageSize]}
+          pageSizeOptions={[10, 25, 50, 100]}
         />
       </div>
 
@@ -1379,7 +1436,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
               a.download = version?.name || `${selectedResumeForVersion.name}_resume.pdf`;
               document.body.appendChild(a);
               a.click();
-              window.URL.revokeObjectURL(url);
+              setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
               document.body.removeChild(a);
               toast.success('Resume downloaded', { id: 'download' });
             } catch (error) {
@@ -1394,9 +1451,9 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
         names={deleteConfirm?.names ?? []}
         resumeId={deleteConfirm?.ids.length === 1 ? deleteConfirm.ids[0] : undefined}
         onCancel={() => setDeleteConfirm(null)}
-        onConfirm={(version) => {
+        onConfirm={(versions) => {
           if (deleteConfirm) {
-            executeDelete(deleteConfirm.ids, version);
+            executeDelete(deleteConfirm.ids, versions);
             setDeleteConfirm(null);
           }
         }}

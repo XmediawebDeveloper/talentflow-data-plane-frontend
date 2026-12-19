@@ -7,9 +7,10 @@ import {
   ArrowLeft, CheckCircle2, Loader2, Shield, Star, Plus, X,
   Sparkles, GripVertical, ChevronDown, ChevronUp, Layers, Clock,
   Trash2, AlertTriangle, CheckCheck, Info, Lock, ClipboardList, Search, Pencil,
+  ArrowRightLeft, AlertCircle, RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { showErrorToast } from '@/lib/utils/errorToast';
+import { errorNextStep, showErrorToast } from '@/lib/utils/errorToast';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { aiInterviewService, isJdDisabled, JD_DISABLED_ACTION_MESSAGE } from '@/lib/services/aiInterviewService';
@@ -48,6 +49,13 @@ import { QuestionDistributionPopover } from './QuestionDistributionPopover';
 import { closestDuplicate } from '@/lib/skillDuplicates';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 
 type SkillType = 'Skill' | 'Command';
@@ -251,10 +259,13 @@ function PrioritySelect({
   value,
   onChange,
   disabled = false,
+  id,
 }: {
   value: number;
   onChange: (p: ClusterPriority) => void;
   disabled?: boolean;
+  /** For the field's <label htmlFor>. */
+  id?: string;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
@@ -277,6 +288,7 @@ function PrioritySelect({
   return (
     <div ref={ref} className="relative mt-1">
       <button
+        id={id}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
@@ -330,6 +342,8 @@ function DraggableClusterSkill({
   removalLocked = false,
   chipClass,
   isAiDerived = false,
+  moveTargets = [],
+  onMove,
 }: {
   skillName: string;
   clusterId: string;
@@ -347,6 +361,12 @@ function DraggableClusterSkill({
    * /expand-skills). Renders a sparkle marker so recruiters can see
    * exactly what AI added. */
   isAiDerived?: boolean;
+  /** The other clusters in this section — the "Move to…" menu's choices. Drag
+   * is mouse-only (HTML5 backend), so this is the way to move a skill on a
+   * phone or from the keyboard. */
+  moveTargets?: { id: string; name: string }[];
+  /** Same move the cluster's drop handler makes. */
+  onMove?: (skillName: string, fromClusterId: string, toClusterId: string) => void;
 }) {
   const [{ isDragging }, drag] = useDrag(() => ({
     type: DND_TYPES.CLUSTER_SKILL,
@@ -365,6 +385,26 @@ function DraggableClusterSkill({
       {!isReadOnly && <GripVertical className="w-3 h-3 flex-shrink-0 opacity-40 group-hover/chip:opacity-70 transition-opacity" />}
       {isAiDerived && <Sparkles className="w-3 h-3 flex-shrink-0 opacity-70" />}
       <span className="font-medium min-w-0 break-words">{skillName}</span>
+      {!isReadOnly && onMove && moveTargets.length > 0 && (
+        <DropdownMenu mobileSheet>
+          <DropdownMenuTrigger asChild>
+            <IconButton bare label={`Move ${skillName} to another cluster`}
+              type="button"
+              className="ml-0.5 rounded-sm opacity-60 hover:opacity-100 hover:text-brand-blue transition-opacity motion-reduce:transition-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+            >
+              <ArrowRightLeft className="w-3 h-3" aria-hidden />
+            </IconButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-[12rem]">
+            <DropdownMenuLabel className="tf-meta">Move to…</DropdownMenuLabel>
+            {moveTargets.map(t => (
+              <DropdownMenuItem key={t.id} onSelect={() => onMove(skillName, clusterId, t.id)}>
+                <span className="truncate" title={t.name || 'Unnamed Cluster'}>{t.name || 'Unnamed Cluster'}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {!isReadOnly && (
         <IconButton bare label="Close" tooltip={removalLocked ? 'Minimum skill count reached — removal disabled' : undefined}
           onClick={(e) => { e.stopPropagation(); if (removalLocked) return; onRemove(skillName, clusterId); }}
@@ -392,6 +432,7 @@ function ClusterRow({
   removalLocked = false,
   skillTypeLookup,
   mainSkillSet,
+  moveTargets = [],
 }: {
   cluster: Cluster;
   index: number;
@@ -415,6 +456,8 @@ function ClusterRow({
    * (auto-extracted from /expand-skills) are filtered out of the cluster
    * view so only main entries render. */
   mainSkillSet?: Set<string>;
+  /** The section's other clusters, for each skill's "Move to…" menu. */
+  moveTargets?: { id: string; name: string }[];
 }) {
   const pInfo = PRIORITY_LABELS[cluster.priority] ?? PRIORITY_LABELS[3];
   const rowRef = useRef<HTMLDivElement>(null);
@@ -530,7 +573,7 @@ function ClusterRow({
               onClick={(e) => { e.stopPropagation(); if (removalLocked) return; onRemove(cluster.id); }}
               disabled={removalLocked}
               className={`p-1 transition-colors flex-shrink-0 ${
-                removalLocked ? 'text-gray-300 cursor-not-allowed' : 'text-gray-500 hover:text-red-500'
+                removalLocked ? 'text-gray-500 cursor-not-allowed' : 'text-gray-500 hover:text-destructive'
               }`}
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -546,8 +589,9 @@ function ClusterRow({
         <div className="px-3 sm:px-4 pb-4 pt-2 space-y-3 border-t border-brand-blue/10 relative">
           <div className="tf-grid-3">
             <div className="sm:col-span-2">
-              <label className="text-2xs font-semibold text-gray-500 uppercase tracking-wider">Cluster Name</label>
+              <label htmlFor={`cluster-name-${cluster.id}`} className="text-2xs font-semibold text-gray-500 uppercase tracking-wider">Cluster Name</label>
               <input
+                id={`cluster-name-${cluster.id}`}
                 type="text"
                 value={cluster.name}
                 onChange={(e) => onUpdate(cluster.id, { name: e.target.value })}
@@ -557,8 +601,9 @@ function ClusterRow({
               />
             </div>
             <div>
-              <label className="text-2xs font-semibold text-gray-500 uppercase tracking-wider">Priority</label>
+              <label htmlFor={`cluster-priority-${cluster.id}`} className="text-2xs font-semibold text-gray-500 uppercase tracking-wider">Priority</label>
               <PrioritySelect
+                id={`cluster-priority-${cluster.id}`}
                 value={cluster.priority}
                 onChange={(p) => onUpdate(cluster.id, { priority: p as Cluster['priority'] })}
                 disabled={isReadOnly}
@@ -570,7 +615,7 @@ function ClusterRow({
               is still preserved on the data model so Bina's prompts can use
               it. Edit it from the JD config page if needed. */}
 
-          {/* Skills — single section, type-coded chip colors (Skill = violet, Command = sky-blue) */}
+          {/* Skills — single section, type-coded chip colors, same as the Configure step (Skill = neutral, Command = brand blue) */}
           <div>
             {visibleClusterSkills.length > 0 ? (
               (() => {
@@ -597,10 +642,10 @@ function ClusterRow({
                       {commandCount > 0 && (
                         <div className="flex flex-wrap items-center gap-2 tf-micro-hint min-w-0">
                           <span className="flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-violet-400" /> Skill
+                            <span className="w-1.5 h-1.5 rounded-full bg-gray-500" /> Skill
                           </span>
                           <span className="flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-sky-400" /> Command
+                            <span className="w-1.5 h-1.5 rounded-full bg-brand-blue" /> Command
                           </span>
                         </div>
                       )}
@@ -609,8 +654,8 @@ function ClusterRow({
                       {sorted.map((s) => {
                         const isCmd = skillTypeLookup?.get(s.toLowerCase().trim()) === 'Command';
                         const chipClass = isCmd
-                          ? 'bg-sky-50 border-sky-200 text-sky-700'
-                          : 'bg-violet-50 border-violet-200 text-violet-700';
+                          ? 'bg-brand-blue/10 border-brand-blue/20 text-brand-blue'
+                          : 'bg-slate-100 border-gray-200 text-gray-700';
                         return (
                           <DraggableClusterSkill
                             key={s}
@@ -622,6 +667,8 @@ function ClusterRow({
                             removalLocked={removalLocked}
                             chipClass={chipClass}
                             isAiDerived={isAiDerivedSkill(s)}
+                            moveTargets={moveTargets}
+                            onMove={onMoveSkill}
                           />
                         );
                       })}
@@ -630,9 +677,9 @@ function ClusterRow({
                 );
               })()
             ) : (
-              <p className="tf-hint mt-1">No skills assigned. Drag skills here from other clusters.</p>
+              <p className="tf-hint mt-1">No skills assigned. Move skills here from other clusters.</p>
             )}
-            {!isReadOnly && <p className="text-2xs text-muted-foreground dark:text-gray-300 mt-1.5">Drag skills to move between clusters</p>}
+            {!isReadOnly && <p className="text-2xs text-muted-foreground dark:text-gray-300 mt-1.5">Drag skills, or use a skill&apos;s move button, to move them between clusters</p>}
           </div>
 
           {/* Remove lives on the row's header now — see the trash there. */}
@@ -798,6 +845,9 @@ function CategorySection({
   const [collapsed, setCollapsed] = useState(false);
   const [skillQuery, setSkillQuery] = useState('');
   const [skillFilter, setSkillFilter] = useState<'all' | 'skill' | 'command'>('all');
+  /* The cluster whose trash was pressed, waiting on the confirm. Removing a
+     cluster takes its skills with it, so it is never one click. */
+  const [pendingRemove, setPendingRemove] = useState<Cluster | null>(null);
 
   const clusterMinuteMap = allocateClusterMinutes(clusters, timeMin);
   const atLimit = maxClusters > 0 && clusters.length >= maxClusters;
@@ -837,6 +887,14 @@ function CategorySection({
                 ? 'Core skills required for the role. These are critical for candidate evaluation.'
                 : 'Additional skills that add value to the role.'}
             </p>
+            {/* Why the remove buttons are disabled, said where it applies
+                rather than only in a hover tooltip. */}
+            {removalLocked && !isReadOnly && (
+              <p className="tf-hint mt-1 flex items-center gap-1">
+                <Lock className="w-3 h-3 flex-shrink-0" aria-hidden />
+                Minimum skill count reached — skills and clusters here can&apos;t be removed.
+              </p>
+            )}
           </div>
         </div>
         {/* Collapse — a long bucket is a lot of page to scroll past when the
@@ -866,7 +924,7 @@ function CategorySection({
           : skills;
         // Single unified list — Commands are no longer rendered under a
         // separate header. Skills first, Commands after, distinguishable
-        // by chip color (violet vs sky).
+        // by chip color (neutral vs brand blue, as on Configure).
         const sorted = [...visibleSkills].sort((a, b) => {
           const aCmd = a.type === 'Command' ? 1 : 0;
           const bCmd = b.type === 'Command' ? 1 : 0;
@@ -878,8 +936,8 @@ function CategorySection({
         const renderChip = (entry: SkillEntry) => {
           const isCmd = entry.type === 'Command';
           const chipClass = isCmd
-            ? 'bg-sky-50 text-sky-700 border-sky-200'
-            : 'bg-violet-50 text-violet-700 border-violet-200';
+            ? 'bg-brand-blue/10 text-brand-blue border-brand-blue/20'
+            : 'bg-slate-100 text-gray-700 border-gray-200';
           return (
             <span
               key={entry.name}
@@ -928,10 +986,10 @@ function CategorySection({
                   {commandCount > 0 && (
                     <div className="flex items-center gap-2.5 tf-micro-hint">
                       <span className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-violet-400" /> Skill
+                        <span className="w-1.5 h-1.5 rounded-full bg-gray-500" /> Skill
                       </span>
                       <span className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400" /> Command
+                        <span className="w-1.5 h-1.5 rounded-full bg-brand-blue" /> Command
                       </span>
                     </div>
                   )}
@@ -1011,7 +1069,7 @@ function CategorySection({
               <Layers className="w-7 h-7 text-brand-blue" />
             </div>
             <p className="tf-body-secondary">
-              No clusters yet. Click <strong className="text-brand-blue">&quot;Regenerate with AI&quot;</strong> or add manually.
+              No clusters yet. Click <strong className="text-brand-blue">&quot;Regenerate with AI&quot;</strong> to build them from your skills.
             </p>
           </div>
         ) : (
@@ -1024,7 +1082,7 @@ function CategorySection({
               expanded={expandedIds.has(cluster.id)}
               onToggleExpand={onToggleExpand}
               onUpdate={(id, updates) => onUpdateCluster(category, id, updates)}
-              onRemove={(id) => onRemoveCluster(category, id)}
+              onRemove={() => setPendingRemove(cluster)}
               onReorder={(from, to) => onReorderClusters(category, from, to)}
               onMoveSkill={(skillName, fromId, toId) => onMoveSkill(category, skillName, fromId, toId)}
               onRemoveSkill={onRemoveSkill}
@@ -1032,12 +1090,37 @@ function CategorySection({
               removalLocked={removalLocked}
               skillTypeLookup={skillTypeLookup}
               mainSkillSet={mainSkillSet}
+              moveTargets={clusters.filter(c => c.id !== cluster.id).map(c => ({ id: c.id, name: c.name }))}
             />
           ))
         )}
       </div>
       </>
       )}
+
+      <AlertDialog open={!!pendingRemove} onOpenChange={open => { if (!open) setPendingRemove(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this cluster?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingRemove && (
+                <>
+                  &quot;{pendingRemove.name || 'Unnamed Cluster'}&quot; and its {pendingRemove.skills.length} skill{pendingRemove.skills.length === 1 ? '' : 's'} will be removed from {title}.
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive hover:bg-destructive/90 text-white"
+              onClick={() => { if (pendingRemove) onRemoveCluster(category, pendingRemove.id); setPendingRemove(null); }}
+            >
+              Remove cluster
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -1072,6 +1155,10 @@ export default function AIInterviewClusters() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
+  /* The last generation's failure, shown on the page with a Retry (the toast
+     alone was gone in seconds and left nothing to act on). */
+  const [generateError, setGenerateError] = useState<string | null>(null);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
 
   const [config, setConfig] = useState<AIInterviewResponse | null>(null);
   const clusterJdLocations = useJdLocations(config?.jd_id);
@@ -1669,6 +1756,24 @@ export default function AIInterviewClusters() {
   // 2026-11-05: every call x2 within 5 s). A ref, not `generating`, because
   // state is stale inside a closure created before the first run began.
   const generationInFlightRef = useRef(false);
+  /* Cancel. The service calls take no AbortSignal, so a cancelled run is
+     dropped rather than aborted: each run carries an id, Cancel moves the id
+     on, and a run whose id is no longer current stops at its next await
+     without touching the page. What the page held before the run is put back. */
+  const generationRunRef = useRef(0);
+  const preGenerationRef = useRef<{
+    mthClusters: Cluster[]; nthClusters: Cluster[];
+    mthSkills: SkillEntry[]; nthSkills: SkillEntry[];
+    mthMain: Set<string>; nthMain: Set<string>;
+    mthGroups: { parent: string; sub_skills: string[] }[];
+    nthGroups: { parent: string; sub_skills: string[] }[];
+    expanded: Set<string>;
+  } | null>(null);
+  /* Options of the last run, so the inline Retry repeats exactly that call. */
+  const lastGenerateOptsRef = useRef<{ forceExpand?: boolean }>({});
+  /* Set when a run succeeds; the effect below then records the clusters it
+     produced as the Regenerate confirm's baseline. */
+  const generatedOkRef = useRef(false);
   const handleGenerateClusters = async (opts: { forceExpand?: boolean } = {}) => {
     const { forceExpand = false } = opts;
     if (generationInFlightRef.current) {
@@ -1676,6 +1781,16 @@ export default function AIInterviewClusters() {
       return;
     }
     generationInFlightRef.current = true;
+    const runId = ++generationRunRef.current;
+    const isStale = () => runId !== generationRunRef.current;
+    lastGenerateOptsRef.current = opts;
+    preGenerationRef.current = {
+      mthClusters, nthClusters, mthSkills, nthSkills,
+      mthMain: mthMainSkillSet, nthMain: nthMainSkillSet,
+      mthGroups: mthParentGroupsState, nthGroups: nthParentGroupsState,
+      expanded: expandedIds,
+    };
+    setGenerateError(null);
     setGenerating(true);
     try {
       // Sort skills by importance weight so AI prioritizes them in clustering
@@ -1866,7 +1981,8 @@ export default function AIInterviewClusters() {
                 otherBucketSkills: nthOtherBucketExpanded,
               })
             : { flat_skills: nthSkillNames, expanded_skills: [] as { parent: string; sub_skills: string[] }[] };
-          const buildEntries = (existing: SkillEntry[], names: string[]): SkillEntry[] => {
+          if (isStale()) return;
+          const buildEntries =(existing: SkillEntry[], names: string[]): SkillEntry[] => {
             const byName = new Map(existing.map(e => [e.name.toLowerCase(), e]));
             return names.map(n => byName.get(n.toLowerCase()) ?? { name: n, comment: '', type: 'Skill' as SkillType });
           };
@@ -1943,6 +2059,7 @@ export default function AIInterviewClusters() {
         // industry instead of defaulting to a software rubric.
         { jdId: config?.jd_id || undefined },
       );
+      if (isStale()) return;
       console.log('[CLUSTER-DEBUG] /generate-clusters response:', {
         mthClusterCount: result.mth_clusters?.length ?? 0,
         nthClusterCount: result.nth_clusters?.length ?? 0,
@@ -2061,6 +2178,7 @@ export default function AIInterviewClusters() {
             mthInputSkills: preExpansionMth,
             nthInputSkills: nthEnabled ? preExpansionNth : [],
           });
+          if (isStale()) return;
           console.log('[CLUSTER-DEBUG] /refine-clusters response:', {
             mthClusterCount: refineResult.mth_clusters?.length ?? 0,
             nthClusterCount: refineResult.nth_clusters?.length ?? 0,
@@ -2360,6 +2478,7 @@ export default function AIInterviewClusters() {
                   mthJdSkillPool: _mthJdPool,
                   nthJdSkillPool: nthEnabled ? _nthJdPool : [],
                 });
+                if (isStale()) return;
                 si.skill_distribution = {
                   mth_questions: dist.mth_questions || [],
                   nth_questions: dist.nth_questions || [],
@@ -2450,12 +2569,15 @@ export default function AIInterviewClusters() {
           }
 
           si.wizard_step = CURRENT_STEP;
+          // Cancelled: don't save clusters the recruiter chose not to keep.
+          if (isStale()) return;
           const _updated = await aiInterviewService.update(id, {
             special_instructions: JSON.stringify(si),
             rounds_config: rounds,
             // Skills were already deduped on gpt-4o by /generate-clusters.
             semantic_skill_check: false,
           });
+          if (isStale()) return;
           // Adopt the BACKEND-CORRECTED special_instructions from the update
           // response. The server-side over-allocation backstop expands a bucket
           // whose unique skills < question count (e.g. recruiter left just 1 MHS
@@ -2512,22 +2634,74 @@ export default function AIInterviewClusters() {
         }
       }
 
+      if (isStale()) return;
+      generatedOkRef.current = true;
       toast.success(
         mthExpanded || nthExpanded
           ? 'Clusters generated! Skills expanded to fill the question budget.'
           : 'Clusters generated!'
       );
     } catch (err) {
+      if (isStale()) return;
       console.error('[CLUSTER-DEBUG] handleGenerateClusters FAILED:', err);
       // Surface the REAL backend reason (e.g. the OpenAI 429 / quota message from
       // /expand-skills) instead of a generic "failed" — so the recruiter knows to
       // top up the OpenAI account or add skills manually, rather than silently
       // getting fabricated "<skill> – Concept N" placeholder clones.
       showErrorToast(err, "Couldn't generate clusters");
+      setGenerateError(errorNextStep(err));
     } finally {
-      generationInFlightRef.current = false;
-      setGenerating(false);
+      // A cancelled run has already handed the page back (cancelGeneration).
+      if (!isStale()) {
+        generationInFlightRef.current = false;
+        setGenerating(false);
+      }
     }
+  };
+
+  const cancelGeneration = () => {
+    generationRunRef.current += 1;
+    generationInFlightRef.current = false;
+    const prev = preGenerationRef.current;
+    if (prev) {
+      setMthClusters(prev.mthClusters);
+      setNthClusters(prev.nthClusters);
+      setMthSkills(prev.mthSkills);
+      setNthSkills(prev.nthSkills);
+      setMthMainSkillSet(prev.mthMain);
+      setNthMainSkillSet(prev.nthMain);
+      setMthParentGroupsState(prev.mthGroups);
+      setNthParentGroupsState(prev.nthGroups);
+      setExpandedIds(prev.expanded);
+    }
+    setGenerating(false);
+    toast.info('Cluster generation cancelled');
+  };
+
+  /* Clusters as the last successful generation left them — what "your changes"
+     in the Regenerate confirm are measured against. */
+  const clustersSnapshot = JSON.stringify([mthClusters, nthClusters]);
+  const generatedClustersRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!generating && generatedOkRef.current) {
+      generatedOkRef.current = false;
+      generatedClustersRef.current = clustersSnapshot;
+    }
+  }, [generating, clustersSnapshot]);
+
+  /* Regenerate replaces both sections' clusters (setMth/NthClusters with the
+     new set), so edits made since the step loaded — or since the last
+     generation — are lost. Ask first only when there are such edits. */
+  const requestRegenerate = () => {
+    const hasAnyClusters = mthClusters.length > 0 || nthClusters.length > 0;
+    const edited = generatedClustersRef.current !== null
+      ? generatedClustersRef.current !== clustersSnapshot
+      : isDirty();
+    if (hasAnyClusters && edited) {
+      setConfirmRegenerate(true);
+      return;
+    }
+    void handleGenerateClusters();
   };
 
   /* ── Auto-trigger generation when arrived from Configure page with autogen=1.
@@ -3008,6 +3182,38 @@ export default function AIInterviewClusters() {
   const unassignedMth: SkillEntry[] = [];
   const unassignedNth: SkillEntry[] = [];
   const emptyClusters = [...mthClusters, ...activeNthClusters].filter(c => c.skills.length === 0);
+
+  /* The first check handleContinue would fail, worked out up front so the
+     reason sits beside the buttons instead of arriving as a toast after the
+     click. Same checks, same order; handleContinue still runs its own. */
+  const continueBlocker = ((): string | null => {
+    const mthMissing = mthSkills.length > 0 && mthClusters.length === 0;
+    const nthMissing = nthEnabled && nthSkills.length > 0 && nthClusters.length === 0;
+    if (mthMissing || nthMissing) {
+      const which = [mthMissing && 'Must-To-Have', nthMissing && 'Nice-To-Have'].filter(Boolean).join(' and ');
+      return `${which} skills have no clusters yet. Click "Regenerate with AI" before continuing.`;
+    }
+    const emptyCount = emptyClusters.length;
+    if (emptyCount > 0) {
+      return `${emptyCount} cluster${emptyCount > 1 ? 's have' : ' has'} no skills. Each cluster must contain at least one skill.`;
+    }
+    const unassignedCount = unassignedMth.length + unassignedNth.length;
+    if (isFlexible && unassignedCount > 0) {
+      return `${unassignedCount} skill${unassignedCount > 1 ? 's are' : ' is'} not assigned to any cluster.`;
+    }
+    const dupLabel = (clusters: Cluster[], section: string) => {
+      const seen = new Set<number>();
+      for (const c of clusters) {
+        if (seen.has(c.priority)) {
+          const level = c.priority >= 3 ? 'High' : c.priority === 2 ? 'Medium' : 'Low';
+          return `Two ${section} clusters share ${level} priority. Each priority can be used once per section.`;
+        }
+        seen.add(c.priority);
+      }
+      return null;
+    };
+    return dupLabel(mthClusters, 'Must-Have') ?? (nthEnabled ? dupLabel(nthClusters, 'Nice-to-Have') : null);
+  })();
   const hasIssues = unassignedMth.length > 0 || unassignedNth.length > 0 || emptyClusters.length > 0;
 
   if (loading) {
@@ -3601,7 +3807,13 @@ export default function AIInterviewClusters() {
                     */}
                   </div>
                   <p className="tf-body-muted mt-0.5">
-                    Organize skills into weighted clusters for focused interview coverage
+                    Clusters are groups of related skills the AI writes the interview questions from.
+                  </p>
+                  {/* What Priority does, from the save: topic_time_minutes splits
+                      each section's minutes by priority (buildTopicTimeMap), and
+                      topic_weights uses the same level. */}
+                  <p className="tf-hint mt-0.5">
+                    A cluster&apos;s priority sets its share of the section&apos;s time — High gets the most.
                   </p>
                 </div>
               </div>
@@ -3614,11 +3826,11 @@ export default function AIInterviewClusters() {
                     /* Wrapped: as a bare handler React passes the MouseEvent as `opts`,
                        and destructuring forceExpand off it yields undefined -> false, the
                        same result as calling with no argument. */
-                    onClick={() => handleGenerateClusters()}
+                    onClick={requestRegenerate}
                     disabled={generating || saving}
                   >
                     {generating ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" />
                     ) : (
                       <Sparkles className="w-4 h-4" />
                     )}
@@ -3680,7 +3892,26 @@ export default function AIInterviewClusters() {
             </div>
           )}
 
-          {generating && <ClusterGeneratingState />}
+          {generating && <ClusterGeneratingState onCancel={cancelGeneration} />}
+
+          {!generating && generateError && (
+            <div role="alert" className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 bg-destructive-subtle border border-destructive-line rounded-xl">
+              <AlertCircle className="w-4 h-4 text-destructive flex-shrink-0 max-sm:hidden" aria-hidden />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold text-destructive-strong">Couldn&apos;t generate clusters</p>
+                <p className="text-xs text-destructive-strong mt-0.5">{generateError}</p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => { void handleGenerateClusters(lastGenerateOptsRef.current); }}
+                disabled={saving}
+                icon={<RotateCcw className="w-3.5 h-3.5" />}
+              >
+                Retry
+              </Button>
+            </div>
+          )}
 
           {!generating && (() => {
             // Pool now shows ONLY the refined cluster contents (post-Generate +
@@ -4203,7 +4434,7 @@ export default function AIInterviewClusters() {
                           </div>
                           <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                             <div
-                              className={`h-full rounded-full transition-all duration-500 ${
+                              className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full transition-all duration-500 ${
                                 complete ? 'bg-advice-positive' : 'bg-brand-blue'
                               }`}
                               style={{ width: `${pct}%` }}
@@ -4218,6 +4449,37 @@ export default function AIInterviewClusters() {
           </div>
 
           </div>{/* closes two-column flex */}
+
+            {/* The Configuration Summary sidebar is desktop-only; below lg the
+                same totals, compact, above the footer. */}
+            <div className="lg:hidden mt-6 tf-card-soft px-4 py-3 flex flex-wrap items-center gap-x-5 gap-y-1.5">
+              <span className="tf-meta">
+                Must-to-Have: <span className="font-semibold text-gray-900">{mthClusters.length} / {mthMaxClusters}</span> clusters
+              </span>
+              {nthEnabled && (
+                <span className="tf-meta">
+                  Nice-to-Have: <span className="font-semibold text-gray-900">{nthClusters.length} / {nthMaxClusters}</span> clusters
+                </span>
+              )}
+              <span className="tf-meta">
+                Skills: <span className="font-semibold text-gray-900">{allAssignedMth.size + allAssignedNth.size}</span>
+              </span>
+              {isFixed && (
+                <span className="tf-meta">
+                  Questions: <span className="font-semibold text-gray-900">{timedAllocation.mthQuestions + timedAllocation.nthQuestions + timedAllocation.hrQuestions}</span>
+                  {' · '}
+                  <span className="font-semibold text-gray-900">{fixedMthMin + fixedNthMin + fixedHrMin} min</span>
+                </span>
+              )}
+            </div>
+
+            {/* Why Continue would be refused — visible before the click. */}
+            {!generating && continueBlocker && (
+              <p className="mt-4 flex items-start gap-1.5 text-xs text-warning-strong" role="status">
+                <AlertCircle className="w-3.5 h-3.5 flex-shrink-0 mt-px" aria-hidden />
+                {continueBlocker}
+              </p>
+            )}
 
             {/* In normal flow at the end of the page (not sticky), matching
                 the Configure step. */}
@@ -4238,7 +4500,7 @@ export default function AIInterviewClusters() {
                   size="md"
                   onClick={handleSaveAsDraft}
                   disabled={saving || generating}
-                  icon={saving ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
+                  icon={saving ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : undefined}
                 >
                   Save as Draft
                 </Button>
@@ -4247,7 +4509,7 @@ export default function AIInterviewClusters() {
                   size="md"
                   onClick={handleContinue}
                   disabled={saving || generating}
-                  icon={saving ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
+                  icon={saving ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : undefined}
                 >
                   {saving ? 'Saving...' : (
                     <>
@@ -4269,6 +4531,23 @@ export default function AIInterviewClusters() {
 
       {/* "Being edited by X" - View only / Take over (see InterviewEditLockGate). */}
       <InterviewEditLockGate configId={id} />
+
+      <AlertDialog open={confirmRegenerate} onOpenChange={setConfirmRegenerate}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Regenerate clusters?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your changes to the current clusters will be replaced.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep my clusters</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setConfirmRegenerate(false); void handleGenerateClusters(); }}>
+              Regenerate
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <WizardLeavePrompt
         target={leaveGuard.leaveTarget}

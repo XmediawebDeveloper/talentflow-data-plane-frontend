@@ -66,7 +66,7 @@ export function AnalysisView({ data }: { data: DashboardData }) {
             <div className="tf-body-muted mb-2" style={{ fontFamily: 'var(--font-mono)' }}>{mthCov}/{mthTotal} skills</div>
           </div>
           <div className="w-full h-4 bg-emerald-200 rounded-full overflow-hidden mb-4">
-            <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-500" style={{ width: `${mthPct}%` }} />
+            <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-500" style={{ width: `${mthPct}%` }} />
           </div>
           <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200">
             <div className="text-xs text-emerald-700 mb-2 uppercase tracking-wider font-semibold" style={{ fontFamily: 'var(--font-mono)' }}>Category Score</div>
@@ -88,7 +88,7 @@ export function AnalysisView({ data }: { data: DashboardData }) {
             <div className="tf-body-muted mb-2" style={{ fontFamily: 'var(--font-mono)' }}>{nthCov}/{nthTotal} skills</div>
           </div>
           <div className="w-full h-4 bg-amber-200 rounded-full overflow-hidden mb-4">
-            <div className="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-600 transition-all duration-500" style={{ width: `${nthPct}%` }} />
+            <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-600 transition-all duration-500" style={{ width: `${nthPct}%` }} />
           </div>
           <div className="p-4 rounded-lg bg-amber-50 border border-amber-200">
             <div className="text-xs text-amber-700 mb-2 uppercase tracking-wider font-semibold" style={{ fontFamily: 'var(--font-mono)' }}>Category Score</div>

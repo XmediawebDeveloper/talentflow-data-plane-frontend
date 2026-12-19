@@ -176,6 +176,9 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   const [error, setError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [companyNameError, setCompanyNameError] = useState('');
+  // Server-side check: does a company with this name/domain already exist?
+  const [companyExists, setCompanyExists] = useState(false);
+  const [checkingCompany, setCheckingCompany] = useState(false);
   const [adminNameError, setAdminNameError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
@@ -458,6 +461,39 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     }
   };
 
+  // Debounced DB lookup: the workspace domain is derived from the company name.
+  useEffect(() => {
+    setCompanyExists(false);
+    const name = form.companyName.trim();
+    if (validateCompanyName(name)) {
+      setCheckingCompany(false);
+      return;
+    }
+    setCheckingCompany(true);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`${API_URL}/signup/check-company`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ company_name: name }),
+        });
+        if (!cancelled && res.ok) {
+          const data = await res.json();
+          setCompanyExists(!!data.exists);
+        }
+      } catch {
+        // Network error: the server re-checks on /signup/register anyway.
+      } finally {
+        if (!cancelled) setCheckingCompany(false);
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form.companyName]);
+
   const getPasswordStrength = (password: string) => {
     let strength = 0;
     const checks = {
@@ -487,6 +523,8 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
     (freeTrialAcknowledged || !!selectedPlanDetails) &&
     form.companyName.trim().length >= 3 &&
     !companyNameError &&
+    !companyExists &&
+    !checkingCompany &&
     !!form.companyType &&
     !emailError &&
     otpVerified &&
@@ -509,6 +547,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
 
     const companyErr = validateCompanyName(form.companyName);
     if (companyErr) return companyErr;
+    if (companyExists) return 'This company already exists.';
 
     const emailValidation = validateEmail(form.adminEmail);
     if (!emailValidation.isValid) {
@@ -801,6 +840,9 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
   };
 
   const handleGetOtp = async () => {
+    if (companyExists || checkingCompany) {
+      return;
+    }
     if (!isEmailValidForOtp()) {
       setEmailError('Please enter a valid business email first');
       return;
@@ -1942,7 +1984,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
 
             <form onSubmit={handleSubmit} className="tf-su-form">
               <section className={`tf-su-sec ${SU_SEC_RESPONSIVE}`}>
-              {sectionHead(1, 'Workspace', 'Your company details', !!form.companyName.trim() && !!form.companyType && !companyNameError)}
+              {sectionHead(1, 'Workspace', 'Your company details', !!form.companyName.trim() && !!form.companyType && !companyNameError && !companyExists)}
               <div className={`tf-su-sec-body ${SU_SEC_BODY_RESPONSIVE}`}>
               <div className="tf-auth-field">
                 <label className="tf-auth-label" htmlFor="tf-signup-company">Company name</label>
@@ -1958,9 +2000,15 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                     placeholder="Acme Corporation"
                     required
                     maxLength={100}
-                    className={`tf-auth-input${companyNameError ? ' is-invalid' : ''}`}
+                    className={`tf-auth-input${companyNameError || companyExists ? ' is-invalid' : ''}`}
                   />
                 </div>
+                {!companyNameError && companyExists && (
+                  <p className="tf-auth-field-error" role="alert" style={{ color: '#dc2626' }}>
+                    <AlertCircle style={{ width: 13, height: 13 }} />
+                    This company already exists.
+                  </p>
+                )}
                 {companyNameError && (
                   <p className="tf-auth-field-error">
                     <AlertCircle style={{ width: 13, height: 13 }} />
@@ -2049,7 +2097,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
                     <button
                       type="button"
                       onClick={handleGetOtp}
-                      disabled={!isEmailValidForOtp() || isSendingOtp || otpSent}
+                      disabled={!isEmailValidForOtp() || isSendingOtp || otpSent || companyExists || checkingCompany}
                       className={`tf-auth-btn tf-auth-btn--auto tf-su-email-btn${otpSent || isSendingOtp ? ' tf-auth-btn--busy' : ''}`}
                     >
                       {isSendingOtp ? (

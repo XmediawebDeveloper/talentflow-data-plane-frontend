@@ -115,6 +115,11 @@ export interface AssessmentResponse {
   passed_count: number;
   average_score?: number;
   pass_rate?: number;
+  /** Total Jobs rows (collapse=lineage) only: the job's totals over its
+   *  FILTERED assessments — the figures the count-range filters compare. */
+  job_invitations?: number;
+  job_completed?: number;
+  job_assessments?: number;
   jd_version?: number;        // Version of the JD at the time of assessment creation
   sequence_number?: number;   // Position of this assessment within the JD's assessment list
   // Proctoring configuration (controlled in AssessmentUpdate, surfaced here for UI)
@@ -200,6 +205,8 @@ export interface InvitationResponse {
   invite_source?: string;
   candidate_display_id?: string;
   resume_id?: string;
+  /** Times the candidate was re-shared; the Attempt tag shows only when above 0. */
+  reshare_count?: number;
   invitation_token: string;
   invitation_link?: string;
   /** @deprecated use invitation_token. Legacy alias kept for older invitee UI. */
@@ -259,7 +266,10 @@ export interface AssessmentResultsPageQuery extends AssessmentResultsPageFilters
 }
 
 export interface AssessmentResultsPageStats {
+  /** Candidates, counted once each by their latest attempt. */
   total: number;
+  /** List rows (one more per earlier attempt of a re-shared candidate). */
+  rows_total?: number;
   passed: number;
   failed: number;
   unscored: number;
@@ -285,6 +295,13 @@ export interface AssessmentAttemptResponse {
   invite_source?: string;
   candidate_display_id?: string;
   resume_id?: string;  // set only when the candidate was invited from a resume
+  reshare_count?: number;
+  /** A re-shared candidate lists one row per attempt; an earlier attempt's row reads its own scores and carries its own attempt id in `id`. */
+  is_previous_attempt?: boolean;
+  attempt_number?: number | null;
+  total_attempts?: number | null;
+  reshared_at?: string | null;
+  reshare_reason?: string | null;
   assessment_title: string;
   jd_title: string;
   started_at?: string;
@@ -488,7 +505,60 @@ export interface ProctoringStats {
   stats_error?: boolean;
 }
 
+/** One attempt of a re-shared candidate. Every attempt's result can be opened and used. */
+export interface PreviousAttempt {
+  attempt_number: number;
+  attempt_id: string | null;
+  status?: string | null;
+  reshared_at?: string | null;
+  reshare_reason?: string | null;
+  free_reshare?: boolean;
+  started_at?: string | null;
+  completed_at?: string | null;
+  exited_at?: string | null;
+  time_spent_seconds?: number | null;
+  termination_code?: string | null;
+  overall_score?: number | null;
+  passed?: boolean | null;
+  hr_score?: number | null;
+  technical_score?: number | null;
+  coding_score?: number | null;
+  round_scores?: RoundScore[];
+  proctoring?: {
+    tab_switch_count: number;
+    copy_paste_count: number;
+    violation_count: number;
+    integrity_status?: string | null;
+    proctoring_score?: number | null;
+  };
+  /** False when only the Re-share snapshot is left (no per-question detail). */
+  details_available: boolean;
+}
+
+export interface PreviousAttemptsResponse {
+  invitation_id: string;
+  reshare_count: number;
+  current_attempt_number: number;
+  items: PreviousAttempt[];
+  /** The invitation's current (latest) attempt. */
+  latest?: PreviousAttempt;
+}
+
 export interface DetailedResultResponse {
+  /** The invitation behind this result, and how many times it was Re-shared. */
+  invitation_id?: string | null;
+  reshare_count?: number;
+  /** True when this attempt was replaced by a later Re-share. */
+  is_previous_attempt?: boolean;
+  /** Re-shared candidates only (null otherwise): this attempt's number, how many exist, the latest attempt's id and this attempt's date. */
+  attempt_number?: number | null;
+  total_attempts?: number | null;
+  latest_attempt_id?: string | null;
+  attempt_date?: string | null;
+  /** Every attempt of a re-shared candidate, oldest first; the last is the latest (attempt_id null until the retake starts). */
+  attempts?: { attempt_number: number; attempt_id: string | null; status?: string | null; completed_at?: string | null; is_latest: boolean }[] | null;
+  /** The Re-share that created this attempt (attempt 2 onwards). */
+  created_by_reshare?: { reshared_at?: string | null; reason?: string | null; free?: boolean } | null;
   /** Set when a question could not be loaded: no Pass / Fail, review first. */
   review_reason?: string | null;
   review_rounds?: string[];
@@ -553,18 +623,22 @@ export interface AssessmentListFilterParams {
   /** One status or a comma list ("published,draft"). */
   status?: string;
   search?: string;
-  /** 'job' = Job ID / Job Name only (the list's search box). */
-  search_scope?: 'job';
+  /** 'job' = Job ID / Job Name only; 'all' = Job ID, Job Name, assessment
+   *  title and AS-N (the Assessments list's search box). */
+  search_scope?: 'job' | 'all';
   /** Job short id (JD-014) — every version of that job. */
   job?: string;
   jd_version?: number;
   version?: number;
+  /** Author's user id (filter-options `creator_options`), or
+   *  SYSTEM_CREATOR for rows shown as "System". */
   created_by?: string;
   /** yyyy-mm-dd, inclusive. */
   created_from?: string;
   created_to?: string;
   invited_only?: boolean;
-  /** The Total Jobs Type filter: 'Technical' | 'Behavioral' | 'Aptitude'. */
+  /** The Type filter: 'Technical' (technical round on) | 'Coding' (coding
+   *  round on). 'Coding' needs backend support (requested). */
   type?: string;
   /** Count-column ranges, inclusive. On Total Jobs they apply to the job's
    *  totals (invitations / completed summed over its assessments). */
@@ -599,8 +673,16 @@ export interface AssessmentFilterOptions {
   jobs: { value: string; label: string; count: number }[];
   job_versions: number[];
   versions: number[];
+  /** Author names only (older backends). */
   creators: string[];
+  /** Authors as { value: user id | SYSTEM_CREATOR, label: shown name }. */
+  creator_options?: { value: string; label: string }[];
 }
+
+/** `created_by` value for rows whose author is shown as "System" (no author,
+ *  author gone, or no name and no email). Same sentinel as AI Interview; the
+ *  backend still accepts the old '__system__'. */
+export const SYSTEM_CREATOR = 'system';
 
 /** Drop empty values so the cache key and the query string stay minimal. */
 const compactParams = <T extends object>(params: T): Partial<T> =>
@@ -865,7 +947,11 @@ export const assessmentService = {
   },
 
   /** Card counts for the list's filters (same WHERE as `listPage`). */
-  async getFilteredStats(filters: AssessmentListFilterParams, options?: { timeout?: number }): Promise<AssessmentStatsResponse> {
+  async getFilteredStats(filters: AssessmentListFilterParams & {
+    /** Total Jobs badges: count ranges on each job's totals (as the
+     *  collapsed list reads them). */
+    job_level?: boolean;
+  }, options?: { timeout?: number }): Promise<AssessmentStatsResponse> {
     try {
       const response = await api.get<AssessmentStatsResponse>('/assessments/stats', {
         params: compactParams(filters),
@@ -1151,6 +1237,7 @@ export const assessmentService = {
    */
   async listResultsPage(query: AssessmentResultsPageQuery): Promise<{ items: any[]; total: number }> {
     try {
+      // Every attempt is a row (earlier ones tagged "Attempt N"), so a re-share never hides a finished result.
       const response = await api.get<{ items: any[]; total: number }>('/assessments/results-page', {
         params: cleanResultsPageParams(query),
       });
@@ -1175,7 +1262,7 @@ export const assessmentService = {
   /** Every result row matching the filters (ids only), in list order. */
   async getResultsPageIds(
     filters: AssessmentResultsPageFilters & { sort_by?: 'newest' | 'oldest' } = {},
-  ): Promise<{ id: string; invitation_id: string; assessment_id: string; candidate_display_id?: string | null }[]> {
+  ): Promise<{ id: string; invitation_id: string; assessment_id: string; candidate_display_id?: string | null; is_previous_attempt?: boolean }[]> {
     try {
       const response = await api.get<{ items: any[] }>('/assessments/results-page/ids', {
         params: cleanResultsPageParams(filters),
@@ -1186,7 +1273,7 @@ export const assessmentService = {
     }
   },
 
-  /** Result rows by invitation id, 200 per request (select-all / export). */
+  /** Result rows by attempt id (one row each; an invitation id returns all of its rows), 200 per request (select-all / export). */
   async getResultsPageByInvitationIds(invitationIds: string[]): Promise<any[]> {
     const out: any[] = [];
     for (let i = 0; i < invitationIds.length; i += 200) {
@@ -1502,6 +1589,16 @@ export const assessmentService = {
     }
   },
 
+  /** Attempts replaced by a Re-share, newest first (reference only). */
+  async getPreviousAttempts(assessmentId: string, invitationId: string): Promise<PreviousAttemptsResponse> {
+    try {
+      const response = await api.get<PreviousAttemptsResponse>(`/assessments/${assessmentId}/invitations/${invitationId}/previous-attempts`);
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
   /** What the Re-share confirmation shows: last status, problem on our side, cost. */
   async getReshareInvitationPreview(assessmentId: string, invitationId: string): Promise<any> {
     try {
@@ -1513,9 +1610,23 @@ export const assessmentService = {
   },
 
   /** Re-share: a new invitation and new questions for a candidate who already started or finished. */
-  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }): Promise<any> {
+  async reshareInvitation(assessmentId: string, invitationId: string, reason: string, dispute?: { description: string }, expiryDays?: number): Promise<any> {
     try {
-      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, dispute ? { reason, dispute } : { reason });
+      const response = await api.post(`/assessments/${assessmentId}/invitations/${invitationId}/reshare`, {
+        reason,
+        ...(dispute ? { dispute } : {}),
+        ...(expiryDays ? { expiry_days: expiryDays } : {}),
+      });
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** Bulk re-share: the single preview for each selected invitation. */
+  async bulkResharePreview(items: { assessment_id: string; invitation_id: string }[]): Promise<{ items: Array<{ id: string } & Record<string, unknown>> }> {
+    try {
+      const response = await api.post('/assessments/invitations/bulk-reshare-preview', { items });
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1607,6 +1718,11 @@ export const assessmentService = {
       score_min?: number;
       score_max?: number;
       result_ids?: string[];
+      /** Shown statuses, comma list (completed,terminated,…). */
+      status?: string;
+      date_from?: string;
+      date_to?: string;
+      cid?: string;
     },
     sorting?: {
       sort_by?: string;
@@ -1628,6 +1744,10 @@ export const assessmentService = {
         if (filters.score_min !== undefined) params.score_min = filters.score_min;
         if (filters.score_max !== undefined) params.score_max = filters.score_max;
         if (filters.result_ids && filters.result_ids.length > 0) params.result_ids = filters.result_ids.join(',');
+        if (filters.status) params.status = filters.status;
+        if (filters.date_from) params.date_from = filters.date_from;
+        if (filters.date_to) params.date_to = filters.date_to;
+        if (filters.cid) params.cid = filters.cid;
         console.log('[EXPORT API] Applying filters:', filters);
       }
 

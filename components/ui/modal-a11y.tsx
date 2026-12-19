@@ -1,6 +1,7 @@
 'use client';
 
 import { cloneElement, isValidElement, useCallback, useLayoutEffect, useRef, type ReactElement, type Ref } from 'react';
+import { playModalEnter, playModalExit } from './modal-motion';
 
 /**
  * Keyboard & screen-reader behaviour for the hand-rolled modals
@@ -63,9 +64,9 @@ function findCloseControl(root: HTMLElement): HTMLElement | null {
   return null;
 }
 /* Popups that render outside the modal (portals) but belong to it — including a
-   Radix Dialog opened from inside it (e.g. a More Filters bottom sheet on phones),
-   which has its own focus trap. */
-const PORTAL_LAYER = '[data-radix-popper-content-wrapper], [data-radix-portal], [role="listbox"], [role="menu"], [data-sonner-toaster], [data-slot="dialog-content"]';
+   Radix Dialog or AlertDialog opened from inside it (e.g. a More Filters bottom
+   sheet on phones, a Delete Folder confirm), which has its own focus trap. */
+const PORTAL_LAYER = '[data-radix-popper-content-wrapper], [data-radix-portal], [role="listbox"], [role="menu"], [data-sonner-toaster], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [role="alertdialog"]';
 
 const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 const focusablesIn = (root: HTMLElement) =>
@@ -144,6 +145,9 @@ export function useModalA11y(options: ModalA11yOptions = {}) {
       }
     }
 
+    // Fades in now and, once unmounted, out (components/ui/modal-motion.ts).
+    playModalEnter(el);
+
     // Move focus in, unless the modal already focused something (autoFocus).
     const raf = requestAnimationFrame(() => {
       if (!el.isConnected || el.contains(document.activeElement)) return;
@@ -152,6 +156,7 @@ export function useModalA11y(options: ModalA11yOptions = {}) {
 
     cleanup.current = () => {
       cancelAnimationFrame(raf);
+      playModalExit(el);
       const i = stack.indexOf(layer);
       if (i >= 0) stack.splice(i, 1);
       if (!stack.length) window.removeEventListener('keydown', onKeyDown);

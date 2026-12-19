@@ -18,6 +18,7 @@ import { useListSearch } from '@/lib/hooks/useListSearch';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { Skeleton, CardGridSkeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { Button } from '@/components/ui/button';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
@@ -40,6 +41,7 @@ const ACTIVITY_TYPE_OPTIONS = [
   'candidate_expired', 'candidate_revoked', 'candidate_bounced', 'candidate_cancelled',
   'candidate_consent', 'candidate_exited', 'candidate_errored', 'link_shared', 'invite_edited',
   'interview_cancelled', 'interview_rescored', 'interview_reevaluated',
+  'invite_reshared', 'invite_reshare_failed',
 ].map((type) => ({ value: type, label: activityTypeLabel(type) }))
   .sort((a, b) => a.label.localeCompare(b.label));
 
@@ -113,6 +115,10 @@ export interface AIInterviewAuditTrailProps {
    * fields. Falls back to rendering inline when unset.
    */
   toolbarSlot?: HTMLDivElement | null;
+  /** Inside a tabbed module: the host's "module has no data at all" flag. The
+   *  toolbar in the shared slot above the tab pills follows it (not this tab's
+   *  own count), so every tab agrees and the pills never move. */
+  moduleEmpty?: boolean;
   /**
    * Bumped by the host's Refresh button (AIInterview.tsx) to force a
    * reload — this trail otherwise only refetches on mount, page/category
@@ -128,7 +134,7 @@ export interface AIInterviewAuditTrailProps {
   onDisplayModeChange?: (mode: ListDisplayMode) => void;
 }
 
-export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, displayMode = 'list', onDisplayModeChange }: AIInterviewAuditTrailProps = {}) {
+export default function AIInterviewAuditTrail({ toolbarSlot, moduleEmpty, refreshSignal, displayMode = 'list', onDisplayModeChange }: AIInterviewAuditTrailProps = {}) {
   // Export Logs is RBAC-gated (`ai_interview:export` — the export-log
   // endpoint enforces it too); greyed with the reason when missing.
   const { isTenantAdmin, hasPermissionCode } = useAuth();
@@ -292,17 +298,46 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
     if (page === 1 || restoredSearchSettled) loadAuditTrail();
   }, [searchTerm, filterDateFrom, filterDateTo, filterActivityType, filterScoreMin, filterScoreMax]);
 
-  // Export the selected rows, or the whole loaded page when nothing is selected.
+  // Export the selected rows, or EVERY row the filters match when nothing is
+  // selected (as Assessment's Activity Logs export does), read page by page.
   const [showExportModal, setShowExportModal] = useState(false);
   const AUDIT_EXPORT_HEADERS = ['Timestamp', 'Activity', 'Category', 'Activity Type', 'Description', 'Actor', 'Interview', 'Job', 'Candidate', 'Candidate ID', 'Candidate Email', 'Score'];
-  const exportActivities = () =>
-    selectedKeys.size > 0
-      ? activities.filter((activity, index) => selectedKeys.has(activityKey(activity, index)))
-      : activities;
+  const EXPORT_PAGE_SIZE = 200; // the API's page_size cap
+  const EXPORT_MAX_ROWS = 5000;
+  const exportActivities = async (): Promise<typeof activities> => {
+    if (selectedKeys.size > 0) return activities.filter((activity, index) => selectedKeys.has(activityKey(activity, index)));
+    const all: typeof activities = [];
+    for (let p = 1; all.length < EXPORT_MAX_ROWS; p++) {
+      const res = await aiInterviewService.getAuditTrail({
+        category: categoryFilter === 'all' ? undefined : categoryFilter,
+        search: searchTerm || undefined,
+        page: p,
+        page_size: EXPORT_PAGE_SIZE,
+        date_from: filterDateFrom || undefined,
+        date_to: filterDateTo || undefined,
+        activity_type: filterActivityType || undefined,
+        score_min: scoreBound(filterScoreMin),
+        score_max: scoreBound(filterScoreMax),
+      });
+      const items = res?.items ?? [];
+      all.push(...items);
+      if (items.length < EXPORT_PAGE_SIZE || all.length >= (res?.total ?? 0)) break;
+    }
+    if (all.length >= EXPORT_MAX_ROWS) toast.info(`Exported the newest ${EXPORT_MAX_ROWS.toLocaleString()} entries. Narrow the filters to export the rest.`);
+    return all.slice(0, EXPORT_MAX_ROWS);
+  };
 
   const handleExportAuditLogs = async (format: ExportFileFormat) => {
     if (!canExport) return;
-    const rows = exportActivities().map((activity) => [
+    let toExport: typeof activities;
+    try {
+      toExport = await exportActivities();
+    } catch (error) {
+      console.log('[TalentFlow] Failed to load audit logs for export:', error);
+      toast.error("Couldn't export the audit logs. Please try again.");
+      return;
+    }
+    const rows = toExport.map((activity) => [
       formatIST(activity.timestamp),
       activity.title,
       getCategoryLabel(activity.category),
@@ -387,6 +422,14 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
     onRemove: () => search.setFilters({ ...search.filters, scoreMin: '', scoreMax: '' }),
   });
 
+  // Category pills narrow the list too, so they count for the empty state.
+  const isNarrowed = search.isNarrowed || categoryFilter !== 'all';
+  // No activity at all (settled, nothing narrowing — `total` is unfiltered):
+  // hide the search/filter toolbar, category pills and Export; only the empty
+  // state shows.
+  const noActivityYet = !isLoading && total === 0 && !isNarrowed;
+  const hideSlotToolbar = moduleEmpty !== undefined ? moduleEmpty && !isNarrowed : noActivityYet;
+
   const toolbarEl = (
     <>
       {/* Same heading treatment as every other tab's — title + count, right
@@ -416,26 +459,28 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
       filtersPopover={
       <>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
-          <div>
-            <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
-            <DateField
-              id="audit-date-from"
-              aria-label="Date From"
-              value={search.draftFilters.dateFrom}
-              max={search.draftFilters.dateTo || undefined}
-              onChange={(v) => search.setDraftFilter('dateFrom', v)}
-            />
-          </div>
-          <div>
-            <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
-            <DateField
-              id="audit-date-to"
-              aria-label="Date To"
-              value={search.draftFilters.dateTo}
-              min={search.draftFilters.dateFrom || undefined}
-              onChange={(v) => search.setDraftFilter('dateTo', v)}
-            />
-          </div>
+          <FilterRangeRow>
+            <div>
+              <label htmlFor="audit-date-from" className="block tf-label mb-1.5">Date From</label>
+              <DateField
+                id="audit-date-from"
+                aria-label="Date From"
+                value={search.draftFilters.dateFrom}
+                max={search.draftFilters.dateTo || undefined}
+                onChange={(v) => search.setDraftFilter('dateFrom', v)}
+              />
+            </div>
+            <div>
+              <label htmlFor="audit-date-to" className="block tf-label mb-1.5">Date To</label>
+              <DateField
+                id="audit-date-to"
+                aria-label="Date To"
+                value={search.draftFilters.dateTo}
+                min={search.draftFilters.dateFrom || undefined}
+                onChange={(v) => search.setDraftFilter('dateTo', v)}
+              />
+            </div>
+          </FilterRangeRow>
           <FilterSelect
             id="audit-activity-type"
             label="Activity Type"
@@ -499,6 +544,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
           All Events is the sum of the two category counts, not `total`, so the
           badge doesn't drop to the selected category's figure. */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        {!noActivityYet && (
         <div
           role="group"
           aria-label="Filter activity by category"
@@ -553,6 +599,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
             );
           })}
         </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm lg:justify-end flex-shrink-0">
           {([
@@ -595,6 +642,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
               </p>
             </div>
 
+            {!noActivityYet && (
             <Button
               variant="secondary"
               onClick={() => { if (canExport) setShowExportModal(true); }}
@@ -606,11 +654,12 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
             >
               Export Logs{selectedKeys.size > 0 ? ` (${selectedKeys.size})` : ''}
             </Button>
+            )}
             <ExportFormatModal
               open={showExportModal}
               onClose={() => setShowExportModal(false)}
               title="Export Audit Logs"
-              recordCount={exportActivities().length}
+              recordCount={selectedKeys.size > 0 ? selectedKeys.size : Math.min(total, 5000)}
               selected={selectedKeys.size > 0}
               columns={AUDIT_EXPORT_HEADERS}
               onExport={handleExportAuditLogs}
@@ -621,7 +670,7 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
               shared slot above the tab pills when hosted from AIInterview.tsx,
               so this tab's toolbar sits in the same spot every other tab's
               does, rather than inside this component's own header. */}
-          {toolbarSlot ? createPortal(toolbarEl, toolbarSlot) : toolbarEl}
+          {!hideSlotToolbar && (toolbarSlot ? createPortal(toolbarEl, toolbarSlot) : toolbarEl)}
         </div>
 
         <div className="p-3 sm:p-6">
@@ -665,13 +714,13 @@ export default function AIInterviewAuditTrail({ toolbarSlot, refreshSignal, disp
           ) : activities.length === 0 ? (
             <ListEmptyState
               icon={Activity}
-              isNarrowed={search.isNarrowed}
+              isNarrowed={isNarrowed}
               query={search.appliedQuery}
               entityLabel="activity"
               emptyTitle="No activity yet"
               emptyDescription="AI interview and candidate events appear here as they happen."
               illustration={<FolderIconIllustration icon={Activity} />}
-              onReset={search.reset}
+              onReset={() => { search.reset(); setCategoryFilter('all'); setPage(1); }}
             />
           ) : (
             <div className="space-y-4">

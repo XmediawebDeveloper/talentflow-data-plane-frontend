@@ -26,7 +26,9 @@ import {
   Wifi,
   RefreshCw,
   Info,
-  Briefcase
+  Briefcase,
+  Bell,
+  Cloud
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -313,6 +315,35 @@ export function AssessmentInterface({
   // Used to shift assessmentStartTimeRef forward on resume so offline time is excluded.
   const pauseStartWallTimeRef = useRef<number | null>(null);
 
+  /* Time left on the global timer when the last save succeeded. "Saved · Ns
+     ago" is the difference from the live timer, so render reads no clock. */
+  const [savedAtRemaining, setSavedAtRemaining] = useState<number | null>(null);
+
+  /* One-time alerts as the global timer crosses 10, 5 and 1 minutes left.
+     Checked in the timer tick; each mark shows once and hides after 10s. */
+  const shownTimeAlertsRef = useRef<Set<number>>(new Set());
+  const timeAlertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [timeAlert, setTimeAlert] = useState<string | null>(null);
+
+  /* Which way the last question change went, so the new question slides in
+     from that side. Updated during render when the question changes (every
+     path: Next, Previous, navigator, submit, timed auto-advance). */
+  const [questionNav, setQuestionNav] = useState({
+    id: currentQuestion.question_id,
+    num: currentQuestion.question_number,
+    dir: 'next' as 'next' | 'prev',
+  });
+  if (questionNav.id !== currentQuestion.question_id) {
+    setQuestionNav({
+      id: currentQuestion.question_id,
+      num: currentQuestion.question_number,
+      dir: currentQuestion.question_number < questionNav.num ? 'prev' : 'next',
+    });
+  }
+  useEffect(() => () => {
+    if (timeAlertTimerRef.current) clearTimeout(timeAlertTimerRef.current);
+  }, []);
+
   /* Below `lg` the timer card sits above the question and scrolls away with
      the page (only the desktop column is sticky). Watch it: once it has left
      the screen, a slim bar pinned to the top shows the time and question
@@ -504,6 +535,7 @@ export function AssessmentInterface({
         } catch (e) { /* ignore */ }
 
         setLastAutoSaveTime(new Date());
+        setSavedAtRemaining(globalTimeRemainingRef.current);
         setAutoSaveStatus('saved');
         setLastSaveError(null);
         console.log('[AUTO-SAVE] ✅ Draft saved successfully');
@@ -553,6 +585,7 @@ export function AssessmentInterface({
               maxRetries: 3,
               onSuccess: () => {
                 console.log('[RETRY-QUEUE] ✅ Queued save succeeded');
+                setSavedAtRemaining(globalTimeRemainingRef.current);
                 setAutoSaveStatus('saved');
                 setLastSaveError(null);
                 setTimeout(() => setAutoSaveStatus('idle'), 2000);
@@ -1269,6 +1302,17 @@ export function AssessmentInterface({
       lastAcceptedAuthoritativeRemainingRef.current = remaining;
       onTimeUpdate?.(remaining);
 
+      const crossed = [600, 300, 60].filter((m) => m < totalDurationSecsRef.current && remaining > 0 && remaining <= m && !shownTimeAlertsRef.current.has(m));
+      if (crossed.length > 0) {
+        crossed.forEach((m) => shownTimeAlertsRef.current.add(m));
+        const mins = Math.min(...crossed) / 60;
+        const unit = mins === 1 ? 'minute' : 'minutes';
+        // "Less than" when resumed well past the mark (e.g. reopened at 3:10).
+        setTimeAlert(remaining > mins * 60 - 5 ? `${mins} ${unit} left` : `Less than ${mins} ${unit} left`);
+        if (timeAlertTimerRef.current) clearTimeout(timeAlertTimerRef.current);
+        timeAlertTimerRef.current = setTimeout(() => setTimeAlert(null), 10000);
+      }
+
       // Keep sessionStorage in sync for crash/error recovery
       try {
         sessionStorage.setItem(`assessment_timer_${token}`, JSON.stringify({
@@ -1430,6 +1474,7 @@ export function AssessmentInterface({
     setIsSubmitting(true);
     try {
       await onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: true });
+      setSavedAtRemaining(globalTimeRemainingRef.current);
 
       setAnswerStatuses(prev => {
         const newMap = new Map(prev);
@@ -1452,6 +1497,7 @@ export function AssessmentInterface({
 
     try {
       const response = await onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: false });
+      setSavedAtRemaining(globalTimeRemainingRef.current);
 
       // Update answer status - use question NUMBER as key, mark as LOCKED (submitted)
       setAnswerStatuses(prev => {
@@ -1523,6 +1569,7 @@ export function AssessmentInterface({
       if (hasAnswer && !isCurrentAnswerLocked) {
         // Submit with is_draft: true to keep answer editable
         await onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: true });
+        setSavedAtRemaining(globalTimeRemainingRef.current);
         setAnswerStatuses(prev => {
           const newMap = new Map(prev);
           newMap.set(`question_${currentQuestion.question_number}`, { hasDraft: true, isLocked: false });
@@ -1551,6 +1598,7 @@ export function AssessmentInterface({
       if (hasAnswer && !isCurrentAnswerLocked) {
         // Submit with is_draft: true to keep answer editable
         submitResponse = await onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: true });
+        setSavedAtRemaining(globalTimeRemainingRef.current);
         setAnswerStatuses(prev => {
           const newMap = new Map(prev);
           newMap.set(`question_${currentQuestion.question_number}`, { hasDraft: true, isLocked: false });
@@ -1588,6 +1636,7 @@ export function AssessmentInterface({
         // Fire-and-forget: the draft save must not hold up the jump (it used to
         // be one of the two sequential round trips behind every palette click).
         void onAnswerSubmit(currentQuestion.question_id, { ...answer, is_draft: true })
+          .then(() => setSavedAtRemaining(globalTimeRemainingRef.current))
           .catch((err) => console.warn('[NAVIGATE] draft save failed (auto-save will retry):', err));
         setAnswerStatuses(prev => {
           const newMap = new Map(prev);
@@ -2043,6 +2092,19 @@ export function AssessmentInterface({
                 ? 'text-warning'
                 : 'text-brand-blue';
             const RoundIcon = getRoundIcon(currentQuestion.round_type);
+            /* Hidden while a save is failing or queued: never claim "saved"
+               when it is not. */
+            const savedAgo = savedAtRemaining !== null && autoSaveStatus !== 'offline' && autoSaveStatus !== 'retrying' && autoSaveStatus !== 'error'
+              ? Math.max(0, savedAtRemaining - globalTimeRemaining)
+              : null;
+            const savedLabel = savedAgo === null
+              ? null
+              : savedAgo < 10
+                ? 'just now'
+                : savedAgo < 60
+                  ? `${savedAgo}s ago`
+                  : `${Math.floor(savedAgo / 60)} min ago`;
+            const timeAlertNote = 'Your answers are saved automatically. Unanswered questions will be submitted blank.';
 
             return (
               <>
@@ -2068,12 +2130,28 @@ export function AssessmentInterface({
                           </span>
                         )}
                       </span>
-                      <span className="shrink-0 text-sm font-semibold text-gray-700 tabular-nums whitespace-nowrap">
-                        Q {currentQuestion.question_number} / {currentQuestion.total_questions}
-                      </span>
+                      {/* For the 10s of a time alert it takes the place of
+                          the question count, so the bar keeps its height and
+                          covers no more of the page. */}
+                      {timeAlert ? (
+                        <span className="min-w-0 flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-warning-subtle text-sm font-semibold text-warning-strong animate-in fade-in duration-200 motion-reduce:animate-none">
+                          <Bell className="w-3.5 h-3.5 shrink-0 text-warning" aria-hidden />
+                          <span className="truncate" title={timeAlert}>{timeAlert}</span>
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-sm font-semibold text-gray-700 tabular-nums whitespace-nowrap">
+                          Q {currentQuestion.question_number} / {currentQuestion.total_questions}
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
+
+                {/* Screen readers: one live region for the time alerts, so the
+                    two visible copies (card + pinned bar) are not read twice. */}
+                <p className="sr-only" role="status" aria-live="polite">
+                  {timeAlert ? `${timeAlert}. ${timeAlertNote}` : ''}
+                </p>
 
                 {/* Which job this test is for — a candidate applying to
                     several jobs can confirm they are on the right one. */}
@@ -2158,17 +2236,39 @@ export function AssessmentInterface({
                         </div>
                       )}
 
+                      {timeAlert && (
+                        <div className="mt-2.5 rounded-xl border border-warning-line bg-warning-subtle p-3 flex items-start gap-2 animate-in fade-in duration-200 motion-reduce:animate-none">
+                          <Bell className="w-4 h-4 text-warning shrink-0 mt-0.5" aria-hidden />
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-warning-strong">{timeAlert}</p>
+                            <p className="tf-meta">{timeAlertNote}</p>
+                          </div>
+                        </div>
+                      )}
+
+                      {savedLabel && (
+                        <p className="mt-2.5 flex items-center gap-1.5 tf-meta">
+                          {/* Each finished save pops a tiny tick on the cloud and
+                              fades the line in again (keyed on the save). */}
+                          <span className="relative inline-flex w-3.5 h-3.5 shrink-0 items-center justify-center">
+                            <Cloud className="w-3.5 h-3.5 text-success" aria-hidden />
+                            <Check key={savedAtRemaining} className="absolute w-2 h-2 text-success animate-in zoom-in-50 fade-in duration-300 motion-reduce:animate-none" strokeWidth={3.5} aria-hidden />
+                          </span>
+                          <span key={savedAtRemaining} className="min-w-0 truncate animate-in fade-in duration-200 motion-reduce:animate-none">All changes saved · {savedLabel}</span>
+                        </p>
+                      )}
+
                       <div className="my-3.5 border-t border-gray-100" />
 
                       <div className="flex items-center justify-between gap-2">
                         <p className={HEADING}>Question Progress</p>
                         <span className="tf-body tabular-nums whitespace-nowrap">
-                          {currentQuestion.question_number} of {currentQuestion.total_questions}
+                          <span key={currentQuestion.question_number} className="inline-block animate-in fade-in slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">{currentQuestion.question_number}</span> of {currentQuestion.total_questions}
                         </span>
                       </div>
                       <div className="mt-2.5 h-2 bg-gray-100 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-brand-blue rounded-full transition-all duration-300"
+                          className="h-full bg-brand-blue rounded-full transition-[width] duration-500 ease-[cubic-bezier(.22,1,.36,1)] motion-reduce:transition-none"
                           style={{ width: `${(currentQuestion.question_number / currentQuestion.total_questions) * 100}%` }}
                         />
                       </div>
@@ -2221,7 +2321,12 @@ export function AssessmentInterface({
                       </div>
 
                       {/* Question Content - Technical + Coding only (HR handled in Step 4) */}
-                      <div className="flex-1 flex flex-col px-4 sm:px-5 pt-4 sm:pt-5 pb-2">
+                      {/* Keyed by question: fades in with a 12px slide from the
+                          side the candidate moved to. Only this block moves. */}
+                      <div
+                        key={currentQuestion.question_id}
+                        className={`flex-1 flex flex-col px-4 sm:px-5 pt-4 sm:pt-5 pb-2 animate-in fade-in duration-150 ease-out motion-reduce:animate-none ${questionNav.dir === 'prev' ? 'slide-in-from-left-3' : 'slide-in-from-right-3'}`}
+                      >
                         {currentQuestion.round_type === 'technical' && (
                           <TechnicalQuestionView
                             key={currentQuestion.question_id}
@@ -2352,13 +2457,19 @@ export function AssessmentInterface({
                                 void handleJumpToQuestion(num);
                               }
                             }}
-                            className={`w-9 h-9 shrink-0 rounded-lg text-sm font-semibold tabular-nums flex items-center justify-center transition-colors ${colorClass} ${
+                            className={`w-9 h-9 shrink-0 rounded-lg text-sm font-semibold tabular-nums flex items-center justify-center transition-colors duration-300 motion-reduce:transition-none ${colorClass} ${
                               isCurrent ? '' : 'cursor-pointer'
                             } disabled:cursor-default`}
                             title={titleText}
                             aria-current={isCurrent ? 'step' : undefined}
                           >
-                            {num}
+                            {/* Small pop when this question's status changes. */}
+                            <span
+                              key={isLocked ? 'submitted' : hasDraft ? 'draft' : 'unanswered'}
+                              className="inline-block animate-in zoom-in-75 duration-200 motion-reduce:animate-none"
+                            >
+                              {num}
+                            </span>
                           </button>
                         );
                       })}

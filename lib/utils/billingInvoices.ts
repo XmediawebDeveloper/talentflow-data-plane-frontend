@@ -82,15 +82,27 @@ export function normalizeBillingInvoice(inv: BillingInvoice): BillingInvoice {
 export const formatInvoiceAmount = (amount: number) =>
   `₹${Math.abs(amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** Canonical status → shared Badge variant (same status looks the same everywhere). */
+/** Canonical status → shared Badge variant (same status looks the same everywhere).
+ *  Refunded = money returned: neutral info, never an error (as on Refund History). */
 export const getInvoiceStatusVariant = (status: string): InvoiceStatusVariant => {
   switch (status.toLowerCase()) {
     case 'paid': case 'success': return 'success';
     case 'pending': return 'warning';
-    case 'failed': case 'refunded': return 'destructive';
-    case 'open': return 'info';
+    case 'failed': return 'destructive';
+    case 'open': case 'refunded': return 'info';
     default: return 'muted';
   }
+};
+
+const INVOICE_STATUS_LABELS: Record<string, string> = {
+  paid: 'Paid', success: 'Paid', open: 'Open', pending: 'Pending', failed: 'Failed', refunded: 'Refunded',
+};
+
+/** "PAID" → "Paid"; an unknown "under_review" → "Under review". */
+export const getInvoiceStatusLabel = (status: string) => {
+  const s = (status || '').toLowerCase();
+  if (!s) return '-';
+  return INVOICE_STATUS_LABELS[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 };
 
 /** "Upi • mvtaeqoh" — the method plus the last 8 of the payment reference. */

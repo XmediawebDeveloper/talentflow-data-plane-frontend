@@ -270,7 +270,7 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
                 <div className={`text-3xl font-bold ${s.textColor}`} style={{ fontFamily: 'var(--font-mono)' }}>{formatScore1(s.score)}</div>
               </div>
               <div className={`relative h-6 ${s.barBg} rounded-full overflow-hidden`}>
-                <div className={`absolute inset-y-0 left-0 bg-gradient-to-r ${s.barFill} rounded-full transition-all duration-1000`} style={{ width: `${(s.score / 10) * 100}%` }} />
+                <div className={`animate-bar-grow origin-left motion-reduce:animate-none absolute inset-y-0 left-0 bg-gradient-to-r ${s.barFill} rounded-full transition-all duration-1000`} style={{ width: `${(s.score / 10) * 100}%` }} />
                 <div className={`absolute inset-0 flex items-center justify-center text-sm font-medium ${s.textColor}`}>
                   {((s.score / 10) * 100).toFixed(1)}%{s.count > 0 && ` • ${s.count} cluster${s.count !== 1 ? 's' : ''}`}
                 </div>
@@ -347,7 +347,7 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
                       <span className="text-sm font-medium" style={{ fontFamily: 'var(--font-mono)' }}>{count} skills</span>
                     </div>
                     <div className={`w-full h-3 ${colors.bar} rounded-full overflow-hidden`}>
-                      <div className={`h-full bg-gradient-to-r ${colors.fill} rounded-full transition-all duration-1000`} style={{ width: `${pct}%` }} />
+                      <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full bg-gradient-to-r ${colors.fill} rounded-full transition-all duration-1000`} style={{ width: `${pct}%` }} />
                     </div>
                     <div className="tf-meta mt-1" style={{ fontFamily: 'var(--font-mono)' }}>{pct.toFixed(0)}% of total</div>
                   </div>
@@ -369,7 +369,7 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
                     <span className="text-lg font-medium" style={{ fontFamily: 'var(--font-mono)' }}>{formatSkillScore(s.score)}/10</span>
                   </div>
                   <div className={`relative w-full h-8 ${s.bg} rounded-full overflow-hidden`}>
-                    <div className={`absolute inset-y-0 left-0 bg-gradient-to-r ${s.fill} rounded-full transition-all duration-1000`} style={{ width: `${(s.score / 10) * 100}%` }} />
+                    <div className={`animate-bar-grow origin-left motion-reduce:animate-none absolute inset-y-0 left-0 bg-gradient-to-r ${s.fill} rounded-full transition-all duration-1000`} style={{ width: `${(s.score / 10) * 100}%` }} />
                     <div className={`absolute inset-0 flex items-center justify-center text-xs font-medium ${s.text}`}>
                       {((s.score / 10) * 100).toFixed(0)}%
                     </div>
@@ -392,7 +392,7 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="w-20 h-2 bg-emerald-200 rounded-full overflow-hidden">
-                      <div className="h-full bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full" style={{ width: `${(skill.score / 10) * 100}%` }} />
+                      <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-full" style={{ width: `${(skill.score / 10) * 100}%` }} />
                     </div>
                     <span className="text-sm font-semibold text-emerald-900" style={{ fontFamily: 'var(--font-mono)' }}>{formatSkillScore(skill.score)}</span>
                   </div>
@@ -429,7 +429,7 @@ export function OverviewSection({ data, livenessVerified = false, candidateImage
                   </div>
                   <div className={`text-base font-medium mb-3 ${colors.text}`}>{cluster.name}</div>
                   <div className="w-full h-2 bg-white/50 rounded-full overflow-hidden mb-3">
-                    <div className="h-full rounded-full transition-all duration-1000" style={{ width: `${coveragePct}%`, background: colors.fill }} />
+                    <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full transition-all duration-1000" style={{ width: `${coveragePct}%`, background: colors.fill }} />
                   </div>
                   <div className="flex items-center justify-between">
                     <span className={`text-xs ${colors.text} opacity-75 font-semibold`} style={{ fontFamily: 'var(--font-mono)' }}>{cluster.priority} Priority</span>

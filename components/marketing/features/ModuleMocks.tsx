@@ -172,7 +172,7 @@ export function ResumeDbMock({ onSurface }: { onSurface?: boolean }) {
           <span className="block h-full w-[64%] rounded-full bg-mkt-cyan" />
         </span>
         <span className="mt-2 flex flex-wrap gap-1">
-          {["PDF", "DOC", "DOCX", "RTF", "TXT"].map((type) => (
+          {["PDF", "DOC", "DOCX"].map((type) => (
             <span key={type} className="rounded bg-slate-900/[0.05] px-1.5 py-0.5 text-2xs font-semibold text-slate-600 dark:bg-white/[0.07] dark:text-slate-300">
               {type}
             </span>

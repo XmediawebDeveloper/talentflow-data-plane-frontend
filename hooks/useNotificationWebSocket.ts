@@ -167,6 +167,8 @@ export function useNotificationWebSocket({
             console.log('[WebSocket] Reconnected after drop — refreshing permissions to catch missed pushes');
             onPermissionsUpdatedRef.current();
           }
+          // Lists that live-update from pushes (e.g. Support Tickets) refetch after a reconnect.
+          if (reconnectAttemptsRef.current > 0) window.dispatchEvent(new Event('tf:ws-reconnected'));
 
           reconnectAttemptsRef.current = 0;
 

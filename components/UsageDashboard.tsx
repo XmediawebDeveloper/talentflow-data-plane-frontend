@@ -1,7 +1,8 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { TrendingUp, Zap, Calendar, Clock, DollarSign, X, AlertCircle, CheckCircle2, Loader2, AlertTriangle, ArrowUpRight, Plus, Minus, Send, Sparkles, ShoppingCart, RefreshCw, BarChart3, Package, CreditCard, Info, Lock, FileText, Target, Users, Briefcase, PieChart, ShieldCheck, Check, XCircle, type LucideIcon } from 'lucide-react';
+import { TrendingUp, Zap, Calendar, Clock, DollarSign, X, AlertCircle, CheckCircle2, Loader2, AlertTriangle, ArrowUpRight, Plus, Minus, Sparkles, ShoppingCart, RefreshCw, BarChart3, Package, CreditCard, Info, Lock, FileText, Target, Users, Briefcase, PieChart, ShieldCheck, Check, XCircle, type LucideIcon } from 'lucide-react';
+import { CountUp } from '@/components/ui/count-up';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useModalA11y } from '@/components/ui/modal-a11y';
 // QuotaDisplay was an earlier inline widget that has since been folded into the
@@ -16,17 +17,18 @@ import { formatISTDate } from '@/lib/utils/dateUtils';
 import api from '@/lib/services/api';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
 import { Skeleton } from '@/components/ui/skeleton';
-import FilterSelect from '@/components/ui/filter-select';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import PermissionLockedOverlay from '@/components/shared/PermissionLockedOverlay';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { formatInvoiceAmount } from '@/lib/utils/billingInvoices';
+import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import { inviteUnitsReturnUrl, useInviteUnitsHandoff } from '@/lib/utils/inviteUnitsHandoff';
 import { scoringUnitsReturnUrl, useScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import { getAccessToken } from '@/lib/services/api';
-import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { unitState, type UnitState } from '@/components/ui/units';
 import { HelpHint } from '@/components/ui/help-hint';
@@ -108,14 +110,6 @@ interface SubscriptionSummary {
   isolation_type: 'SCHEMA' | 'DATABASE' | 'DEDICATED' | string | null;
 }
 
-interface RecordUsageRequest {
-  quota_type: 'RU' | 'RS' | 'AS' | 'AIU' | 'storage_gb';
-  amount?: number;
-  operation_type?: string;
-  resource_id?: string;
-  metadata?: Record<string, any>;
-}
-
 interface UsageDashboardProps {
   onBack?: () => void;
   // Set when embedded in the Current Plan page, which already shows the
@@ -127,7 +121,7 @@ interface UsageDashboardProps {
 const quotaTypeToModuleMap: Record<string, string> = {
   'RU': 'Resume Storage',
   'RS': 'Resume Scoring',
-  'AS': 'Assessment',
+  'AS': 'AI Assessment',
   'AIU': 'AI Interview',
   'storage_gb': 'Storage',
   'max_seats': 'Max Users',
@@ -200,13 +194,29 @@ function formatNum(n: number): string {
   return Number.isInteger(n) ? n.toString() : parseFloat(n.toFixed(2)).toString();
 }
 
+// "% used" label — same rule as percentLabel in components/Header.tsx:
+// "<1%" for a sliver, and never 100% while units are left.
+function percentLabel(pct: number, unitsLeft = 0): string {
+  if (pct > 0 && pct < 1) return '<1%';
+  const shown = Math.min(100, Math.round(pct));
+  return `${unitsLeft > 0 && shown >= 100 ? 99 : shown}%`;
+}
+
+// GST shown on the add-on order summary. Display only: the amount charged is
+// computed by the backend's /addons/create-order (GST_RATE = 0.18 there too).
+const ADDON_GST_RATE = 0.18;
+
+// Most packs one add-on purchase can take (card stepper, modal stepper and typed value).
+const MAX_ADDON_PACKS = 100;
+const clampPacks = (n: number) => Math.min(MAX_ADDON_PACKS, Math.max(1, Math.floor(n)));
+
 // Per-module icon, colour and one-line add-on blurb for the quota and add-on cards.
 const QUOTA_THEME: Record<string, { icon: LucideIcon; tile: string; bar: string; text: string; blurb: string }> = {
   RU: { icon: FileText, tile: 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300', bar: 'bg-blue-600', text: 'text-blue-600 dark:text-blue-400', blurb: 'Store and process resumes' },
   RS: { icon: BarChart3, tile: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300', bar: 'bg-indigo-600', text: 'text-indigo-600 dark:text-indigo-400', blurb: 'Score candidate resumes' },
   AS: { icon: Target, tile: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300', bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400', blurb: 'Create and run assessments' },
   AIU: { icon: Sparkles, tile: 'bg-fuchsia-50 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-300', bar: 'bg-fuchsia-600', text: 'text-fuchsia-600 dark:text-fuchsia-400', blurb: 'Conduct AI Interviews' },
-  max_seats: { icon: Users, tile: 'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300', bar: 'bg-orange-500', text: 'text-orange-600 dark:text-orange-400', blurb: 'Add more team seats' },
+  max_seats: { icon: Users, tile: 'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300', bar: 'bg-orange-500', text: 'text-orange-600 dark:text-orange-400', blurb: 'Raise your Max Users limit' },
   max_jobs: { icon: Briefcase, tile: 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300', bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400', blurb: 'Post more job openings' },
   default: { icon: Package, tile: 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300', bar: 'bg-brand-blue', text: 'text-brand-blue', blurb: 'Extend your quota' },
 };
@@ -218,6 +228,7 @@ function addonDisplayName(addon: { name?: string; addon_name?: string }, fallbac
   return (addon.name || addon.addon_name || fallback)
     .replace(/\s*-?\s*Pro$/i, '')
     .replace(/resume\s+upload/i, 'Resume Storage')
+    .replace(/max\s+seats/i, 'Max Users')
     .trim();
 }
 
@@ -253,7 +264,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
   const { quotaData: contextQuotaData, loading: quotaLoading, error: quotaError, hasPermission, refetch: refetchQuota } = useQuota();
   const { user, hasPermission: authHasPermission } = useAuth();
   const canUpgradePlan = authHasPermission('canUpgradePlan');
-  const canExportUsage = authHasPermission('canExportUsage');
   const canPurchaseAddons = canUpgradePlan;
   const { openCheckout, isProcessing: razorpayProcessing } = useRazorpay();
   const { loading: planFeaturesLoading } = usePlanFeatures();
@@ -311,26 +321,18 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
     'AIU': 'ai_interview',
   };
 
-  const [selectedPeriod, setSelectedPeriod] = useState<'today' | 'week' | 'month' | 'all'>('month');
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const [showRecordModal, setShowRecordModal] = useState(false);
-  const [recordingUsage, setRecordingUsage] = useState(false);
-  const [recordSuccess, setRecordSuccess] = useState<string | null>(null);
-  const [recordError, setRecordError] = useState<string | null>(null);
-  const [recordForm, setRecordForm] = useState<RecordUsageRequest>({
-    quota_type: 'RU',
-    amount: 1,
-    operation_type: '',
-    resource_id: '',
-  });
-
   const [addons, setAddons] = useState<Addon[]>([]);
   // Starts true: add-ons are fetched on mount, so the first paint shows the
   // skeleton rather than "No add-ons available".
   const [addonsLoading, setAddonsLoading] = useState(true);
+  // Set when the add-on catalog could not be loaded — shown with Retry, never as "No add-ons".
+  const [addonsError, setAddonsError] = useState(false);
   const [showAddonModal, setShowAddonModal] = useState(false);
   const [selectedAddon, setSelectedAddon] = useState<Addon | null>(null);
   const [addonQuantity, setAddonQuantity] = useState(1);
+  // What is typed in the modal's quantity box; clamped into addonQuantity as
+  // you type and written back on blur.
+  const [addonQtyDraft, setAddonQtyDraft] = useState<string | null>(null);
   // Pack count chosen on each add-on card; pre-fills the purchase modal.
   const [cardQuantities, setCardQuantities] = useState<Record<string, number>>({});
   const [purchasingAddon, setPurchasingAddon] = useState(false);
@@ -369,15 +371,16 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
   const fetchAddons = async () => {
     setAddonsLoading(true);
+    setAddonsError(false);
     try {
       const response = await fetch(`${API_BASE}/addons?active_only=true&public_only=true`);
-      if (response.ok) {
-        const result = await response.json();
-        const data: Addon[] = result.data || result || [];
-        setAddons(Array.isArray(data) ? data : []);
-      }
+      if (!response.ok) throw new Error(`Add-ons request failed: ${response.status}`);
+      const result = await response.json();
+      const data: Addon[] = result.data || result || [];
+      setAddons(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('[UsageDashboard] Error fetching addons:', error);
+      setAddonsError(true);
     } finally {
       setAddonsLoading(false);
     }
@@ -401,58 +404,6 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       headers['Authorization'] = `Bearer ${token}`;
     }
     return headers;
-  };
-
-  // Record usage via backend API (which proxies to admin API)
-  const recordUsage = async (request: RecordUsageRequest): Promise<boolean> => {
-    const token = getAccessToken();
-    if (!token) {
-      setRecordError('Not authenticated. Please log in again.');
-      return false;
-    }
-
-    try {
-      const response = await fetch(`${API_BASE}/usage/record`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(request),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        return true;
-      } else {
-        setRecordError(data.detail || data.message || 'Failed to record usage');
-        return false;
-      }
-    } catch (error) {
-      console.error('Error recording usage:', error);
-      setRecordError('Network error. Please check your connection.');
-      return false;
-    }
-  };
-
-  const handleRecordUsage = async () => {
-    setRecordingUsage(true);
-    setRecordError(null);
-    setRecordSuccess(null);
-
-    const success = await recordUsage(recordForm);
-
-    if (success) {
-      setRecordSuccess(`Successfully recorded ${recordForm.amount || 1} unit(s) of ${quotaTypeToModuleMap[recordForm.quota_type]}`);
-      setRecordForm({ quota_type: 'RU', amount: 1, operation_type: '', resource_id: '' });
-      setTimeout(() => {
-        setShowRecordModal(false);
-        setRecordSuccess(null);
-      }, 2000);
-    }
-
-    setRecordingUsage(false);
   };
 
   const quotaSummary = useMemo(() => {
@@ -516,7 +467,9 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
         // In the unified pool model, sub.used tracks TOTAL consumption (subscription + addon overflow).
         // addon.consumed is a subset — how much of that total came from addon credits. Don't double-count.
         const used = isUnlimited ? 0 : subUsed;
-        const usagePercentage = isUnlimited ? 0 : (limit > 0 ? (used / limit) * 100 : 0);
+        // % used comes from total_remaining (the source of truth), not used/limit,
+        // so it always agrees with the "N left" line below the bar.
+        const usagePercentage = isUnlimited ? 0 : (limit > 0 ? Math.min(100, Math.max(0, ((limit - remaining) / limit) * 100)) : 0);
 
         const hasQuota = limit > 0;
         // Exceeded: API status = EXCEEDED AND used is genuinely over the limit (not just exactly at it)
@@ -713,9 +666,21 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
   }, 0) || 0;
   const usagePercentage = monthlyQuota > 0 ? (totalUnitsConsumed / monthlyQuota) * 100 : 0;
 
-  // Hide the entire dashboard if user doesn't have permission
+  // No permission: say so instead of leaving the tab blank.
   if (!hasPermission) {
-    return null;
+    return (
+      <main className="flex-1 bg-white dark:bg-slate-950">
+        <div className="mx-auto w-full max-w-[1400px]">
+          <div className="tf-page-sheet">
+            <IllustratedEmptyState
+              illustration={<FolderIconIllustration icon={Lock} />}
+              title="You don't have access to Usage & Quotas"
+              description="Ask your workspace admin to give your role permission to view usage and quotas."
+            />
+          </div>
+        </div>
+      </main>
+    );
   }
 
   if (loading) {
@@ -891,6 +856,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
   const handleBuyAddon = (addon: Addon) => {
     setSelectedAddon(addon);
     setAddonQuantity(1);
+    setAddonQtyDraft(null);
     setAddonPurchaseSuccess(null);
     setAddonPurchaseError(null);
     setShowAddonModal(true);
@@ -991,7 +957,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       if (!response.ok) {
         const contentType = response.headers.get('content-type') || '';
         if (!contentType.includes('application/json')) {
-          throw new Error('Service temporarily unavailable. Your payment was not charged. Please try again.');
+          // Razorpay has already captured the payment here — never say it was not charged.
+          throw new Error('We received your payment, but the service could not confirm the add-on activation right now.');
         }
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.detail || `Purchase verification failed: ${response.status}`);
@@ -1128,7 +1095,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       (() => {
                         const remaining = calculateRemainingTime(subscriptionSummary.subscription?.current_period_end);
                         return (
-                          <span className="rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-bold text-gray-700 animate-pulse dark:bg-slate-800 dark:text-slate-300">
+                          <span className="rounded-full bg-gray-200 px-2.5 py-0.5 text-xs font-bold text-gray-700 animate-pulse motion-reduce:animate-none dark:bg-slate-800 dark:text-slate-300">
                             TRIAL {!remaining.isExpired ? `• ${remaining.displayText}` : '• Expired'}
                           </span>
                         );
@@ -1170,7 +1137,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       <>
                         <div className="flex items-baseline gap-1">
                           <span className="text-[28px] font-bold leading-none tracking-tight text-gray-900 dark:text-slate-50 sm:text-3xl">
-                            ₹{(subscriptionSummary.subscription.price ?? subscriptionSummary.plan?.price ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            {formatInvoiceAmount(subscriptionSummary.subscription.price ?? subscriptionSummary.plan?.price ?? 0)}
                           </span>
                           <span className="tf-label">
                             /{subscriptionSummary.subscription.billing_interval === 'monthly' ? 'month' : subscriptionSummary.subscription.billing_interval === 'yearly' ? 'year' : (subscriptionSummary.subscription.billing_interval || 'mo')}
@@ -1242,10 +1209,10 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
           </div>
           {/* Low Quota Warning — hide for expired/inactive plans */}
           {unitAlertQuotas.length > 0 && !['expired', 'inactive', 'suspended'].includes(subscriptionSummary?.status?.toLowerCase() || '') && (
-            <div className={`rounded-xl border p-3 ${unitAlertOut ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}>
+            <div className={`rounded-xl border p-3 ${unitAlertOut ? 'border-destructive-line bg-destructive-subtle' : 'border-warning-line bg-warning-subtle'}`}>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-3">
-                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/70 dark:bg-slate-900/40 ${unitAlertOut ? 'text-red-600' : 'text-amber-600'}`}>
+                  <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/70 dark:bg-slate-900/40 ${unitAlertOut ? 'text-destructive' : 'text-warning'}`}>
                     <AlertTriangle className="h-[18px] w-[18px]" aria-hidden />
                   </div>
                   <div className="min-w-0">
@@ -1314,7 +1281,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                               </span>
                             )}
                             {!quotaOut && canPurchaseAddons && !isAddonPurchaseBlocked && (
-                              <span className="tf-badge text-2xs bg-amber-50 text-amber-800">Running low</span>
+                              <span className="tf-badge text-2xs bg-warning-subtle text-warning-strong">Running low</span>
                             )}
                           </button>
                         );
@@ -1412,7 +1379,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                     <div className="mt-3 flex items-baseline justify-between gap-2">
                       <div className="flex min-w-0 items-baseline gap-1">
                         <span className={`text-xl font-bold tabular-nums tracking-tight ${unitSt === 'out' ? 'text-red-700' : 'text-gray-900 dark:text-slate-50'}`}>
-                          {isUnlimited ? '∞' : formatNum(quota.used)}
+                          {isUnlimited ? '∞' : <CountUp value={quota.used} format={formatNum} />}
                         </span>
                         <span className="tf-label tabular-nums">
                           / {isUnlimited ? '∞' : formatNum(quota.limit)}
@@ -1420,8 +1387,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       </div>
                       {!isUnlimited && (
                         <span className={`whitespace-nowrap text-xs font-semibold tabular-nums ${accentText}`}>
-                          {/* Floor (not round) while units are left, so it never reads 100% used */}
-                          {quota.limit <= 0 ? '0' : (quota.remaining > 0 ? Math.floor(quota.percentage_used * 100) / 100 : quota.percentage_used).toFixed(2).replace(/\.?0+$/, '')}% used
+                          {/* Same rule as the header: never 100% while units are left */}
+                          {quota.limit <= 0 ? '0%' : percentLabel(quota.percentage_used, quota.remaining)} used
                         </span>
                       )}
                     </div>
@@ -1429,7 +1396,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                     <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${look.bar}`}
-                        style={{ width: isUnlimited ? '100%' : `${Math.max(Math.min(quota.percentage_used, 100), quota.used > 0 ? 2 : 0)}%` }}
+                        style={{ width: isUnlimited ? '100%' : `${Math.max(Math.min(quota.percentage_used, quota.remaining > 0 ? 99 : 100), quota.percentage_used > 0 ? 2 : 0)}%` }}
                       />
                     </div>
 
@@ -1543,14 +1510,25 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               </div>
             )}
 
-            {!addonsLoading && addons.length === 0 && (
-              <div className="text-center py-12">
-                <div className="w-20 h-20 mx-auto mb-4 bg-gray-100 dark:bg-slate-800 rounded-2xl flex items-center justify-center">
-                  <Sparkles className="w-10 h-10 text-gray-300" />
-                </div>
-                <p className="text-gray-500 dark:text-slate-500 font-medium">No add-ons available at the moment.</p>
-                <p className="tf-body-muted mt-1">Check back later for new offerings</p>
-              </div>
+            {!addonsLoading && addonsError && (
+              <IllustratedEmptyState
+                illustration={<FolderIconIllustration icon={ShoppingCart} badge="x" />}
+                title="Couldn't load add-ons"
+                description="Check your connection and try again."
+              >
+                <Button variant="secondary" size="md" onClick={() => fetchAddons()} className="mt-5">
+                  <RefreshCw className="h-4 w-4" aria-hidden />
+                  Retry
+                </Button>
+              </IllustratedEmptyState>
+            )}
+
+            {!addonsLoading && !addonsError && addons.length === 0 && (
+              <IllustratedEmptyState
+                illustration={<FolderIconIllustration icon={ShoppingCart} />}
+                title="No add-ons available right now"
+                description="Check back later for new add-on packs."
+              />
             )}
 
             {!addonsLoading && addons.length > 0 && (
@@ -1578,7 +1556,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   const packUnits = addon.credit_amount || addon.min_quantity || 0;
                   const qty = cardQuantities[String(addon.id)] || 1;
                   const setQty = (next: number) =>
-                    setCardQuantities(prev => ({ ...prev, [String(addon.id)]: Math.min(100, Math.max(1, next)) }));
+                    setCardQuantities(prev => ({ ...prev, [String(addon.id)]: clampPacks(next) }));
 
                   return (
                     <div
@@ -1599,7 +1577,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
 
                       <div className="mt-2 text-right">
                         <span className="tf-section-title tabular-nums">
-                          ₹{(addon.price || addon.unit_price || 0).toLocaleString()}
+                          {formatInvoiceAmount(addon.price || addon.unit_price || 0)}
                         </span>
                         <span className="block tf-meta leading-none">per pack</span>
                       </div>
@@ -1629,7 +1607,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                           <IconButton bare label={`Increase ${displayName} packs`}
                             type="button"
                             onClick={() => setQty(qty + 1)}
-                            disabled={disabled || qty >= 100}
+                            disabled={disabled || qty >= MAX_ADDON_PACKS}
                             className="flex h-8 w-8 items-center justify-center rounded-r-lg text-brand-blue transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:text-gray-300 dark:hover:bg-slate-800"
                           >
                             <Plus className="h-3.5 w-3.5" />
@@ -1678,155 +1656,24 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       </div>
       </div>
 
-      {showRecordModal && (
-        <ModalA11y><div className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6 max-sm:items-end max-sm:p-0">
-          <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border border-gray-200 dark:border-slate-700 max-w-[95vw] sm:max-w-md w-full max-h-[calc(100dvh-2rem)] flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
-            <div className="p-6 border-b border-gray-200 dark:border-slate-700 shrink-0">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-success-subtle rounded-lg flex items-center justify-center">
-                    <Plus className="w-5 h-5 text-success" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-slate-50">Record Usage</h2>
-                    <p className="tf-body-secondary">Track quota consumption</p>
-                  </div>
-                </div>
-                <IconButton label="Close"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    setShowRecordModal(false);
-                    setRecordError(null);
-                    setRecordSuccess(null);
-                  }}
-                  className=""
-                >
-                  <X className="w-5 h-5" />
-                </IconButton>
-              </div>
-            </div>
-
-            <div className="p-6 space-y-4 flex-1 overflow-y-auto">
-              {recordSuccess && (
-                <div className="p-3 bg-success-subtle border border-success-line rounded-lg flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-success flex-shrink-0" />
-                  <p className="text-sm text-success">{recordSuccess}</p>
-                </div>
-              )}
-
-              {recordError && (
-                <div className="p-3 bg-destructive-subtle border border-destructive-line rounded-lg flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-destructive flex-shrink-0" />
-                  <p className="text-sm text-destructive">{recordError}</p>
-                </div>
-              )}
-
-              <div>
-                <label className="block tf-label mb-2">
-                  Quota Type *
-                </label>
-                <FilterSelect
-                  value={recordForm.quota_type}
-                  onChange={(v) => setRecordForm({ ...recordForm, quota_type: v as RecordUsageRequest['quota_type'] })}
-                  ariaLabel="Quota Type"
-                  options={[
-                    { value: 'RU', label: 'Resume Storage (RU)' },
-                    { value: 'RS', label: 'Resume Scoring (RS)' },
-                    { value: 'AS', label: 'Assessment (AS)' },
-                    { value: 'AIU', label: 'AI Interview Unit (AIU)' },
-                    // { value: 'storage_gb', label: 'Storage (GB)' },
-                  ]}
-                  className="w-full sm:w-full px-4 sm:px-4 py-3 sm:py-3 rounded-xl sm:rounded-xl border-gray-300 text-base sm:text-base"
-                />
-              </div>
-
-              <div>
-                <label className="block tf-label mb-2">
-                  Amount (units)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={recordForm.amount || 1}
-                  onChange={(e) => setRecordForm({ ...recordForm, amount: parseInt(e.target.value) || 1 })}
-                  className="tf-input h-auto px-4 py-3 rounded-xl focus:ring-success-line focus:border-success-line"
-                />
-              </div>
-
-              <div>
-                <label className="block tf-label mb-2">
-                  Operation Type (optional)
-                </label>
-                <input
-                  type="text"
-                  value={recordForm.operation_type || ''}
-                  onChange={(e) => setRecordForm({ ...recordForm, operation_type: e.target.value })}
-                  placeholder="e.g., resume_upload, bulk_score"
-                  className="tf-input h-auto px-4 py-3 rounded-xl focus:ring-success-line focus:border-success-line"
-                />
-              </div>
-
-              <div>
-                <label className="block tf-label mb-2">
-                  Resource ID (optional)
-                </label>
-                <input
-                  type="text"
-                  value={recordForm.resource_id || ''}
-                  onChange={(e) => setRecordForm({ ...recordForm, resource_id: e.target.value })}
-                  placeholder="e.g., resume-abc123"
-                  className="tf-input h-auto px-4 py-3 rounded-xl focus:ring-success-line focus:border-success-line"
-                />
-              </div>
-
-              <div className="bg-gray-50 dark:bg-slate-800/50 border border-gray-200 dark:border-slate-700 rounded-xl p-4">
-                <p className="text-xs text-gray-900 dark:text-slate-50">
-                  <strong>API:</strong> POST /api/v1/usage/record<br />
-                  <strong>Auth:</strong> Bearer token (JWT)
-                </p>
-              </div>
-            </div>
-
-            <div className="p-6 border-t border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/50 rounded-b-2xl shrink-0">
-              <div className="flex gap-3">
-                <Button
-                  variant="primary"
-                  onClick={handleRecordUsage}
-                  disabled={recordingUsage}
-                  className="flex-1"
-                >
-                  {recordingUsage ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Recording...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      Record Usage
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div></ModalA11y>
-      )}
-
       {/* Addon Purchase Modal — bottom sheet on mobile, centred dialog on desktop */}
       {showAddonModal && selectedAddon && (() => {
         const addonName = addonDisplayName(selectedAddon);
         const packPrice = selectedAddon.price || selectedAddon.unit_price || 0;
         const packUnits = selectedAddon.credit_amount || 0;
+        // One place for the order maths; the Total line and the Pay button both read it.
+        const addonSubtotal = packPrice * addonQuantity;
+        // GST rounded to paise first, as /addons/create-order does.
+        const addonGst = Math.round(addonSubtotal * ADDON_GST_RATE * 100) / 100;
+        const addonTotal = addonSubtotal + addonGst;
         const closeAddonModal = () => {
           setShowAddonModal(false);
           setAddonPurchaseError(null);
           setAddonPurchaseSuccess(null);
         };
         return (
-        <div ref={addonModalRef} role="dialog" aria-modal="true" tabIndex={-1} data-modal-a11y="" className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 backdrop-blur-sm sm:items-center sm:p-6">
-          <div className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-gray-200 bg-white shadow-2xl animate-in fade-in zoom-in-95 duration-300 dark:border-slate-700 dark:bg-slate-900 sm:max-h-[calc(100dvh-3rem)] sm:max-w-xl sm:rounded-2xl">
+        <div ref={addonModalRef} role="dialog" aria-modal="true" tabIndex={-1} data-modal-a11y="" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-6 backdrop-blur-sm max-sm:items-end max-sm:p-0">
+          <div className="flex max-h-[calc(100dvh-3rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl animate-in fade-in sm:zoom-in-95 duration-300 motion-reduce:animate-none dark:border-slate-700 dark:bg-slate-900 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:slide-in-from-bottom max-sm:duration-200">
 
             <div className="flex flex-shrink-0 items-start justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-slate-700/60 sm:px-5">
               <div className="flex min-w-0 items-center gap-3">
@@ -1853,7 +1700,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
               <div className="space-y-3 px-4 py-3 sm:px-5 sm:py-4">
 
                 {addonPurchaseSuccess && (
-                  <div className="flex items-start gap-3 rounded-xl border border-success-line bg-success-subtle p-3 animate-in slide-in-from-top duration-200">
+                  <div className="flex items-start gap-3 rounded-xl border border-success-line bg-success-subtle p-3 animate-in slide-in-from-top duration-200 motion-reduce:animate-none">
                     <CheckCircle2 className="mt-0.5 h-5 w-5 flex-shrink-0 text-success" />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-success-strong">Purchase Successful!</p>
@@ -1863,16 +1710,18 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 )}
 
                 {addonPurchaseError && (
-                  <div className="flex items-start gap-3 rounded-xl border border-destructive-line bg-destructive-subtle p-3 animate-in slide-in-from-top duration-200">
+                  <div className="flex items-start gap-3 rounded-xl border border-destructive-line bg-destructive-subtle p-3 animate-in slide-in-from-top duration-200 motion-reduce:animate-none">
                     <AlertCircle className="mt-0.5 h-5 w-5 flex-shrink-0 text-destructive" />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-destructive-strong">
-                        {paymentCaptured ? 'Activation Failed — Payment Was Captured' : 'Purchase Failed'}
+                        {paymentCaptured ? 'Payment received — units not added yet' : 'Purchase Failed'}
                       </p>
                       <p className="mt-0.5 tf-error">{addonPurchaseError}</p>
                       {paymentCaptured && (
                         <p className="mt-1 text-xs font-medium text-destructive">
-                          Your payment was received. Please check Billing History to retry activation — you will not be charged again.
+                          Your payment is safe. Open{' '}
+                          <Link href="/subscription/add-on-purchases" className="font-semibold underline underline-offset-2">Add-on Purchases</Link>
+                          {' '}to check this purchase and retry the activation — you will not be charged again.
                         </p>
                       )}
                     </div>
@@ -1889,19 +1738,19 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </div>
                   <div className="flex-shrink-0 border-l border-gray-200 pl-3 text-right dark:border-slate-700 sm:pl-4">
                     <p className="tf-meta sm:text-xs">Per pack</p>
-                    <p className="tf-section-title tabular-nums">₹{packPrice}</p>
+                    <p className="tf-section-title tabular-nums">{formatInvoiceAmount(packPrice)}</p>
                   </div>
                 </div>
 
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <label className="tf-row-title">Select Quantity</label>
-                    <span className="tf-meta">Max 100 packs</span>
+                    <span id="addon-qty-hint" className="tf-meta">1–{MAX_ADDON_PACKS} packs</span>
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-3">
                     <div className="flex items-center justify-between gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1 dark:border-slate-700 dark:bg-slate-800 sm:justify-start">
                       <button
-                        onClick={() => setAddonQuantity(Math.max(1, addonQuantity - 1))}
+                        onClick={() => { setAddonQtyDraft(null); setAddonQuantity(clampPacks(addonQuantity - 1)); }}
                         aria-label="Decrease quantity"
                         className="tf-btn tf-btn-secondary flex h-9 w-9 border border-gray-200 bg-white text-lg font-semibold text-gray-700 shadow-sm hover:bg-gray-50 active:scale-95 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-normal gap-0"
                       >
@@ -1909,15 +1758,21 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       </button>
                       <input
                         type="number"
-                        min="1"
-                        max={100}
-                        value={addonQuantity}
-                        onChange={(e) => setAddonQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+                        min={1}
+                        max={MAX_ADDON_PACKS}
+                        value={addonQtyDraft ?? addonQuantity}
+                        onChange={(e) => {
+                          setAddonQtyDraft(e.target.value);
+                          const n = parseInt(e.target.value, 10);
+                          if (!Number.isNaN(n)) setAddonQuantity(clampPacks(n));
+                        }}
+                        onBlur={() => setAddonQtyDraft(null)}
                         aria-label="Quantity"
+                        aria-describedby="addon-qty-hint"
                         className="w-14 border-none bg-transparent text-center tf-section-title tabular-nums outline-none"
                       />
                       <button
-                        onClick={() => setAddonQuantity(Math.min(100, addonQuantity + 1))}
+                        onClick={() => { setAddonQtyDraft(null); setAddonQuantity(clampPacks(addonQuantity + 1)); }}
                         aria-label="Increase quantity"
                         className="tf-btn tf-btn-secondary flex h-9 w-9 border border-gray-200 bg-white text-lg font-semibold text-gray-700 shadow-sm hover:bg-gray-50 active:scale-95 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-normal gap-0"
                       >
@@ -1932,13 +1787,20 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                       </div>
                     </div>
                   </div>
+                  {addonQtyDraft !== null && addonQtyDraft !== String(addonQuantity) && (
+                    <p role="status" className="mt-1.5 tf-hint">
+                      {(parseInt(addonQtyDraft, 10) || 0) > MAX_ADDON_PACKS
+                        ? `You can buy up to ${MAX_ADDON_PACKS} packs at a time — using ${MAX_ADDON_PACKS}.`
+                        : `Enter at least 1 pack — using ${addonQuantity}.`}
+                    </p>
+                  )}
                 </div>
 
                 {/* Over-quota notice: new units cover the existing overage first */}
                 {selectedAddonOverage && (
-                  <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3">
+                  <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive-line bg-destructive-subtle p-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/70 dark:bg-slate-900/40">
-                      <XCircle className="h-4 w-4 text-red-600" aria-hidden />
+                      <XCircle className="h-4 w-4 text-destructive" aria-hidden />
                     </span>
                     <div className="min-w-0 text-sm">
                       <p className="font-semibold text-gray-900 dark:text-slate-50">
@@ -1970,11 +1832,11 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-gray-500 dark:text-slate-400">Subtotal</span>
-                      <span className="font-medium tabular-nums text-gray-900 dark:text-slate-100">₹{(packPrice * addonQuantity).toFixed(2)}</span>
+                      <span className="font-medium tabular-nums text-gray-900 dark:text-slate-100">{formatInvoiceAmount(addonSubtotal)}</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-gray-500 dark:text-slate-400">GST (18%)</span>
-                      <span className="font-medium tabular-nums text-gray-900 dark:text-slate-100">₹{(packPrice * addonQuantity * 0.18).toFixed(2)}</span>
+                      <span className="text-gray-500 dark:text-slate-400">GST ({Math.round(ADDON_GST_RATE * 100)}%)</span>
+                      <span className="font-medium tabular-nums text-gray-900 dark:text-slate-100">{formatInvoiceAmount(addonGst)}</span>
                     </div>
                     <div className="mt-1 flex items-center justify-between border-t border-gray-200 pt-2 dark:border-slate-700">
                       <div>
@@ -1982,7 +1844,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                         <p className="tf-meta">Incl. all taxes</p>
                       </div>
                       <p className="text-xl font-bold tabular-nums tracking-tight text-gray-900 dark:text-slate-50 sm:text-2xl">
-                        ₹{(packPrice * addonQuantity * 1.18).toFixed(2)}
+                        {formatInvoiceAmount(addonTotal)}
                       </p>
                     </div>
                   </div>
@@ -2005,12 +1867,12 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </>
                 ) : paymentCaptured && addonPurchaseError ? (
                   <>
-                    <span>Payment Captured — Check Billing History</span>
+                    <span>Payment Captured — Check Add-on Purchases</span>
                   </>
                 ) : (
                   <>
                     <CreditCard className="h-4 w-4 flex-shrink-0" />
-                    <span>Pay ₹{(packPrice * addonQuantity * 1.18).toFixed(2)}</span>
+                    <span>Pay {formatInvoiceAmount(addonTotal)}</span>
                   </>
                 )}
               </Button>

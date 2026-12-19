@@ -10,6 +10,13 @@ function Progress({
   value,
   ...props
 }: React.ComponentProps<typeof ProgressPrimitive.Root>) {
+  // Drawn empty for one frame, then at its value: the fill grows in on first
+  // show (the transition below; none under reduced motion).
+  const [shown, setShown] = React.useState(false);
+  React.useEffect(() => {
+    const id = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(id);
+  }, []);
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
@@ -21,8 +28,8 @@ function Progress({
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="bg-primary h-full w-full flex-1 transition-all"
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
+        className="bg-primary h-full w-full flex-1 transition-all duration-700 ease-out motion-reduce:transition-none"
+        style={{ transform: `translateX(-${100 - (shown ? (value || 0) : 0)}%)` }}
       />
     </ProgressPrimitive.Root>
   );

@@ -10,7 +10,8 @@ import {
   CurrentQuestion,
   StartAssessmentResponse,
   AssessmentResult,
-  SubmitAnswerResponse
+  SubmitAnswerResponse,
+  CompleteAssessmentResponse
 } from '@/lib/services/candidateService';
 import { JobConsentScreen } from './JobConsentScreen';
 import { SystemCheck } from './SystemCheck';
@@ -18,6 +19,7 @@ import { AssessmentInterface } from './AssessmentInterface';
 import { AssessmentErrorBoundary } from './AssessmentErrorBoundary';
 import { ResultsScreen } from './ResultsScreen';
 import { LoadingScreen } from './LoadingScreen';
+import { ProctorIllustration } from './ProctorIllustration';
 /* The candidate flow's container — see the note on the constant. The HR
    Questions step below is the one assessment screen that already constrained
    itself, but at max-w-4xl/3xl, i.e. a third width in a five-step flow. */
@@ -70,6 +72,29 @@ interface FullscreenPromptScreenProps {
    *  tiles, so the prompt never asks for a share that will not happen. */
   screenShareRequired?: boolean;
 }
+
+const ASSESSMENT_STILL = (
+  <div aria-hidden className="relative mx-auto my-3 sm:my-4 w-full max-w-[180px] sm:max-w-[200px] aspect-[4/3]">
+    <div className="absolute inset-[4%] rounded-full bg-brand-blue/[0.07]" />
+    <div className="absolute inset-[16%] rounded-full bg-brand-blue/[0.07]" />
+    <div className="absolute left-[16%] right-[16%] top-[18%] h-[50%] rounded-lg border-[4px] border-brand-blue/70 bg-white shadow-md flex items-center justify-center">
+      <span className="w-9 h-9 rounded-lg bg-brand-blue text-white flex items-center justify-center shadow-lg shadow-brand-blue/30">
+        <Scan className="w-5 h-5" />
+      </span>
+    </div>
+    <div className="absolute left-1/2 -translate-x-1/2 top-[68%] w-4 h-[9%] bg-brand-blue/60" />
+    <div className="absolute left-1/2 -translate-x-1/2 top-[76%] w-16 h-1.5 rounded-full bg-brand-blue/70" />
+    <span className="absolute left-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
+      <Webcam className="w-4 h-4" />
+    </span>
+    <span className="absolute right-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
+      <Mic className="w-4 h-4" />
+    </span>
+    <span className="absolute right-[6%] top-[52%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-success">
+      <ShieldCheck className="w-4 h-4" />
+    </span>
+  </div>
+);
 
 function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, screenShareRequired = false }: FullscreenPromptScreenProps) {
   const [isEnteringFullscreen, setIsEnteringFullscreen] = useState(false);
@@ -134,28 +159,7 @@ function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, s
             </span>
           </div>
 
-          {/* Illustration — monitor with the fullscreen mark, flanked by the
-              camera, microphone and proctoring badges. */}
-          <div aria-hidden className="relative mx-auto my-3 sm:my-4 w-full max-w-[180px] sm:max-w-[200px] aspect-[4/3]">
-            <div className="absolute inset-[4%] rounded-full bg-brand-blue/[0.07]" />
-            <div className="absolute inset-[16%] rounded-full bg-brand-blue/[0.07]" />
-            <div className="absolute left-[16%] right-[16%] top-[18%] h-[50%] rounded-lg border-[4px] border-brand-blue/70 bg-white shadow-md flex items-center justify-center">
-              <span className="w-9 h-9 rounded-lg bg-brand-blue text-white flex items-center justify-center shadow-lg shadow-brand-blue/30">
-                <Scan className="w-5 h-5" />
-              </span>
-            </div>
-            <div className="absolute left-1/2 -translate-x-1/2 top-[68%] w-4 h-[9%] bg-brand-blue/60" />
-            <div className="absolute left-1/2 -translate-x-1/2 top-[76%] w-16 h-1.5 rounded-full bg-brand-blue/70" />
-            <span className="absolute left-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
-              <Webcam className="w-4 h-4" />
-            </span>
-            <span className="absolute right-[2%] top-[6%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
-              <Mic className="w-4 h-4" />
-            </span>
-            <span className="absolute right-[6%] top-[52%] w-9 h-9 rounded-full bg-white shadow-md flex items-center justify-center text-success">
-              <ShieldCheck className="w-4 h-4" />
-            </span>
-          </div>
+          <ProctorIllustration fallback={ASSESSMENT_STILL} />
 
           <h1 className="text-xl md:text-2xl font-bold text-gray-900 text-center lg:text-left">Start Assessment</h1>
           <p className="mt-1.5 tf-body-secondary text-center lg:text-left leading-relaxed">
@@ -224,18 +228,23 @@ function FullscreenPromptScreen({ onFullscreenReady, beforeFullscreen, notice, s
             disabled={isEnteringFullscreen}
             variant="primary"
             size="md"
-            className="w-full lg:mt-auto"
+            className="group w-full gap-0 lg:mt-auto"
           >
             {isEnteringFullscreen ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
                 Entering Fullscreen...
               </>
             ) : (
               <>
-                <Maximize2 className="w-4 h-4" />
-                <span className="sm:hidden">Enter Fullscreen &amp; Start</span>
-                <span className="hidden sm:inline">Enter Fullscreen &amp; Start Assessment</span>
+                <Maximize2 className="w-4 h-4 shrink-0 transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-150 group-disabled:scale-100 motion-reduce:transition-none" />
+                {/* On hover the label folds away (grid 1fr -> 0fr) so the icon glides to the middle and grows. */}
+                <span className="grid grid-cols-[1fr] transition-[grid-template-columns,opacity] duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:grid-cols-[0fr] group-hover:opacity-0 group-disabled:grid-cols-[1fr] group-disabled:opacity-100 motion-reduce:transition-none">
+                  <span className="min-w-0 overflow-hidden whitespace-nowrap pl-2">
+                    <span className="sm:hidden">Enter Fullscreen &amp; Start</span>
+                    <span className="hidden sm:inline">Enter Fullscreen &amp; Start Assessment</span>
+                  </span>
+                </span>
               </>
             )}
           </Button>
@@ -277,6 +286,9 @@ const HEARTBEAT_INTERVAL_MS = 10000;
 const assessmentTerminatedStorageKey = (token: string) => `tf_as_terminated_${token}`;
 
 const getHRCompletedKey = (token: string) => `assessment_hr_completed_${token}`;
+// HR answers typed so far, so a refresh on the HR step keeps them. Cleared
+// once they are saved.
+const getHRDraftKey = (token: string) => `assessment_hr_draft_${token}`;
 
 const markHRCompleted = (token: string) => {
   if (typeof window === 'undefined') return;
@@ -321,7 +333,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   const [step, setStep] = useState<AssessmentStep>('loading');
   const [error, setError] = useState<string | null>(null);
   const [isExpiredLink, setIsExpiredLink] = useState(false);
-  const [terminatedReason, setTerminatedReason] = useState<{ reason: string; message: string } | null>(null);
+  const [terminatedReason, setTerminatedReason] = useState<{ reason: string; message: string; at?: string } | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const screenRecorderRef = useRef<SegmentedRecorder | null>(null);
   const cameraRecorderRef = useRef<SegmentedRecorder | null>(null);
@@ -353,11 +365,27 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   const [currentQuestion, setCurrentQuestion] = useState<CurrentQuestion | null>(null);
   const [assessmentData, setAssessmentData] = useState<StartAssessmentResponse | null>(null);
   const [results, setResults] = useState<AssessmentResult | null>(null);
+  // The /complete response: submission time and answered count for the
+  // Completed screen.
+  const [completion, setCompletion] = useState<CompleteAssessmentResponse | null>(null);
   const [progress, setProgress] = useState({ answered: 0, total: 0, percent: 0 });
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [completingStuck, setCompletingStuck] = useState(false);
-  const [hrAnswers, setHrAnswers] = useState<Record<string, string>>({});
+  const [hrAnswers, setHrAnswers] = useState<Record<string, string>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const saved = sessionStorage.getItem(getHRDraftKey(token));
+      return saved ? JSON.parse(saved) : {};
+    } catch { return {}; }
+  });
   const [isSavingHRAnswers, setIsSavingHRAnswers] = useState(false);
+  // Saving the HR answers failed: shown on the HR step with a retry, instead
+  // of the error page (which dropped the candidate out of the flow).
+  const [hrSaveFailed, setHrSaveFailed] = useState(false);
+  useEffect(() => {
+    if (Object.keys(hrAnswers).length === 0) return;
+    try { sessionStorage.setItem(getHRDraftKey(token), JSON.stringify(hrAnswers)); } catch { /* storage unavailable */ }
+  }, [hrAnswers, token]);
   // Tracks whether the candidate still owes us a coding-language pick.
   // Set when /prepare responds with status='pending_lang_choice'. Consumed
   // in handleSystemCheckComplete — only after the system check passes do
@@ -1052,8 +1080,9 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
             console.log('[DEBUG] Assessment time expired - completing assessment');
             try {
               // Try to complete the assessment (scoring runs in background)
-              await candidateService.completeAssessment(token);
+              const completed = await candidateService.completeAssessment(token);
               if (!isMountedRef.current) return;
+              setCompletion(completed);
               setStepSafe('completed');
             } catch (completeError) {
               console.log('[DEBUG] Could not complete - trying to get results directly');
@@ -1259,16 +1288,24 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   const handleContinueFromHRQuestions = async () => {
     try {
       setIsSavingHRAnswers(true);
+      setHrSaveFailed(false);
       const hrQuestions = getHRQuestions();
 
-      await candidateService.saveHRAnswers(
-        token,
-        hrQuestions.map((question) => ({
-          question_text: question.text,
-          answer_type: question.type === 'Yes/No' ? 'yes_no' : question.type,
-          answer_text: hrAnswers[question.key] || '',
-        }))
-      );
+      try {
+        await candidateService.saveHRAnswers(
+          token,
+          hrQuestions.map((question) => ({
+            question_text: question.text,
+            answer_type: question.type === 'Yes/No' ? 'yes_no' : question.type,
+            answer_text: hrAnswers[question.key] || '',
+          }))
+        );
+      } catch (saveErr) {
+        console.error('[HR] Failed to save HR answers:', saveErr);
+        setHrSaveFailed(true);
+        return;
+      }
+      try { sessionStorage.removeItem(getHRDraftKey(token)); } catch { /* storage unavailable */ }
 
       markHRCompleted(token);
       await continueToAssessmentStart();
@@ -1588,14 +1625,21 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       // Restored to the NORMAL look in finally, never to a saved "previous" value:
       // an overlapping capture would otherwise save the hidden/white state and
       // restore to it, leaving the page stuck white until a refresh.
+      // No scrollbars in the frame: the vision check reads a page scrollbar as a docked app strip.
+      const scrollEls = [document.documentElement, document.body, page].filter(Boolean) as HTMLElement[];
+      const restorePage = () => {
+        if (card) card.style.visibility = '';
+        if (page) page.style.background = '';
+        scrollEls.forEach((el) => { el.style.overflow = ''; });
+      };
       if (card) card.style.visibility = 'hidden';
       if (page) page.style.background = 'var(--raw-ffffff)';
+      scrollEls.forEach((el) => { el.style.overflow = 'hidden'; });
       // WATCHDOG: puts the page back after 10s even if the capture never settles
       // and `finally` never runs — the blank must never outlive a few seconds.
       const watchdog = window.setTimeout(() => {
         console.warn('[ShareBar] capture watchdog fired — restoring the page');
-        if (card) card.style.visibility = '';
-        if (page) page.style.background = '';
+        restorePage();
       }, 10000);
       try {
         // Wait (bounded) for a frame that shows the white page - see grabFreshFrame.
@@ -1605,8 +1649,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
         return blob ? { blob, meta } : null;
       } finally {
         window.clearTimeout(watchdog);
-        if (card) card.style.visibility = '';
-        if (page) page.style.background = '';
+        restorePage();
       }
     } finally {
       source.close();
@@ -2241,7 +2284,8 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       const minPopup = new Promise((r) => setTimeout(r, 1500));
 
       try {
-        await Promise.all([candidateService.completeAssessment(token), minPopup]);
+        const [completed] = await Promise.all([candidateService.completeAssessment(token), minPopup]);
+        setCompletion(completed);
         console.log('[DEBUG] completeAssessment API called successfully');
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : String(err);
@@ -2275,8 +2319,9 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   // show the terminated page. The attempt is NOT scored (same as any exit).
   const handleAssessmentTerminated = useCallback((reason: string, message: string) => {
     if (stepRef.current === 'terminated' || stepRef.current === 'completing' || stepRef.current === 'completed') return;
-    setTerminatedReason({ reason, message });
-    try { localStorage.setItem(assessmentTerminatedStorageKey(token), JSON.stringify({ reason, message, at: new Date().toISOString() })); } catch { /* ignore */ }
+    const terminatedAt = new Date().toISOString();
+    setTerminatedReason({ reason, message, at: terminatedAt });
+    try { localStorage.setItem(assessmentTerminatedStorageKey(token), JSON.stringify({ reason, message, at: terminatedAt })); } catch { /* ignore */ }
     try {
       void candidateService.reportProctorEvent(token, {
         event_type: 'assessment_terminated',
@@ -2453,10 +2498,21 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       case 'loading':
         return <LoadingScreen message="Loading assessment..." />;
 
-      case 'terminated':
+      case 'terminated': {
+        // Which job and when — shown when known (the time is stored with the
+        // termination in this browser).
+        const endedAt = terminatedReason?.at ? new Date(terminatedReason.at) : null;
+        const terminatedRows = [
+          assessmentInfo?.jd_title ? { label: 'Job', value: assessmentInfo.jd_title } : null,
+          endedAt && !Number.isNaN(endedAt.getTime())
+            ? { label: 'Ended', value: endedAt.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) }
+            : null,
+        ].filter((r): r is { label: string; value: string } => r !== null);
         return (
-          <div className="min-h-dvh bg-gray-50 flex items-center justify-center p-4">
-            <div className="max-w-xl w-full bg-white rounded-2xl shadow-sm border border-destructive/30 p-8 text-center">
+          <div className="min-h-dvh flex flex-col bg-gray-50">
+            <CandidateHeader />
+            <main className="flex-1 flex items-center justify-center p-4">
+            <div className="max-w-xl w-full bg-white rounded-2xl shadow-sm border border-destructive/30 p-6 sm:p-8 text-center">
               <div className="w-16 h-16 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-5">
                 <AlertCircle className="w-8 h-8 text-destructive" />
               </div>
@@ -2467,12 +2523,24 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
               {terminatedReason?.message && (
                 <p className="text-sm text-destructive font-medium mb-6">Reason: {terminatedReason.message}</p>
               )}
+              {terminatedRows.length > 0 && (
+                <dl className="mb-6 mx-auto max-w-sm rounded-xl border border-gray-100 p-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-left text-sm">
+                  {terminatedRows.map((r) => (
+                    <div key={r.label} className="contents">
+                      <dt className="text-gray-500">{r.label}</dt>
+                      <dd className="font-medium text-gray-900 truncate" title={r.value}>{r.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               <p className="tf-body-muted">
                 This link can no longer be used. Please contact the recruiter if you believe this was a mistake.
               </p>
             </div>
+            </main>
           </div>
         );
+      }
 
       case 'error':
         return (
@@ -2564,6 +2632,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
 
     case 'hr_questions':
       const hrQuestions = getHRQuestions();
+      const hrAnsweredCount = hrQuestions.filter((q) => (hrAnswers[q.key] || '').trim() !== '').length;
       return (
         <div className={CANDIDATE_PAGE}>
           {/* Header + stepper: the shared pair. This step used to draw a bare
@@ -2610,6 +2679,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                               <button
                                 key={option}
                                 type="button"
+                                aria-pressed={selectedAnswer === option}
                                 onClick={() => {
                                   setHrAnswers((prev) => ({
                                     ...prev,
@@ -2619,12 +2689,15 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                                 /* The design system's `sm` button size (h-8, text-xs), not
                                    full-width halves — a two-word answer does not need a
                                    bar across the card. */
-                                className={`h-8 min-w-[4.5rem] px-4 rounded-lg border text-xs font-medium transition-all ${
+                                className={`h-8 min-w-[4.5rem] px-4 rounded-lg border text-xs font-medium inline-flex items-center justify-center gap-1 transition-all ${
                                   selectedAnswer === option
                                     ? 'border-gray-800 bg-gray-800 text-white'
                                     : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400'
                                 }`}
-                              >{option}</button>
+                              >
+                                {selectedAnswer === option && <Check className="w-3 h-3 shrink-0" aria-hidden />}
+                                {option}
+                              </button>
                             ))}
                           </div>
                         ) : (
@@ -2649,13 +2722,27 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
                 })}
               </div>
 
-            <div className="flex justify-end gap-3 pt-4 mt-5 border-t border-gray-100">
+            {hrSaveFailed && (
+              <div role="alert" className="mt-5 rounded-xl border border-destructive-line bg-destructive-subtle p-3 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-destructive shrink-0 mt-0.5" aria-hidden />
+                <p className="text-sm text-destructive-strong min-w-0">
+                  Couldn&apos;t save your answers. Check your connection and try again — nothing you typed is lost.
+                </p>
+              </div>
+            )}
+
+            {/* Count on the left, Continue on the right; stacked on phones,
+                Continue full width. */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 mt-5 border-t border-gray-100">
+              <span className="tf-badge self-start sm:self-auto shrink-0 bg-brand-blue/10 text-brand-blue tabular-nums">
+                {hrAnsweredCount} of {hrQuestions.length} answered
+              </span>
               <Button
                 type="button"
                 variant="primary"
                 onClick={handleContinueFromHRQuestions}
                 disabled={isSavingHRAnswers}
-                className="px-6"
+                className="px-6 max-sm:w-full"
               >
                 {isSavingHRAnswers ? 'Saving Answers...' : 'Continue to Assessment'}
               </Button>
@@ -2809,7 +2896,12 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     case 'completed':
       return (
         <>
-          <CompletedScreen />
+          <CompletedScreen
+            jobTitle={assessmentInfo?.jd_title}
+            submittedAt={completion?.completed_at ?? results?.completed_at}
+            answered={completion?.questions_answered}
+            total={completion?.total_questions}
+          />
           {/* Post-assessment feedback, layered OVER the completion screen so
               dismissing it leaves the candidate on the normal completion view.
               Shown only on genuine completion — never after a termination.
@@ -2854,7 +2946,11 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
   return (
     <>
       <CandidateHrStepProvider value={hasHrStep}>
-        {renderContent()}
+        {/* Each step fades in and rises 8px when it takes over. Keyed by the
+            step, so it plays once per step change. */}
+        <div key={step} className="animate-in fade-in slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none">
+          {renderContent()}
+        </div>
       </CandidateHrStepProvider>
       {step === 'assessment' && !useAdaptiveAssessmentMode && fullscreenStateSampled && !isFullscreenActive && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 z-[99] bg-black/90 flex items-center justify-center backdrop-blur-sm p-4">

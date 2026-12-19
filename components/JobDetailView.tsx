@@ -1,5 +1,6 @@
 'use client'
 
+import { loadJobScope, type JobScopeEntry } from '@/lib/services/aiInterviewJobScope';
 import { phoneCentredLeft } from '@/lib/hooks/useCenteredMenuOnPhone';
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Calendar, Users, Briefcase, X, CheckCircle, CheckCircle2, CheckSquare, Square, MoreVertical, Sparkles, UserPlus, ChevronDown, Upload, UserCheck, Phone, Building2, Clock, TrendingUp, Star, User as UserIcon, Ban, Archive, History, Edit, XCircle, RefreshCw, Trash2, Eye, Download, Brain, Lock, BarChart, BarChart3, MessageSquare, FileText, Search, Paperclip, Loader2, AlertCircle, Info, ArrowRight, Zap, ClipboardList, Video, FileDown } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
@@ -27,6 +28,7 @@ import ExtractedDataSummary from '@/components/jobs/ExtractedDataSummary';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { SortByControl } from '@/components/ui/select-all-menu';
 import ListPagination from '@/components/ListPagination';
 import TabEmptyState from '@/components/ui/tab-empty-state';
@@ -111,6 +113,7 @@ import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 // Legacy aliases — both now use the centralized IST formatter
 const formatToIST = formatIST;
@@ -1018,6 +1021,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   // than on mount — resolving it pages through the tenant's configs, which
   // isn't worth doing on every Job Details load for a tab most visits skip.
   const [aiInterviewConfig, setAiInterviewConfig] = useState<AIInterviewResponse | null>(null);
+  // Every interview version of this job: results of earlier versions stay listed.
+  const [aiInterviewJobScope, setAiInterviewJobScope] = useState<JobScopeEntry[] | null>(null);
   const [aiInterviewCount, setAiInterviewCount] = useState(0);
   /* The AI Interview Result tab's BADGE, the assessment rule: the table's
      record count while the tab is open, else what the table lists with no
@@ -1134,6 +1139,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       const liveConfig = await aiInterviewService.findLiveConfigForJd(job.id);
       if (isStale()) return;
       setAiInterviewConfig(liveConfig);
+      if (liveConfig) {
+        loadJobScope(liveConfig)
+          .then((scope) => { if (!isStale() && scope.length > 1) setAiInterviewJobScope(scope); })
+          .catch(() => { /* the live interview's own results still list */ });
+      }
 
       // Does this JD have an interview at all? A live one obviously counts; if
       // there isn't one, look for a draft. Gates Send Invite, which has nothing
@@ -2188,6 +2198,10 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      `?resume=` and cannot bounce straight back in: `pendingResumeId` is already
      null by then, so the restore above has nothing left to act on. */
   useEffect(() => {
+    /* The URL already names another job (Back / Forward, Previous / Next, a
+       version switch): the page is swapping this view out. Writing this view's
+       tab now would overwrite that history entry's own tab. */
+    if (searchParams.get('id') !== job.id) return;
     const openResume = viewingScoredResume
       ? scoredResumeId(viewingScoredResume)
       : pendingResumeId;
@@ -2204,7 +2218,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     else next.delete('resume');
     const query = next.toString();
     router.replace(`${pathname}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [activeTab, viewingScoredResume, pendingResumeId, searchParams, pathname, router]);
+  }, [activeTab, viewingScoredResume, pendingResumeId, searchParams, pathname, router, job.id]);
+  /* Another job's page, opened on the tab shown here (Previous / Next and the
+     version switch keep the tab). */
+  const jobHref = (id: string) =>
+    `/recruitment/job-details?id=${id}${activeTab === 'overview' ? '' : `&tab=${activeTab}`}`;
   const overviewSectionRef = useRef<HTMLDivElement | null>(null);
   const scoredResumesSectionRef = useRef<HTMLDivElement | null>(null);
   const aiInterviewResultsSectionRef = useRef<HTMLDivElement | null>(null);
@@ -2248,7 +2266,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     setShowVersionMenu(false);
     if (version.id === job.id) return;
 
-    router.push(`/recruitment/job-details?id=${version.id}`);
+    router.push(jobHref(version.id));
   };
 
   const handleShowOverview = () => {
@@ -2962,8 +2980,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           <RecordPager
             currentIndex={currentIndex}
             totalCount={totalCount}
-            onPrev={prevId ? () => router.push(`/recruitment/job-details?id=${prevId}`) : undefined}
-            onNext={nextId ? () => router.push(`/recruitment/job-details?id=${nextId}`) : undefined}
+            onPrev={prevId ? () => router.push(jobHref(prevId)) : undefined}
+            onNext={nextId ? () => router.push(jobHref(nextId)) : undefined}
           />
         }
       />
@@ -3622,7 +3640,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 {job.description ? (
                   <div>
                     <div className="markdown-content prose prose-sm max-w-none text-gray-700 dark:text-slate-300">
-                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{job.description
+                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{job.description
                         .replace(/#+\s*Certifications[\s\S]*?(?=\n#|\n\n#|$)/gi, (match) =>
                           match.toLowerCase().includes('none') || match.toLowerCase().includes('not required') || match.toLowerCase().includes('n/a') || match.trim().match(/^#+\s*Certifications\s*$/i) ? '' : match
                         )
@@ -3672,24 +3690,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             </div>
           </div>
 
-          {/* JD22 - Additional Details. Sits ABOVE the internal/assessment pair and full
-              width, because unlike those two this is part of the job as the CANDIDATE
-              sees it, not a recruiter-side annotation. Rendered only when the recruiter
-              filled it in (requirement 4), so an unused field costs no vertical space -
-              which is why it does not follow the "No ... provided" placeholder pattern
-              the two cards below use. */}
-          {job.additionalDetails && (
-            <div className="tf-card p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <h3 className="tf-row-name">Additional Details</h3>
-                <span className="text-xs text-success bg-success-subtle border border-success-line px-2 py-0.5 rounded">
-                  Visible to candidates
-                </span>
-              </div>
-              <p className="tf-body-secondary whitespace-pre-wrap">{job.additionalDetails}</p>
-            </div>
-          )}
-
           {/* Internal Recruiter Notes & Assessment Guidance - Side by Side.
               One column below `sm`, as in JDOverviewSections: two ~160px
               cards on a phone broke their headings across lines. */}
@@ -3728,8 +3728,9 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           </div>
 
           {/* Extracted Data Summary - the JD wizard Review step's format, shared
-              with every surface that shows it (components/jobs/ExtractedDataSummary). */}
-          {hasAnyExtractedData && (
+              with every surface that shows it (components/jobs/ExtractedDataSummary).
+              JD22 - Additional Details is shown inside it, not as its own card. */}
+          {(hasAnyExtractedData || job.additionalDetails) && (
             <ExtractedDataSummary
               mustHaveSkills={mustHaveSkills}
               niceToHaveSkills={niceToHaveSkills}
@@ -3751,6 +3752,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 overqualifiedNoNote: 'Experience more than 3 years above the maximum fails Experience',
               }}
               aiExtracted={job.creation_method === 'ai_generated'}
+              additionalDetails={job.additionalDetails}
             />
           )}
         </div>
@@ -4044,7 +4046,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </button>
                 </div>
                 <div className="bg-gray-200 dark:bg-slate-800 rounded-full h-2">
-                  <div className="bg-success h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.exactMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-success h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.exactMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
                 </div>
               </div>
               <div>
@@ -4061,7 +4063,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </button>
                 </div>
                 <div className="bg-gray-200 dark:bg-slate-800 rounded-full h-2">
-                  <div className="bg-brand-orange h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.partialMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-brand-orange h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.partialMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
                 </div>
               </div>
               <div>
@@ -4078,7 +4080,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                   </button>
                 </div>
                 <div className="bg-gray-200 dark:bg-slate-800 rounded-full h-2">
-                  <div className="bg-destructive h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.noMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none bg-destructive h-2 rounded-full" style={{ width: `${scoredResumesStats.total > 0 ? (scoredResumesStats.noMatch / scoredResumesStats.total * 100) : 0}%` }}></div>
                 </div>
               </div>
             </div>
@@ -4668,6 +4670,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               hideJobVersion
               formatCandidateName={formatCandidateFirstName}
               jdShortId={job.job_id}
+              jobScope={aiInterviewJobScope}
               /* Invite — beside More Filters, and on the no-results state. */
               toolbarActions={resultsInviteAction('interview', 'toolbar')}
               emptyStateAction={resultsInviteAction('interview', 'empty')}
@@ -5160,7 +5163,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
              job, so there is no single tracked version to fix: the popup
              shows its version cards. A send reloads the tracker. */
           inviteMoreDeniedReason="You do not have permission to invite candidates to an assessment"
-          onInviteMore={canInviteToAssessment && permissions.canCreateAssessments && canInviteJdAssessment ? () => {
+          onInviteMore={canInviteToAssessment && canInviteJdAssessment ? () => {
             // Its Add units leaves the page: the way back reopens this tracker.
             rememberTrackerForResult('assessment');
             setInviteDialog({
@@ -5468,7 +5471,6 @@ function AIMatchTabContent({
       if (typeof s.filterExperienceMin === 'number' || s.filterExperienceMin === '') setFilterExperienceMin(s.filterExperienceMin);
       if (typeof s.filterExperienceMax === 'number' || s.filterExperienceMax === '') setFilterExperienceMax(s.filterExperienceMax);
       if (typeof s.filterResumeVersion === 'string') setFilterResumeVersion(s.filterResumeVersion);
-      if (typeof s.filterScored === 'string') setFilterScored(s.filterScored);
       if (typeof s.filterUploadedBy === 'string') setFilterUploadedBy(s.filterUploadedBy);
       if (typeof s.filterUploadedFrom === 'string') setFilterUploadedFrom(s.filterUploadedFrom);
       if (typeof s.filterUploadedTo === 'string') setFilterUploadedTo(s.filterUploadedTo);
@@ -5990,6 +5992,7 @@ function AIMatchTabContent({
                   className="tf-input"
                 />
               </div>
+              <FilterRangeRow>
               <div>
                 <label className="block tf-label mb-1.5">Experience (min)</label>
                 <input
@@ -6010,6 +6013,7 @@ function AIMatchTabContent({
                   className="tf-input"
                 />
               </div>
+              </FilterRangeRow>
               <div>
                 <label className="block tf-label mb-1.5">Resume Version</label>
                 <SearchableSelect
@@ -6023,36 +6027,7 @@ function AIMatchTabContent({
                   ariaLabel="Resume Version"
                 />
               </div>
-              <div>
-                <label className="block tf-label mb-1.5">Scored Status</label>
-                <SearchableSelect
-                  className="w-full"
-                  value={moreDraft.scored}
-                  onChange={(val) => setMoreDraft((d) => ({ ...d, scored: val }))}
-                  options={[
-                    { value: 'scored', label: 'Scored' },
-                    { value: 'not_scored', label: 'Not Scored' },
-                  ]}
-                  allLabel="All Statuses"
-                  placeholder="All Statuses"
-                  searchPlaceholder="Search status..."
-                  ariaLabel="Scored Status"
-                />
-              </div>
-              <div>
-                <label className="block tf-label mb-1.5">Uploaded By</label>
-                <SearchableSelect
-                  className="w-full"
-                  value={moreDraft.uploadedBy}
-                  onChange={(val) => setMoreDraft((d) => ({ ...d, uploadedBy: val }))}
-                  options={uploadedByOptions}
-                  allLabel="All Uploaders"
-                  placeholder="All Uploaders"
-                  searchPlaceholder="Search uploader..."
-                  ariaLabel="Uploaded By"
-                />
-              </div>
-              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <FilterRangeRow>
                 <div className="min-w-0">
                   <label htmlFor="ai-match-uploaded-from" className="block tf-label mb-1.5">Uploaded From</label>
                   <DateField
@@ -6073,6 +6048,19 @@ function AIMatchTabContent({
                     onChange={(v) => setMoreDraft((d) => ({ ...d, uploadedTo: v }))}
                   />
                 </div>
+              </FilterRangeRow>
+              <div>
+                <label className="block tf-label mb-1.5">Uploaded By</label>
+                <SearchableSelect
+                  className="w-full"
+                  value={moreDraft.uploadedBy}
+                  onChange={(val) => setMoreDraft((d) => ({ ...d, uploadedBy: val }))}
+                  options={uploadedByOptions}
+                  allLabel="All Uploaders"
+                  placeholder="All Uploaders"
+                  searchPlaceholder="Search uploader..."
+                  ariaLabel="Uploaded By"
+                />
               </div>
             </div>
             {/* Active filter tags as the popup's last line — phones / tablets only. */}
@@ -6364,7 +6352,7 @@ function AIMatchTabContent({
                       <div className="flex items-center gap-2">
                         <div className="flex-1 bg-gray-200 dark:bg-slate-700 rounded-full h-1.5">
                           <div
-                            className={`h-1.5 rounded-full ${
+                            className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full ${
                               candidate.matchScore >= 70 ? 'bg-success' :
                               candidate.matchScore >= 45 ? 'bg-warning' : 'bg-destructive'
                             }`}

@@ -211,7 +211,7 @@ export default function UploadHistoryPanel({ records, onClose, currentSource }: 
                       </div>
                       <div className="h-1.5 sm:h-2 bg-gray-200 rounded-full overflow-hidden">
                         <div
-                          className={`h-full transition-all ${
+                          className={`animate-bar-grow origin-left motion-reduce:animate-none h-full transition-all ${
                             successRate === 100 ? 'bg-green-500' :
                             successRate >= 70 ? 'bg-brand-blue' :
                             'bg-red-500'

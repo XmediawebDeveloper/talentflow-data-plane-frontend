@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 /**
  * The wait while the cluster generator runs.
@@ -30,7 +31,10 @@ const STAGE_MS = 6000;
 /** The element the Clusters page scrolls to when generation starts. */
 export const CLUSTER_GENERATING_ID = 'ai-interview-cluster-generating';
 
-export default function ClusterGeneratingState() {
+export default function ClusterGeneratingState({ onCancel }: {
+  /** Stop waiting and give the page back its previous clusters. */
+  onCancel?: () => void;
+} = {}) {
   const [stage, setStage] = useState(0);
 
   useEffect(() => {
@@ -53,7 +57,7 @@ export default function ClusterGeneratingState() {
     >
       <div className="mx-auto w-full max-w-3xl px-2 text-center">
         <div className="w-16 h-16 rounded-full bg-brand-blue/5 ring-1 ring-brand-blue/10 flex items-center justify-center mx-auto">
-          <Loader2 className="w-8 h-8 animate-spin text-brand-blue" />
+          <Loader2 className="w-8 h-8 animate-spin motion-reduce:animate-none text-brand-blue" />
         </div>
 
         <h2 className="mt-5 tf-section-title sm:text-xl tracking-tight">
@@ -73,7 +77,7 @@ export default function ClusterGeneratingState() {
               <div key={s.key} className="flex items-start">
                 <div className="flex flex-col items-center gap-2 w-16 sm:w-32">
                   <span
-                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors duration-500 ${
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors duration-500 motion-reduce:transition-none ${
                       done || current
                         ? 'bg-brand-blue text-white shadow-sm shadow-brand-blue/30'
                         : 'bg-slate-200 text-transparent'
@@ -86,7 +90,7 @@ export default function ClusterGeneratingState() {
                     ) : null}
                   </span>
                   <span
-                    className={`text-xs leading-tight transition-colors duration-500 ${
+                    className={`text-xs leading-tight transition-colors duration-500 motion-reduce:transition-none ${
                       done || current ? 'text-brand-blue font-medium' : 'text-gray-500'
                     }`}
                   >
@@ -96,7 +100,7 @@ export default function ClusterGeneratingState() {
                 {!isLast && (
                   <div className="mt-3.5 h-0.5 w-2 sm:w-12 rounded-full bg-slate-200 overflow-hidden flex-shrink-0">
                     <div
-                      className={`h-full bg-brand-blue rounded-full transition-all duration-700 ${
+                      className={`h-full bg-brand-blue rounded-full transition-all duration-700 motion-reduce:transition-none ${
                         done ? 'w-full' : 'w-0'
                       }`}
                     />
@@ -106,6 +110,14 @@ export default function ClusterGeneratingState() {
             );
           })}
         </div>
+
+        {onCancel && (
+          <div className="mt-8 flex justify-center">
+            <Button variant="secondary" size="md" onClick={onCancel}>
+              Cancel
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

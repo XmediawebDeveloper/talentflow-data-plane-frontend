@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, SlidersHorizontal } from 'lucide-react';
+import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, Camera, Trash2, Phone, Globe, Clock, AlertCircle } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
+import SettingsPageHeader, { SettingsEmbedContext } from '@/components/settings/SettingsPageHeader';
 // Workspace & admin pages — rendered inline in the right panel (they keep their own routes too).
 import PermissionsPage from '@/app/(dashboard)/settings/permissions/page';
 import ApiManagementPage from '@/app/(dashboard)/settings/api-management/page';
@@ -57,9 +57,40 @@ const prettyRoleName = (role?: string) =>
 const errorMessage = (error: unknown, fallback: string) =>
   (error instanceof Error && error.message) || fallback;
 
+// Ticks every 15s so the "local time in this zone" line stays current. The server
+// snapshot is 0, so nothing time-dependent is rendered before hydration.
+const CLOCK_STEP_MS = 15_000;
+const subscribeClock = (onTick: () => void) => {
+  const id = setInterval(onTick, CLOCK_STEP_MS);
+  return () => clearInterval(id);
+};
+const clockSnapshot = () => Math.floor(Date.now() / CLOCK_STEP_MS);
+
+// One titled group of fields on My Profile (Personal info / Account / Preferences).
+function ProfileSection({ icon: Icon, title, description, children }: {
+  icon: typeof User;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="py-5 first:pt-0 last:pb-0 sm:py-6">
+      <div className="mb-4 flex items-start gap-2.5">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
+          <Icon aria-hidden="true" className="h-4 w-4 text-brand-blue" />
+        </div>
+        <div className="min-w-0">
+          <h3 className="tf-row-title">{title}</h3>
+          <p className="tf-meta mt-0.5">{description}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export default function Settings() {
   const { user, logout, hasPermission, hasPermissionCode, isTenantAdmin, refreshUser } = useAuth();
-  const router = useRouter();
   const [activeTab, setActiveTab] = useState('profile');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -105,6 +136,11 @@ export default function Settings() {
   // Browser-only value; the server render shows the generic text instead of its own zone.
   const detectedTimeZone = useSyncExternalStore(noopSubscribe, browserTimeZone, () => 'your browser time zone');
   const isAvatarDirty = avatarUrl !== savedAvatarUrl;
+  // Inline field errors: shown once a field was left, or after a Save attempt.
+  const [nameTouched, setNameTouched] = useState(false);
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const [triedSave, setTriedSave] = useState(false);
+  const clockTick = useSyncExternalStore(subscribeClock, clockSnapshot, () => 0);
 
   const [settings, setSettings] = useState<UserSettingsUpdate>({
     email_new_applicant: true,
@@ -145,7 +181,24 @@ export default function Settings() {
   const isProfileDirty = isAvatarDirty || (Object.keys(emptyProfile) as (keyof typeof emptyProfile)[])
     .some(k => (profileData[k] || '') !== savedProfile[k]);
   // Unsaved My Profile changes: browser prompt on reload / close, Leave dialog (below) on in-app links.
-  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave } = useLeaveGuard(isProfileDirty);
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave, leave: leavePage } = useLeaveGuard(isProfileDirty);
+
+  const nameError = (profileData.full_name || '').trim() ? null : 'Full name is required';
+  const shownNameError = (nameTouched || triedSave) ? nameError : null;
+  const shownPhoneError = (phoneTouched || triedSave) ? phoneError(profileData.phone) : null;
+  const resetProfileErrors = () => { setNameTouched(false); setPhoneTouched(false); setTriedSave(false); };
+  // Current time in the selected zone (or the detected one for Auto-detect).
+  const localTimeLabel = useMemo(() => {
+    if (!clockTick) return null;
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+        timeZone: profileData.timezone || detectedTimeZone,
+      }).format(new Date(clockTick * CLOCK_STEP_MS));
+    } catch {
+      return null;
+    }
+  }, [clockTick, profileData.timezone, detectedTimeZone]);
 
   useEffect(() => {
     const loadData = async () => {
@@ -224,6 +277,7 @@ export default function Settings() {
   const handleSaveProfile = async () => {
     const problem = validateProfile();
     if (problem) {
+      setTriedSave(true);
       toast.error(problem);
       return;
     }
@@ -245,6 +299,7 @@ export default function Settings() {
       setSavedProfile(form);
       setAvatarUrl(updated.avatar_url || null);
       setSavedAvatarUrl(updated.avatar_url || null);
+      resetProfileErrors();
       setSaveSuccess(true);
       toast.success('Profile updated');
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -373,10 +428,10 @@ export default function Settings() {
   // permission gate); its panel code is kept so it can be re-enabled.
   const tabs: { id: string; label: string; icon: typeof User; visible: boolean; hidden?: boolean; deniedMessage?: string }[] = [
     { id: 'profile', label: 'My Profile', icon: User, visible: true },
-    { id: 'notifications', label: 'Notifications', icon: Bell, visible: true },
+    { id: 'notifications', label: 'Notifications', icon: Bell, visible: true, hidden: true },
     { id: 'job-preferences', label: 'Job Preferences', icon: Briefcase, visible: canAccessJobPreferences, hidden: true, deniedMessage: 'You do not have permission to access Job Preferences' },
     { id: 'workflow', label: 'Workflow', icon: Filter, visible: canAccessWorkflow, hidden: true, deniedMessage: 'You do not have permission to access Workflow settings' },
-    { id: 'privacy', label: 'Privacy & Security', icon: Shield, visible: true },
+    { id: 'privacy', label: 'Privacy & Security', icon: Shield, visible: true, hidden: true },
     { id: 'appearance', label: 'Appearance', icon: Palette, visible: true, hidden: true },
     { id: 'change-password', label: 'Change Password', icon: KeyRound, visible: true, hidden: true },
   ];
@@ -390,8 +445,9 @@ export default function Settings() {
   const adminSettingsLinks: { id: string; label: string; icon: typeof User; href: string; visible: boolean; hidden?: boolean; deniedMessage: string }[] = [
     { id: 'permissions', label: 'Permissions & Roles', icon: Shield, href: '/settings/permissions', visible: isTenantAdmin || hasPermission('canViewRoles'), hidden: true, deniedMessage: 'You do not have permission to view roles and permissions' },
     { id: 'api-management', label: 'API Management', icon: Key, href: '/settings/api-management', visible: isTenantAdmin || hasPermission('canViewApiManagement'), deniedMessage: 'You do not have permission to view API management', hidden: true },
-    { id: 'security', label: 'Security Settings', icon: Lock, href: '/settings/security', visible: isTenantAdmin || hasPermission('canViewSecuritySettings'), deniedMessage: 'You do not have permission to view security settings' },
-    { id: 'branding', label: 'Branding & White Label', icon: Palette, href: '/settings/branding', visible: isTenantAdmin || hasPermission('canViewBranding'), deniedMessage: 'You do not have permission to view branding settings' },
+    // Everyone: it holds their own password, 2FA and sessions (org-wide SSO inside is still permission-gated).
+    { id: 'security', label: 'Security Settings', icon: Lock, href: '/settings/security', visible: true, deniedMessage: 'You do not have permission to view security settings' },
+    { id: 'branding', label: 'Branding & White Label', icon: Palette, href: '/settings/branding', visible: isTenantAdmin || hasPermission('canViewBranding'), hidden: true, deniedMessage: 'You do not have permission to view branding settings' },
     { id: 'legal', label: 'Legal & Compliance', icon: ScrollText, href: '/settings/legal', visible: isTenantAdmin || hasPermission('canManageSettings'), deniedMessage: 'You do not have permission to view legal & compliance settings' },
   ];
   const shownAdminSettingsLinks = adminSettingsLinks.filter(link => !link.hidden);
@@ -416,6 +472,20 @@ export default function Settings() {
       if (typeof s.activeTab === 'string') setActiveTab(s.activeTab);
     },
   );
+
+  // Personal page header (saved values only).
+  const headerName = savedProfile.full_name.trim() || profileData.email || user?.email || 'Your account';
+  const headerEmail = profileData.email || user?.email || '';
+  const headerInitials = (savedProfile.full_name.trim() || headerEmail || 'U')
+    .split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase();
+  const headerJob = [savedProfile.job_title.trim(), savedProfile.department.trim()].filter(Boolean).join(' · ');
+  const canChangePhoto = !isAvatarBusy && !profileLoadError;
+  // Header photo: go to My Profile (where the preview and Save are) and open the picker.
+  // The input is page-level, so this click stays a user gesture.
+  const openPhotoPicker = () => {
+    setActiveTab('profile');
+    if (canChangePhoto) avatarInputRef.current?.click();
+  };
 
   if (isLoading) {
     return (
@@ -459,15 +529,37 @@ export default function Settings() {
 
               <div className="flex-1">
                 <div className="tf-card-soft p-4 sm:p-5">
-                  <div className="mb-6 space-y-2">
-                    <Skeleton className="h-6 w-40" />
-                    <Skeleton className="h-4 w-72 max-w-full" />
+                  {/* Same shape as My Profile: header card, then grouped field sections. */}
+                  <div className="mb-4 sm:mb-6 tf-card-soft overflow-hidden">
+                    <div className="h-16 sm:h-20 bg-brand-blue/5" />
+                    <div className="-mt-10 sm:-mt-12 px-4 sm:px-6 pb-4 sm:pb-5 flex flex-col items-center gap-4 sm:flex-row sm:items-end">
+                      <Skeleton className="h-24 w-24 shrink-0 rounded-full ring-4 ring-white dark:ring-[var(--surface)]" />
+                      <div className="flex w-full flex-1 flex-col items-center gap-2 sm:items-start sm:pb-1">
+                        <Skeleton className="h-3 w-20" />
+                        <Skeleton className="h-6 w-44" />
+                        <Skeleton className="h-4 w-56 max-w-full" />
+                      </div>
+                      <Skeleton className="h-8 w-32 rounded-lg sm:mb-1" />
+                    </div>
                   </div>
-                  <div className="tf-grid-2">
-                    {Array.from({ length: 6 }).map((_, i) => (
-                      <div key={i} className="space-y-2">
-                        <Skeleton className="h-3.5 w-24" />
-                        <Skeleton className="h-10 w-full rounded-lg" />
+                  <div className="divide-y divide-gray-200 dark:divide-slate-700">
+                    {Array.from({ length: 3 }).map((_, section) => (
+                      <div key={section} className="py-5 first:pt-0 last:pb-0 sm:py-6">
+                        <div className="mb-4 flex items-start gap-2.5">
+                          <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-4 w-28" />
+                            <Skeleton className="h-3 w-56 max-w-full" />
+                          </div>
+                        </div>
+                        <div className="tf-grid-2">
+                          {Array.from({ length: section === 2 ? 1 : 2 }).map((_, i) => (
+                            <div key={i} className="space-y-2">
+                              <Skeleton className="h-3.5 w-24" />
+                              <Skeleton className="h-9 w-full rounded-lg" />
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -489,15 +581,67 @@ export default function Settings() {
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings' }]} />
 
-      {/* Header panel — design-flow gray header (icon tile + title + subtitle) */}
-      <div className="mb-4 sm:mb-6 flex flex-col gap-4 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-4 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">
-            <SlidersHorizontal className="h-5 w-5 text-brand-blue" />
-          </div>
-          <div>
-            <h1 className="tf-page-title">Profile Settings</h1>
-            <p className="mt-0.5 tf-body-secondary">Manage your personal preferences, notifications, and workflow defaults.</p>
+      {/* Personal header — the signed-in user's photo, name, email and role.
+          Uses the SAVED profile, so it changes on Save Changes, not while typing. */}
+      <div className="mb-4 sm:mb-6 overflow-hidden rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
+        <div className="flex flex-col items-center gap-4 bg-gradient-to-r from-brand-blue/10 via-brand-blue/[0.03] to-transparent p-4 text-center sm:flex-row sm:items-center sm:p-5 sm:text-left">
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            className="hidden"
+            onChange={handleAvatarSelected}
+          />
+          <button
+            type="button"
+            onClick={openPhotoPicker}
+            disabled={!canChangePhoto}
+            aria-label={savedAvatarUrl ? 'Change profile picture' : 'Upload profile picture'}
+            title={savedAvatarUrl ? 'Change photo' : 'Upload photo'}
+            className="group relative h-16 w-16 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+          >
+            {savedAvatarUrl ? (
+              <img
+                src={savedAvatarUrl}
+                alt=""
+                className="h-16 w-16 rounded-full object-cover shadow-md shadow-brand-blue/10 ring-4 ring-white dark:ring-[var(--surface)]"
+              />
+            ) : (
+              <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-blue/10 text-2xl font-semibold text-brand-blue shadow-md shadow-brand-blue/10 ring-4 ring-white dark:ring-[var(--surface)]">
+                {headerInitials}
+              </span>
+            )}
+            <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100 group-disabled:opacity-0">
+              {isAvatarBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Camera className="h-5 w-5" />}
+            </span>
+            {/* Always-visible badge: touch screens have no hover. */}
+            <span aria-hidden="true" className="pointer-events-none absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-brand-blue text-white ring-2 ring-white dark:ring-[var(--surface)]">
+              <Camera className="h-3 w-3" />
+            </span>
+          </button>
+          <div className="min-w-0 max-w-full flex-1">
+            <p className="tf-meta font-semibold uppercase tracking-[0.1em]">Account settings</p>
+            <h1 className="tf-page-title mt-0.5 truncate" title={headerName}>{headerName}</h1>
+            <div className="mt-1.5 flex flex-col items-center gap-1.5 sm:flex-row sm:flex-wrap sm:gap-3">
+              {headerEmail && (
+                <span className="flex min-w-0 max-w-full items-center gap-1.5 tf-body-secondary">
+                  <Mail aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500" />
+                  <span className="truncate" title={headerEmail}>{headerEmail}</span>
+                </span>
+              )}
+              {(user?.roleDisplay || user?.role) && (
+                <span className="tf-badge shrink-0 bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15">
+                  <Shield aria-hidden="true" className="h-3.5 w-3.5" />
+                  {user?.roleDisplay || prettyRoleName(user?.role)}
+                </span>
+              )}
+              {headerJob && (
+                <span className="flex min-w-0 max-w-full items-center gap-1.5 tf-body-secondary">
+                  <Briefcase aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-500" />
+                  <span className="truncate" title={headerJob}>{headerJob}</span>
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -507,7 +651,7 @@ export default function Settings() {
       <div>
       <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
         <div className="w-full lg:w-64 flex-shrink-0">
-          <div className="tf-card-soft p-2 lg:sticky lg:top-8">
+          <div className="tf-card-soft p-2 lg:sticky lg:top-16">
             {/* Phones / tablets: the items wrap at their own width. They were
                 full-width in a sideways scroller, so only "My Profile" showed
                 and the other sections were unreachable without a swipe. */}
@@ -522,7 +666,7 @@ export default function Settings() {
                     aria-disabled={locked}
                     aria-current={activeTab === tab.id ? 'page' : undefined}
                     title={locked ? (tab.deniedMessage || PERMISSION_DENIED_MESSAGE) : undefined}
-                    className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                    className={`max-lg:grow lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                       locked
                         ? 'text-gray-400 cursor-not-allowed opacity-60'
                         : activeTab === tab.id
@@ -540,9 +684,6 @@ export default function Settings() {
               {shownAdminSettingsLinks.length > 0 && (
                 <>
                   <div className="hidden lg:block my-1.5 border-t border-gray-100 dark:border-slate-700/60" />
-                  <span className="hidden lg:block px-4 pb-1 text-2xs font-semibold text-gray-500 dark:text-slate-500 uppercase tracking-[0.1em]">
-                    Workspace &amp; Admin
-                  </span>
                   {shownAdminSettingsLinks.map((link) => {
                     const Icon = link.icon;
                     const locked = !link.visible;
@@ -554,7 +695,7 @@ export default function Settings() {
                         aria-disabled={locked}
                         title={locked ? link.deniedMessage : undefined}
                         aria-current={activeTab === link.id ? 'page' : undefined}
-                        className={`lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
+                        className={`max-lg:grow lg:w-full flex items-center gap-3 px-4 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap flex-shrink-0 lg:flex-shrink ${
                           locked
                             ? 'text-gray-400 cursor-not-allowed opacity-60'
                             : activeTab === link.id
@@ -593,6 +734,7 @@ export default function Settings() {
                 outer padding and card wrapper (main → div.mx-auto → div.bg-white)
                 so it sits flush inside this panel. Modals (div.fixed) are untouched. */}
             {isAdminTab && (
+              <SettingsEmbedContext.Provider value={true}>
               <section
                 className="
                   [&_[data-slot=breadcrumb]]:hidden
@@ -616,20 +758,89 @@ export default function Settings() {
                 {activeTab === 'security' && <SecurityPage />}
                 {activeTab === 'legal' && <LegalCompliancePage />}
               </section>
+              </SettingsEmbedContext.Provider>
             )}
 
             {activeTab === 'profile' && (
               <div>
-                <section className="mb-4 sm:mb-6 tf-card-soft p-4 sm:p-6">
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
-                      <User className="h-5 w-5 text-brand-blue" />
+                <SettingsEmbedContext.Provider value={true}>
+                  <SettingsPageHeader
+                    className="mb-4 sm:mb-6"
+                    icon={User}
+                    title="My Profile"
+                    description="Your name, photo, contact details and personal preferences."
+                  />
+                </SettingsEmbedContext.Provider>
+                {/* Header card — avatar (click/hover to change), name, email and role at a glance.
+                    Phones: avatar centred on top; from sm: avatar left, photo actions right. */}
+                <section className="mb-4 sm:mb-6 tf-card-soft overflow-hidden">
+                  <div aria-hidden="true" className="h-16 sm:h-20 bg-gradient-to-r from-brand-blue/15 via-brand-blue/5 to-transparent" />
+                  <div className="-mt-10 sm:-mt-12 px-4 sm:px-6 pb-4 sm:pb-5 flex flex-col items-center gap-4 text-center sm:flex-row sm:flex-wrap sm:items-end sm:text-left xl:flex-nowrap">
+                    <div className="relative shrink-0">
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt="Profile picture"
+                          className="w-24 h-24 rounded-full object-cover shadow-md shadow-brand-blue/10 ring-4 ring-white dark:ring-[var(--surface)]"
+                        />
+                      ) : (
+                        <div className="w-24 h-24 rounded-full bg-brand-blue/10 text-brand-blue flex items-center justify-center shadow-md shadow-brand-blue/10 ring-4 ring-white dark:ring-[var(--surface)] text-3xl font-semibold">
+                          {profileData.full_name?.trim().split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'U'}
+                        </div>
+                      )}
+                      <IconButton bare label={avatarUrl ? 'Change profile picture' : 'Upload profile picture'}
+                        type="button"
+                        disabled={isAvatarBusy || !!profileLoadError}
+                        onClick={() => avatarInputRef.current?.click()}
+                        className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity duration-150 motion-reduce:transition-none hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:hover:opacity-0"
+                      >
+                        {isAvatarBusy ? <Loader2 className="h-6 w-6 animate-spin" /> : <Camera className="h-6 w-6" />}
+                      </IconButton>
+                      {/* Always-visible camera badge: touch screens have no hover. */}
+                      <span aria-hidden="true" className="pointer-events-none absolute bottom-0.5 right-0.5 flex h-7 w-7 items-center justify-center rounded-full bg-brand-blue text-white ring-2 ring-white dark:ring-[var(--surface)]">
+                        <Camera className="h-3.5 w-3.5" />
+                      </span>
                     </div>
-                    <div>
-                      <h2 className="tf-page-title">My Profile</h2>
-                      <p className="mt-2 max-w-2xl tf-body-secondary">Update your personal information and recruiter profile</p>
+
+                    {/* Name, email and role are in the page header above; this card is for the photo. */}
+                    <div className="min-w-0 max-w-full flex-1 sm:pb-1">
+                      <h3 className="tf-row-title">Profile photo</h3>
+                      <p className="mt-1 tf-body-secondary">Shown in the header and to your team.</p>
+                    </div>
+
+                    <div className="flex flex-col items-center gap-1 sm:basis-full sm:items-start sm:pb-1 xl:basis-auto xl:items-end">
+                      <div className="flex flex-wrap justify-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={isAvatarBusy || !!profileLoadError}
+                          onClick={() => avatarInputRef.current?.click()}
+                          icon={isAvatarBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                        >
+                          {avatarUrl ? 'Change photo' : 'Upload photo'}
+                        </Button>
+                        {avatarUrl && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={isAvatarBusy || !!profileLoadError}
+                            onClick={() => setAvatarUrl(null)}
+                            icon={<Trash2 className="w-4 h-4" />}
+                          >
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                      <p className="tf-meta">JPG or PNG, up to 10 MB</p>
                     </div>
                   </div>
+                  {isAvatarDirty && (
+                    <p className="px-4 sm:px-6 pb-4 tf-meta !text-brand-orange-deep text-center sm:text-left">
+                      {avatarUrl ? 'New photo not saved yet — click Save Changes.' : 'Photo will be removed when you click Save Changes.'}
+                    </p>
+                  )}
                 </section>
 
                 {profileLoadError && (
@@ -641,113 +852,92 @@ export default function Settings() {
                   </div>
                 )}
 
-                <fieldset disabled={!!profileLoadError}>
-                  <div className="mb-8 pb-8 border-b border-gray-200 dark:border-slate-700">
-                    <Label className="mb-3">Profile Picture</Label>
-                    <div className="flex flex-col sm:flex-row items-center gap-4">
-                      {avatarUrl ? (
-                        <img
-                          src={avatarUrl}
-                          alt="Profile picture"
-                          className="w-20 h-20 rounded-full object-cover shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0"
-                        />
-                      ) : (
-                        <div className="w-20 h-20 rounded-full bg-brand-blue/10 text-brand-blue flex items-center justify-center shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15 text-2xl font-semibold flex-shrink-0">
-                          {profileData.full_name?.trim().split(/\s+/).map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'U'}
+                <fieldset disabled={!!profileLoadError} className="divide-y divide-gray-200 dark:divide-slate-700">
+                  <ProfileSection icon={User} title="Personal info" description="Your name and how teammates can reach you.">
+                    <div className="tf-grid-2">
+                      <div>
+                        <Label htmlFor="profile-full-name" className="mb-1.5">Full Name <span className="text-red-500">*</span></Label>
+                        <div className="relative">
+                          <User aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+                          <Input
+                            id="profile-full-name"
+                            type="text"
+                            value={profileData.full_name || ''}
+                            maxLength={255}
+                            placeholder="Your full name"
+                            aria-invalid={!!shownNameError}
+                            aria-describedby={shownNameError ? 'profile-full-name-error' : undefined}
+                            onBlur={() => setNameTouched(true)}
+                            onChange={(e) => setProfileData({ ...profileData, full_name: e.target.value })}
+                            className="pl-9"
+                          />
                         </div>
-                      )}
-                      <div className="text-center sm:text-left">
-                        <input
-                          ref={avatarInputRef}
-                          type="file"
-                          accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                          className="hidden"
-                          onChange={handleAvatarSelected}
-                        />
-                        <div className="flex flex-wrap gap-2 justify-center sm:justify-start">
-                          <Button
-                            type="button"
-                            variant="primary"
-                            size="sm"
-                            disabled={isAvatarBusy}
-                            onClick={() => avatarInputRef.current?.click()}
-                            icon={isAvatarBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : undefined}
-                          >
-                            {avatarUrl ? 'Change photo' : 'Upload photo'}
-                          </Button>
-                          {avatarUrl && (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={isAvatarBusy}
-                              onClick={() => setAvatarUrl(null)}
-                            >
-                              Remove
-                            </Button>
-                          )}
+                        {shownNameError && (
+                          <p id="profile-full-name-error" className="mt-1 flex items-center gap-1 text-xs text-destructive">
+                            <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{shownNameError}
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <Label className="mb-1.5 flex items-center gap-1.5">
+                          <Phone aria-hidden="true" className="h-4 w-4 text-gray-500" />Phone Number
+                        </Label>
+                        {/* focusout bubbles, so this marks the phone field touched when focus leaves it. */}
+                        <div onBlur={() => setPhoneTouched(true)}>
+                          <CountryPhoneInput
+                            value={profileData.phone || ''}
+                            onChange={(phone) => setProfileData({ ...profileData, phone })}
+                            className={shownPhoneError ? 'border-destructive ring-[3px] ring-destructive/20 dark:ring-destructive/40' : undefined}
+                          />
                         </div>
-                        <p className="tf-meta mt-2">JPG or PNG, up to 10 MB</p>
-                        {isAvatarDirty && (
-                          <p className="tf-meta mt-1 !text-brand-orange-deep">
-                            {avatarUrl ? 'New photo not saved yet — click Save Changes.' : 'Photo will be removed when you click Save Changes.'}
+                        {shownPhoneError && (
+                          <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
+                            <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />{shownPhoneError}
                           </p>
                         )}
                       </div>
                     </div>
-                  </div>
+                  </ProfileSection>
 
-                  <div className="space-y-6">
+                  <ProfileSection icon={Lock} title="Account" description="Managed by your organization — these can't be edited here.">
                     <div className="tf-grid-2">
                       <div>
-                        <Label className="mb-1.5">Full Name <span className="text-red-500">*</span></Label>
-                        <Input
-                          type="text"
-                          value={profileData.full_name || ''}
-                          maxLength={255}
-                          placeholder="Your full name"
-                          onChange={(e) => setProfileData({ ...profileData, full_name: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <Label className="mb-1.5">Email Address</Label>
-                        <Input
-                          type="email"
-                          value={profileData.email || ''}
-                          disabled
-                        />
+                        <Label htmlFor="profile-email" className="mb-1.5">Email Address</Label>
+                        <div className="relative">
+                          <Mail aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none z-10" />
+                          <Input
+                            id="profile-email"
+                            type="email"
+                            value={profileData.email || ''}
+                            disabled
+                            className="pl-9 pr-9 text-gray-500 disabled:opacity-100 disabled:bg-gray-100 dark:disabled:bg-slate-800/70"
+                          />
+                          <Lock aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+                        </div>
                         <p className="tf-meta mt-1">Email cannot be changed</p>
                       </div>
-                    </div>
-
-                    <div>
-                      <div className="tf-grid-2">
-                        <div>
-                          <Label className="mb-1.5">Phone Number</Label>
-                          <CountryPhoneInput
-                            value={profileData.phone || ''}
-                            onChange={(phone) => setProfileData({ ...profileData, phone })}
+                      <div>
+                        {/* The role assigned in User Management — read-only here, and
+                            refreshed from /auth/me so an edit there shows up. */}
+                        <Label htmlFor="profile-role" className="mb-1.5">Role</Label>
+                        <div className="relative">
+                          <Shield aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none z-10" />
+                          <Input
+                            id="profile-role"
+                            type="text"
+                            value={user?.roleDisplay || prettyRoleName(user?.role)}
+                            disabled
+                            className="pl-9 pr-9 text-gray-500 disabled:opacity-100 disabled:bg-gray-100 dark:disabled:bg-slate-800/70"
                           />
+                          <Lock aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
                         </div>
-                        <div>
-                          {/* The role assigned in User Management — read-only here, and
-                              refreshed from /auth/me so an edit there shows up. */}
-                          <Label className="mb-1.5">Role</Label>
-                          <div className="relative">
-                            <Briefcase className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-500 dark:text-slate-500 z-10 pointer-events-none" />
-                            <Input
-                              type="text"
-                              value={user?.roleDisplay || prettyRoleName(user?.role)}
-                              disabled
-                              className="pl-10"
-                            />
-                          </div>
-                          <p className="tf-meta mt-1">Assigned in User Management</p>
-                        </div>
+                        <p className="tf-meta mt-1">Assigned in User Management</p>
                       </div>
                     </div>
+                  </ProfileSection>
 
-                    <div>
+                  <ProfileSection icon={Globe} title="Preferences" description="Where you work, so your account knows your local time.">
+                    <div className="max-w-md">
                       {/* Hovering the ⓘ beside the label shows the explainer. Keep it truthful: today the
                           saved zone is NOT applied to displays — lib/utils/dateUtils.ts formats
                           every date in Asia/Kolkata and the backend stores IST (app/utils/tz.py).
@@ -760,7 +950,7 @@ export default function Settings() {
                             type="button"
                             // Hover/focus opens it; a tap toggles it on touch screens (no hover there).
                             onClick={() => setTzInfoOpen(open => !open)}
-                            className="rounded-full p-0.5 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
+                            className="rounded-full p-1 text-gray-500 hover:text-brand-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 dark:text-slate-500"
                           >
                             <Info className="h-4 w-4" />
                           </IconButton>
@@ -822,9 +1012,14 @@ export default function Settings() {
                           </div>
                       </HoverCardContent>
                       </HoverCard>
+                      {localTimeLabel && (
+                        <p className="tf-meta mt-1.5 flex items-center gap-1.5">
+                          <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                          Local time in this zone: <span className="font-medium text-gray-900 dark:text-slate-100">{localTimeLabel}</span>
+                        </p>
+                      )}
                     </div>
-
-                  </div>
+                  </ProfileSection>
                 </fieldset>
               </div>
             )}
@@ -1365,7 +1560,10 @@ export default function Settings() {
             {/* Save Button — hidden on change-password tab; greyed (never
                 hidden) when the user lacks settings:general. */}
             {activeTab !== 'change-password' && !isAdminTab && (
-            <div className="mt-6 sm:mt-8 pt-4 sm:pt-6 border-t border-gray-200 dark:border-slate-700 flex flex-col-reverse sm:flex-row items-center justify-between gap-4">
+            <div className={activeTab === 'profile' && isProfileDirty
+              // Unsaved profile edits: the bar sticks to the bottom of the screen so Save is always in reach.
+              ? 'sticky bottom-3 z-20 mt-6 sm:mt-8 flex flex-col-reverse sm:flex-row items-center justify-between gap-3 sm:gap-4 rounded-xl border border-brand-orange/25 bg-white dark:bg-[var(--surface)] px-4 py-3 shadow-lg shadow-brand-blue/10 ring-1 ring-black/[0.03] animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none'
+              : 'mt-6 sm:mt-8 pt-4 sm:pt-6 border-t border-gray-200 dark:border-slate-700 flex flex-col-reverse sm:flex-row items-center justify-between gap-4'}>
               <div className="tf-body-secondary">
                 {saveSuccess ? (
                   <div className="flex items-center gap-2 text-brand-cyan font-semibold">
@@ -1373,7 +1571,10 @@ export default function Settings() {
                     Settings saved successfully!
                   </div>
                 ) : activeTab === 'profile' && isProfileDirty ? (
-                  <span className="text-brand-orange-deep">You have unsaved changes</span>
+                  <span className="flex items-center gap-2 text-brand-orange-deep font-medium">
+                    <span aria-hidden="true" className="h-2 w-2 rounded-full bg-brand-orange" />
+                    You have unsaved changes
+                  </span>
                 ) : null}
               </div>
               <div className="flex w-full sm:w-auto flex-col-reverse sm:flex-row gap-2">
@@ -1385,6 +1586,7 @@ export default function Settings() {
                     onClick={() => {
                       setProfileData(prev => ({ ...savedProfile, email: prev.email }));
                       setAvatarUrl(savedAvatarUrl);
+                      resetProfileErrors();
                     }}
                     className="w-full sm:w-auto"
                   >
@@ -1426,11 +1628,7 @@ export default function Settings() {
         cancelLabel="Stay"
         actions={[{
           label: 'Leave',
-          onClick: () => {
-            const href = pendingLeaveHref;
-            clearPendingLeave();
-            if (href) router.push(href);
-          },
+          onClick: leavePage,
         }]}
       >
         <p className="tf-body-secondary">Click Stay, then Save Changes to keep them.</p>

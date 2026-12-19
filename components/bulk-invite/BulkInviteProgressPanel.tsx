@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, Check, CheckCircle2, CheckSquare, ChevronDown, Clock, Coins, Copy, Hourglass, Info, Layers, Loader2, Pause, Pencil, Play, RotateCcw, SkipForward, Square, X, XCircle } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useModuleQuota } from '@/contexts/QuotaContext';
@@ -340,7 +341,7 @@ export default function BulkInviteProgressPanel({
     : job.stalled ? 'Sending stopped moving'
     : job.waiting_turn ? 'Waiting its turn…'
     : active && job.is_sending === false ? (job.processed === 0 ? 'Waiting to start…' : 'Waiting to carry on…')
-    : job.mode === 'resend' ? 'Sending new links…' : 'Sending invitations…';
+    : job.mode === 'resend' ? 'Sending new links…' : job.mode === 'reshare' ? 'Re-sharing…' : 'Sending invitations…';
   const subline = finished
     ? `${job.total} candidate${job.total === 1 ? ' was' : 's were'} processed. Review the status and reasons below.`
     : job.status === 'paused' ? (job.paused_reason || 'Press Resume to carry on.')
@@ -734,10 +735,10 @@ export default function BulkInviteProgressPanel({
                       variant="secondary"
                       size="sm"
                       className="!h-8 text-xs max-sm:!w-8 max-sm:!px-0"
-                      onClick={async () => { await copyText(r.link as string, `Link for ${r.name || r.email}`); setCopiedId(r.id); }}
+                      onClick={async () => { await copyText(r.link as string, `Link for ${r.name || r.email}`); setCopiedId(r.id); setTimeout(() => setCopiedId((c) => (c === r.id ? null : c)), 1500); }}
                       aria-label={`Copy invitation link for ${r.name || r.email}`}
                       title="Copy the candidate's invitation link"
-                      icon={copiedId === r.id ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5 text-menu-icon-download" />}
+                      icon={<CopyIcon copied={copiedId === r.id} className="w-3.5 h-3.5" copyClassName="text-menu-icon-download" checkClassName="text-success" />}
                     >
                       <span className="max-sm:sr-only">{copiedId === r.id ? 'Copied' : 'Copy Link'}</span>
                     </Button>

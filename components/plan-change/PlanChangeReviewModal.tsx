@@ -8,6 +8,7 @@ import {
   Gauge, Zap, Clock, Sparkles,
 } from 'lucide-react';
 import { usePlanChange } from '@/components/providers/PlanChangeProvider';
+import { useAuth } from '@/components/providers/AuthProvider';
 import type { PlanChangeSummary, PlanChangeRetentionRow } from '@/lib/types/planChanges';
 import { getPlanChangeRetentionRows, formatRetentionDays } from '@/lib/types/planChanges';
 import { formatISTDate } from '@/lib/utils/dateUtils';
@@ -276,6 +277,10 @@ export default function PlanChangeReviewModal() {
     rejectChange,
     isInAcceptancePeriod,
   } = usePlanChange();
+  // Accept/Reject is a tenant-wide billing decision: owner or a role with
+  // Upgrade Plan — the same rule the API enforces. Everyone else can read only.
+  const { isTenantAdmin, hasPermission } = useAuth();
+  const canDecide = isTenantAdmin || hasPermission('canUpgradePlan');
 
   const [accepting, setAccepting] = useState(false);
   const [rejecting, setRejecting] = useState(false);
@@ -470,7 +475,19 @@ export default function PlanChangeReviewModal() {
         </div>
 
         {/* Footer */}
-        {isUpgrade ? (
+        {!canDecide ? (
+        <div className="border-t border-gray-200 px-6 py-4 flex items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch shrink-0">
+          <p className="tf-body-secondary">
+            Only the account owner or a Billing Manager can {isUpgrade ? 'acknowledge' : 'accept or reject'} these plan changes.
+          </p>
+          <button
+            onClick={closeReviewModal}
+            className="px-5 py-2.5 bg-gray-100 text-gray-700 rounded-lg font-medium hover:bg-gray-200 transition-colors motion-reduce:transition-none border border-gray-300 shrink-0"
+          >
+            Close
+          </button>
+        </div>
+        ) : isUpgrade ? (
         <div className="border-t border-gray-200 bg-slate-50/60 dark:bg-slate-950 px-6 py-4 flex items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch shrink-0">
           {isInAcceptancePeriod && (
             <button

@@ -172,8 +172,9 @@ export interface AIMatchCandidateFilters {
   date_from?: string;
   date_to?: string;
   band?: AIMatchBand;
-  /** Scored for any job. */
   scored?: 'scored' | 'not_scored';
+  /** matched (default) = scored against a matched job; any = scored for any job. */
+  scored_scope?: 'matched' | 'any';
   cid?: string;
   /** A matched job's JD-xxx code contains. */
   job_code?: string;

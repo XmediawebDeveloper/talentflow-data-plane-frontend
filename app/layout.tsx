@@ -7,14 +7,17 @@ import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { ScoringProgressProvider } from "@/contexts/ScoringProgressContext";
 import { ActivityFeedProvider } from "@/contexts/ActivityFeedContext";
 import { BulkInviteProgressProvider } from "@/contexts/BulkInviteProgressContext";
-import { Toaster } from "sonner";
+import { AppToaster } from "@/components/ui/app-toaster";
 import SubscriptionInactiveModal from "@/components/SubscriptionInactiveModal";
 import SessionExpiredModal from "@/components/SessionExpiredModal";
 import AccessRestrictedModal from "@/components/AccessRestrictedModal";
 import { GlobalDialogProvider } from "@/components/providers/GlobalDialogProvider";
 import TableScrollbars from "@/components/TableScrollbars";
 import TableRowCap from "@/components/TableRowCap";
+import TableMotion from "@/components/TableMotion";
 import DropdownViewportGuard from "@/components/DropdownViewportGuard";
+import KeyboardInset from "@/components/KeyboardInset";
+import ScrollGrow from "@/components/ScrollGrow";
 import { PRODUCT_NAME } from "@/lib/constants/brand";
 
 // import localFont from "next/font/local";
@@ -124,30 +127,7 @@ export default function RootLayout({
                 <ScoringProgressProvider>
                 <BulkInviteProgressProvider>
                   {children}
-                  <Toaster
-                    position="top-right"
-                    // Sonner's own default top offset (16px) sits inside the
-                    // app header's own space (h-14/h-16/lg:h-[72px], static
-                    // not fixed, but still occupying the viewport's top edge
-                    // on initial load) — toasts rendered right after a page
-                    // mounts collided with the notification bell, avatar, and
-                    // plan-quota badge. 88px clears the tallest (lg) header
-                    // plus a margin, on every breakpoint.
-                    offset={{ top: '88px', right: '16px' }}
-                    richColors
-                    closeButton
-                    expand={false}
-                    visibleToasts={4}
-                    toastOptions={{
-                      classNames: {
-                        toast: 'group rounded-lg border border-border shadow-lg',
-                        title: 'text-sm font-semibold',
-                        description: 'text-xs text-muted-foreground',
-                        actionButton: 'text-xs font-medium',
-                      },
-                      duration: 4500,
-                    }}
-                  />
+                  <AppToaster />
                   {/* Global subscription inactive modal - catches events from API interceptor */}
                   <SubscriptionInactiveModal />
                   {/* Global session-expired modal - shown on 401 from any API call.
@@ -163,9 +143,18 @@ export default function RootLayout({
                   {/* Sizes every data table to header + 10 rows, then scroll.
                       Renders nothing itself; finds tables by class. */}
                   <TableRowCap />
+                  {/* Flashes added rows, fades removed ones, fades a swapped list in.
+                      Renders nothing itself; finds tables by class. */}
+                  <TableMotion />
                   {/* Phones only: flips / nudges hand-rolled dropdowns that
                       would open off screen. Renders nothing itself. */}
                   <DropdownViewportGuard />
+                  {/* Phones: keeps bottom-sheet popups above the on-screen
+                      keyboard (--kb-inset). Renders nothing itself. */}
+                  <KeyboardInset />
+                  {/* Starts progress bars (animate-bar-grow) when they scroll
+                      into view. Renders nothing itself. */}
+                  <ScrollGrow />
                 </BulkInviteProgressProvider>
                 </ScoringProgressProvider>
                 </ActivityFeedProvider>

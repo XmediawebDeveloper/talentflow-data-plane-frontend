@@ -19,7 +19,9 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AttachmentPicker, AttachmentList } from '@/components/support/TicketAttachments';
 import { saveBlob } from '@/lib/supportAttachments';
 import { StatValuePlaceholder } from '@/components/ui/stats-card';
+import { CountUp } from '@/components/ui/count-up';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import FilterSelect from '@/components/ui/filter-select';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -145,7 +147,9 @@ export default function InternalHelpDesk() {
      The mount fetch runs with default filters before the saved ones are
      restored, then again with them; whichever landed last used to win. */
   const fetchSeqRef = useRef(0);
-  const hasHandledUrlTicket = useRef(false);
+  /* The `?ticket=` last opened. An id rather than a flag, so a second ticket
+     link while this page is open (a notification) opens too. */
+  const hasHandledUrlTicket = useRef<string | null>(null);
 
   // Persist scroll + list view state so returning to the Help Desk restores it.
   // 'detail'/'submit' are excluded from restore since they depend on a selected
@@ -192,8 +196,9 @@ export default function InternalHelpDesk() {
   }, []);
 
   useEffect(() => {
-    if (ticketIdFromUrl && !hasHandledUrlTicket.current) {
-      hasHandledUrlTicket.current = true;
+    if (!ticketIdFromUrl) { hasHandledUrlTicket.current = null; return; }
+    if (hasHandledUrlTicket.current !== ticketIdFromUrl) {
+      hasHandledUrlTicket.current = ticketIdFromUrl;
       const openTicketFromUrl = async () => {
         try {
           const ticket = await internalTicketService.getTicket(ticketIdFromUrl);
@@ -389,11 +394,33 @@ export default function InternalHelpDesk() {
   /* Placeholder until stats arrive ('—' if they failed) rather than a
      provisional 0 that then jumps. */
   const statCount = (value: number | undefined) =>
-    value !== undefined ? value : statsFailed ? '—' : <StatValuePlaceholder />;
+    value !== undefined ? <CountUp value={value} /> : statsFailed ? '—' : <StatValuePlaceholder />;
   const openTickets = statCount(stats?.open_tickets);
   const inProgressTickets = statCount(stats?.in_progress_tickets);
   const resolvedTickets = statCount(stats?.resolved_tickets);
   const totalTickets = statCount(stats?.total_tickets);
+
+  const requestsNarrowed = !!searchQuery.trim() || filterStatus !== 'all' || filterPriority !== 'all';
+  // No request ever raised (whole count, nothing narrowing): My Requests drops
+  // its search / filters and says "no requests yet", not "no matches".
+  const noRequestsYet = !loading && stats?.total_tickets === 0 && total === 0 && !requestsNarrowed;
+  const requestsEmpty = requestsNarrowed ? (
+    <div className="text-center py-12">
+      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+      <p className="tf-body-secondary">No matching requests</p>
+    </div>
+  ) : (
+    <div className="text-center py-12">
+      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
+      <p className="tf-body-secondary">No requests yet</p>
+      <button
+        onClick={() => setView('submit')}
+        className="mt-4 text-sm text-indigo-600 hover:text-indigo-700"
+      >
+        Submit your first request
+      </button>
+    </div>
+  );
 
   return (
     <main ref={rootRef} className="tf-page">
@@ -735,6 +762,7 @@ export default function InternalHelpDesk() {
             </button>
 
             <div className="tf-card-soft">
+              {!noRequestsYet && (
               <div className="p-6 border-b border-gray-200">
                 <div className="flex flex-col md:flex-row gap-4">
                   <div className="flex-1 relative">
@@ -763,11 +791,12 @@ export default function InternalHelpDesk() {
                   />
                 </div>
               </div>
+              )}
 
-              {loading ? (
+              {loading && tickets.length === 0 ? (
                 <TableSkeleton toolbar={false} columns={7} rows={5} />
               ) : (
-                <>
+                <KeepHeight settled={!loading} resetKey={`${pageSize}-${total}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
                 <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
                   <table className="w-full">
                     <thead className="bg-white border-b border-gray-200">
@@ -825,21 +854,11 @@ export default function InternalHelpDesk() {
                     </tbody>
                   </table>
 
-                  {filteredTickets.length === 0 && (
-                    <div className="text-center py-12">
-                      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
-                      <p className="tf-body-secondary">No requests found</p>
-                    </div>
-                  )}
+                  {filteredTickets.length === 0 && requestsEmpty}
                 </div>
                 <MobileRecordList
                   className="p-3"
-                  empty={
-                    <div className="text-center py-12">
-                      <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
-                      <p className="tf-body-secondary">No requests found</p>
-                    </div>
-                  }
+                  empty={requestsEmpty}
                 >
                   {filteredTickets.map(ticket => {
                     const CategoryIcon = getCategoryIcon(ticket.category);
@@ -876,9 +895,9 @@ export default function InternalHelpDesk() {
                     );
                   })}
                 </MobileRecordList>
-                </>
+                </KeepHeight>
               )}
-              {!loading && total > 0 && (
+              {(!loading || tickets.length > 0) && total > 0 && (
                 <ListPagination
                   currentPage={page}
                   itemsPerPage={pageSize}

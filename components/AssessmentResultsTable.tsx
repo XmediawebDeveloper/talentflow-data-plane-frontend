@@ -1151,7 +1151,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                                       </div>
                                       <div className="bg-gray-200 rounded-full h-1.5">
                                         <div
-                                          className={`h-1.5 rounded-full ${round.passFail === 'Pass' ? 'bg-success' : 'bg-destructive'}`}
+                                          className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full ${round.passFail === 'Pass' ? 'bg-success' : 'bg-destructive'}`}
                                           style={{ width: `${(round.score / round.maxScore) * 100}%` }}
                                         ></div>
                                       </div>
@@ -1265,7 +1265,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                     <div className="flex items-center gap-2">
                       <div className="flex-1 bg-gray-200 rounded-full h-1.5">
                         <div
-                          className={`h-1.5 rounded-full ${result.passFail === 'Pass' ? 'bg-success' : 'bg-destructive'}`}
+                          className={`animate-bar-grow origin-left motion-reduce:animate-none h-1.5 rounded-full ${result.passFail === 'Pass' ? 'bg-success' : 'bg-destructive'}`}
                           style={{ width: `${Math.min(100, result.scorePercentage)}%` }}
                         />
                       </div>
@@ -1297,7 +1297,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
         </div>
       )}
 
-      <div className="lg:hidden tf-record-list p-3">
+      <div className={`${displayMode === 'grid' ? 'md:hidden' : 'lg:hidden'} tf-record-list p-3`}>
         {filteredResults.length === 0 ? (
           <div className="py-12 text-center">
             <div className="text-gray-500">
@@ -1423,7 +1423,7 @@ export default function AssessmentResultsTable({ results, jobTitle, jobId = 'jd-
                               </div>
                               <div className="bg-gray-200 rounded-full h-1">
                                 <div
-                                  className={`h-1 rounded-full ${round.passFail === 'Pass' ? 'bg-success' : 'bg-destructive'}`}
+                                  className={`animate-bar-grow origin-left motion-reduce:animate-none h-1 rounded-full ${round.passFail === 'Pass' ? 'bg-success' : 'bg-destructive'}`}
                                   style={{ width: `${(round.score / round.maxScore) * 100}%` }}
                                 ></div>
                               </div>

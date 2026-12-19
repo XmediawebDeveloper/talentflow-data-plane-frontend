@@ -26,6 +26,7 @@ import SuccessAnimation from '@/components/ui/success-animation';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 import UnsavedChangesModal from '@/components/UnsavedChangesModal';
+import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
 import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import CodingRoundLanguageModal from '@/components/assessments/CodingRoundLanguageModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
@@ -34,15 +35,18 @@ import DraftAssessmentExistsModal, { type ExistingDraftAssessment } from '@/comp
 import { loadJobAssessmentHierarchy } from '@/lib/utils/jobAssessmentHierarchy';
 import AssessmentJobBinding from '@/components/assessments/AssessmentJobBinding';
 import JobOpeningSummary from '@/components/jobs/JobOpeningSummary';
+import MaxVersionsBadge, { maxVersionsReason } from '@/components/jobs/MaxVersionsBadge';
 import { seedJobCandidateCounts, useJobCandidateCountsFor } from '@/lib/hooks/useJobCandidateCounts';
 import { cachedList, listCacheKey, listReadOptions, type ListReadOptions } from '@/lib/utils/listCache';
 import JobEligibilityNote, { ASSESSMENT_ELIGIBILITY_LEGEND } from '@/components/jobs/JobEligibilityNote';
 import { PageHeader } from '@/components/ui/page-header';
 import JobVersionHistoryPanel from '@/components/jobs/JobVersionHistoryPanel';
 import ListPagination from '@/components/ListPagination';
+import { useCreatedJobHighlight, CREATED_JOB_HIGHLIGHT_CLASS } from '@/lib/hooks/useCreatedJobHighlight';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
 import {
   inactiveAssessmentRepresentative,
+  maxedOutRepresentative,
   buildAssessmentJobList,
   formatEmploymentType,
   formatIndustryType,
@@ -56,6 +60,7 @@ import {
   mapJDToJob,
   sortJobs,
 } from '@/lib/utils/jobOpeningDisplay';
+import JobVersionSwitcher, { type JobVersionOption } from '@/components/jobs/JobVersionSwitcher';
 import { Skeleton, PageSkeleton } from '@/components/ui/skeleton';
 import { isForcedNavigation } from '@/lib/utils/forcedNavigation';
 import { ASSESSMENT_JOB_LOCK_MESSAGE, isJobVersionLocked } from '@/lib/utils/assessmentJobLock';
@@ -64,6 +69,7 @@ import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
+import { ModuleUnitsBadge, ModuleUnitsNotices } from '@/components/ui/module-units';
 
 // Languages that have an executable runtime in the candidate's coding round.
 // Mirrors LANGUAGE_VERSIONS in backend app/routers/candidate.py — anything not
@@ -641,6 +647,9 @@ interface AssessmentCreationProps {
    * Configure popup and the create flow are untouched.
    */
   readOnly?: boolean;
+  /** Popup: the version now being configured, after the Configure step's
+   *  version switch — so the dialog header names the right version. */
+  onVersionChange?: (versionNumber: number) => void;
 }
 
 /**
@@ -726,7 +735,7 @@ function getExperienceRange(job: Pick<Job, 'experience' | 'experience_min' | 'ex
   return { min: 0, max: null };
 }
 
-const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreationProps>(function AssessmentCreation({ onBack, jobs, onCreateAssessment, onCreateNewJD, onJobsRefresh, topicSettings, preSelectedJobId, proctoringSettings: initialProctoringSettings, embedded = false, editAssessmentId: embeddedEditAssessmentId, readOnly = false }, ref) {
+const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreationProps>(function AssessmentCreation({ onBack, jobs, onCreateAssessment, onCreateNewJD, onJobsRefresh, topicSettings, preSelectedJobId, proctoringSettings: initialProctoringSettings, embedded = false, editAssessmentId: embeddedEditAssessmentId, readOnly = false, onVersionChange }, ref) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -1362,6 +1371,8 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
      no longer reads them itself): the mount effect raises it anyway, and
      starting false painted "No jobs available" for the frame before it ran. */
   const [isLoadingJobs, setIsLoadingJobs] = useState(jobs.length === 0);
+  /* Back from Create New Job (`?created=<id>`): outline the new job's card. */
+  const createdJobId = useCreatedJobHighlight(!isLoadingJobs);
   /* True while the first screen of jobs is showing and the rest are still
      loading — the empty state and the count wait for the full list. */
   const [isLoadingMoreJobs, setIsLoadingMoreJobs] = useState(false);
@@ -2972,6 +2983,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     return true;
   }, [step, readOnly, isEditMode, editLoadSettled]);
 
+  /* Side-menu / other in-app links and the browser's Back button get the same
+     prompt as the crumbs. Not in the popup (it is not the page), and reload is
+     left to this component's own beforeunload below, which saves a draft. */
+  const { pendingHref: pendingLeaveHref, clearPending: clearPendingLeave, leave: leavePage } =
+    useLeaveGuard(isDirty && !embedded, { unload: false });
+
   // The root "Assessments" breadcrumb (and the popup chrome's own close
   // button, via the imperative handle below). Route it through here instead
   // of calling `onBack` directly so an actual edit prompts Save/Discard, and
@@ -3420,12 +3437,16 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
      already assessed) still has no row. */
   const buildableLineages = new Set(buildableJobs.map(lineageKey));
   const inactiveJobs: Job[] = [];
+  /* A job whose every published version already has an assessment keeps its
+     row too — greyed out, unselectable, badged "Max assessment versions reached". */
+  const maxedLineages = new Set<string>();
   groupByLineage(allJdVersions).forEach((bucket, key) => {
     if (buildableLineages.has(key)) return;
-    const inactiveRep = inactiveAssessmentRepresentative(bucket, version =>
-      versionHasAssessment(key, version.id),
-    );
-    if (inactiveRep) inactiveJobs.push(inactiveRep);
+    const taken = (version: Job) => versionHasAssessment(key, version.id);
+    const inactiveRep = inactiveAssessmentRepresentative(bucket, taken);
+    if (inactiveRep) { inactiveJobs.push(inactiveRep); return; }
+    const maxedRep = maxedOutRepresentative(bucket, taken);
+    if (maxedRep) { inactiveJobs.push(maxedRep); maxedLineages.add(key); }
   });
   const availableJobs = [...buildableJobs, ...inactiveJobs];
   /* Does this recruiter have ANY published version at all? Only the empty
@@ -3469,6 +3490,48 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
     pagedAvailableJobs.map(job => job.id),
     step === 'select-jd',
   );
+  /* The same counts for the Configure step's job card, so it reads exactly
+     like that job's card in Select Job (scored / assessed / interviewed). */
+  const configureJobCounts = useJobCandidateCountsFor(
+    selectedJob ? [selectedJob.id] : [],
+    step === 'configure' && !embedded,
+  );
+  /* Configure's version switch: the selected job's other versions, so the
+     recruiter can move v3 → v2 here instead of going back to Select Job.
+     Same rules as the picker's version rows — published only, one assessment
+     per version. Creating only: an existing assessment stays on its version
+     (`versionLockedReason`). Switching runs the picker's own path
+     (handleCreateForVersion), so the form resets to that version's JD and the
+     draft-conflict check still applies. */
+  const configureVersionOptions: JobVersionOption[] = selectedJob
+    ? (groupByLineage(allJdVersions).get(lineageKey(selectedJob)) ?? [selectedJob]).map(version => ({
+        id: version.id,
+        versionNumber: version.versionNumber ?? 1,
+        status: version.status,
+        disabledReason: !isSelectableVersion(version)
+          ? 'not published'
+          : versionHasAssessment(lineageKey(version), version.id)
+            ? 'already has an assessment'
+            : null,
+      }))
+    : [];
+  const versionLockedReason = readOnly
+    ? 'Preview — the version cannot be changed here'
+    : isEditMode
+      ? 'An existing assessment stays on its version — create a new one for another version'
+      : undefined;
+  const selectedVersionNumber = selectedJob?.versionNumber;
+  useEffect(() => {
+    if (embedded && selectedVersionNumber != null) onVersionChange?.(selectedVersionNumber);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded, selectedVersionNumber]);
+  const switchConfigureVersion = (versionId: string) => {
+    const version = allJdVersions.find(job => job.id === versionId);
+    if (!version) return;
+    // The picker's press guard is only released on the way back to it.
+    startingAssessmentRef.current = null;
+    void handleCreateForVersion(version);
+  };
   /* The pick is held outside the list, so it survives paging and searching —
      and every card on screen can be inert because of a job that is not. Where
      that happens the picker says so, and offers the way out. */
@@ -3643,6 +3706,9 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
               ? 'Update the assessment configuration. Changes will create a new version.'
               : 'Select a job and let AI generate the assessment.'}
             actions={
+              /* Units left, as on the Assessments list's header. */
+              <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
+              <ModuleUnitsBadge code="AS" module="Assessment" />
               <Button
                 variant="primary"
                 onClick={() => {
@@ -3662,8 +3728,10 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 <span className="sm:hidden">New Job</span>
                 <ChevronRight className="w-4 h-4" />
               </Button>
+              </div>
             }
           />
+          <ModuleUnitsNotices code="AS" module="Assessment" paused="Creating and sending assessments" />
 
           {/* Score Resumes' card: Job Eligibility on top, then one row with
               "Select a Job Opening" + count on the left and Search Jobs on the
@@ -3676,7 +3744,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                 className="mb-4"
                 showLegend
                 legend={ASSESSMENT_ELIGIBILITY_LEGEND}
-                description="Only Published (or Republished) job versions without an assessment are listed. Archived jobs are shown greyed out for reference; Disabled, Draft and already-assessed jobs are hidden. A job with only one available version is selected straight from its card; View Versions appears when there are versions to choose from, and the eye icon shows a job's full history."
+                description="Published (or Republished) job versions without an assessment can be selected. Archived jobs are shown greyed out for reference, and a job whose every published version already has an assessment is shown greyed out with a Max assessment versions reached badge; Disabled and Draft jobs are hidden. A job with only one available version is selected straight from its card; View Versions appears when there are versions to choose from, and the eye icon shows a job's full history."
               />
             </div>
 
@@ -3738,7 +3806,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                   <span className="text-sm font-semibold text-[var(--text-primary)]">Select a Job</span>
                   {filteredAvailableJobs.length > 0 && !isLoadingMoreJobs && (
                     <span className="tf-stat-chip tf-stat-chip-info !py-0 tabular-nums">
-                      {filteredAvailableJobs.length} available
+                      {filteredAvailableJobs.filter(job => !maxedLineages.has(lineageKey(job))).length} available
                     </span>
                   )}
                   {isLoadingMoreJobs && (
@@ -3841,6 +3909,9 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                      refuses. The job's published version is one click away in
                      View Versions. */
                   const latestSelectableStatus = isSelectableVersion(job);
+                  /* Every published version already has an assessment: the
+                     card stays, greyed out and unselectable, with its badge. */
+                  const isMaxed = maxedLineages.has(versionKey);
                   const latestSelectable = !latestHasAssessment && !blockedByOtherPick && latestSelectableStatus;
                   /* Names the version's ACTUAL status — Draft, Disabled,
                      Archived, Closed — rather than assuming a draft, since any
@@ -3905,10 +3976,15 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                               version is still free — and it names the version
                               whenever that is not the latest, so the badge can
                               never be read as a statement about the job. */}
-                          <AssessmentStatusBadge
-                            created={latestHasAssessment}
-                            createdAt={latestAssessment?.createdAt}
-                          />
+                          {/* Left off beside "Max assessment versions reached",
+                              which already says it — two badges squeezed
+                              the card's details row. */}
+                          {!isMaxed && (
+                            <AssessmentStatusBadge
+                              created={latestHasAssessment}
+                              createdAt={latestAssessment?.createdAt}
+                            />
+                          )}
 
                     </>
                   );
@@ -3933,6 +4009,8 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                       title={
                         blockedByOtherPick
                           ? otherPickReason
+                          : isMaxed
+                            ? maxVersionsReason('assessment')
                           : !latestSelectableStatus
                             ? (showVersionPicker
                               ? `${latestUnpublishedReason}. View Versions opens this job's full version history.`
@@ -3943,14 +4021,14 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                               ? 'View Versions opens this job’s version history — every version of this job, and the one to build the assessment against.'
                               : `v${job.versionNumber ?? 1} is this job’s only available version — select it to build the assessment against it.`
                       }
-                      aria-disabled={blockedByOtherPick || !latestSelectableStatus}
+                      aria-disabled={blockedByOtherPick || !latestSelectableStatus || isMaxed}
                       className={`rounded-lg border-2 p-3 sm:p-4 transition-all ${
-                        blockedByOtherPick || !latestSelectableStatus
+                        blockedByOtherPick || !latestSelectableStatus || isMaxed
                           ? `bg-gray-50 border-gray-200 ${blockedByOtherPick ? 'opacity-60' : ''}`
                           : lineageSelected
                             ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10'
                             : 'bg-white border-gray-200 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]'
-                      }`}
+                      } ${createdJobId === job.id ? CREATED_JOB_HIGHLIGHT_CLASS : ''}`}
                     >
                       {/* An archived / unpublished job fades only its radio
                           and details, so the eye and expanded Version History
@@ -3967,10 +4045,12 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                             sibling version that does not — and off while
                             another job holds the pick. */}
                         <label
-                          className={`flex items-center h-5 sm:h-auto sm:pt-1 ${latestSelectable ? 'cursor-pointer' : 'cursor-not-allowed'} ${!latestSelectableStatus && !blockedByOtherPick ? 'opacity-60' : ''}`}
+                          className={`flex items-center h-5 sm:h-auto sm:pt-1 ${latestSelectable ? 'cursor-pointer' : 'cursor-not-allowed'} ${(!latestSelectableStatus || isMaxed) && !blockedByOtherPick ? 'opacity-60' : ''}`}
                           title={
                             blockedByOtherPick
                               ? otherPickReason
+                              : isMaxed
+                                ? maxVersionsReason('assessment')
                               : latestHasAssessment
                                 ? `v${job.versionNumber ?? 1} already has an assessment — open View Versions to build against another version`
                                 : !latestSelectableStatus
@@ -3990,7 +4070,7 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                           <span className="sr-only">Select v{job.versionNumber ?? 1} of {job.title}</span>
                         </label>
 
-                        <div className={`flex-1 min-w-0 ${!latestSelectableStatus && !blockedByOtherPick ? 'opacity-60' : ''}`}>
+                        <div className={`flex-1 min-w-0 ${(!latestSelectableStatus || isMaxed) && !blockedByOtherPick ? 'opacity-60' : ''}`}>
                           {/* Clicking the headline ticks the job, so the whole
                               block is a target without a <label> wrapping the
                               controls beside it. */}
@@ -4006,9 +4086,13 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                               /* Coloured like the Job Openings badges; applicants read "scored". */
                               coloredCountBadges
                               applicantsLabel="scored"
-                              /* The picker's tick: some version of this job is the pick. */
+                              /* The picker's tick: some version of this job is the pick.
+                                 At the cap: the badge by the title, as on the AI
+                                 Interview picker, so the details row keeps its width. */
                               trailingBadges={lineageSelected ? (
                                 <CheckCircle2 className="w-5 h-5 text-brand-blue flex-shrink-0" />
+                              ) : isMaxed ? (
+                                <MaxVersionsBadge kind="assessment" title={maxVersionsReason('assessment')} />
                               ) : null}
                             />
                           </div>
@@ -4472,7 +4556,13 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
               if (fromJobDetails) params.set('from', 'job-details');
               if (fromInviteOrigin) params.set('from', inviteOriginSource);
               if (returnUrl) params.set('returnUrl', returnUrl);
-              router.push(`/recruitment/assessments/create?${params.toString()}`);
+              const href = `/recruitment/assessments/create?${params.toString()}`;
+              /* Already on the create page: replace, like every other step
+                 change here, so Back leaves the page instead of landing on a
+                 picker URL with the draft's Configure screen still showing.
+                 Hosted inline on Assessments: push, so Back returns there. */
+              if (window.location.pathname === CREATE_ROUTE) router.replace(href);
+              else router.push(href);
             }}
           />
         )}
@@ -4970,10 +5060,28 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
             <div className="mb-5 tf-card-soft px-4 py-3.5">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
-                  <JobOpeningSummary job={selectedJob} mergeInfoRows />
+                  {/* Drawn as Select Job draws this job's card: details on
+                      one row, then By / Posted / Updated with the coloured
+                      scored / assessed / interviewed badges on the next. */}
+                  <JobOpeningSummary
+                    job={configureJobCounts
+                      ? { ...selectedJob, assessed: configureJobCounts[selectedJob.id]?.assessed ?? 0, interviewed: configureJobCounts[selectedJob.id]?.interviewed ?? 0 }
+                      : selectedJob}
+                    metaTruncate
+                    coloredCountBadges
+                    applicantsLabel="scored"
+                  />
                 </div>
-                {jdSummaryId && (
+                {(jdSummaryId || configureVersionOptions.length > 0) && (
                   <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                    <JobVersionSwitcher
+                      versions={configureVersionOptions}
+                      value={selectedJob.id}
+                      onChange={switchConfigureVersion}
+                      confirmReset={isDirty}
+                      lockedReason={versionLockedReason}
+                    />
+                    {jdSummaryId && (
                     <button
                       type="button"
                       onClick={() => setJdFullViewFor({ id: jdSummaryId, title: selectedJob.title })}
@@ -4983,9 +5091,24 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
                       <Eye className="w-4 h-4" />
                       View JD
                     </button>
+                    )}
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Popup: the dialog header names the job, so only the version
+              switch is drawn here (read-only when editing an assessment). */}
+          {embedded && selectedJob && configureVersionOptions.length > 0 && (
+            <div className="mb-4 flex justify-end">
+              <JobVersionSwitcher
+                versions={configureVersionOptions}
+                value={selectedJob.id}
+                onChange={switchConfigureVersion}
+                confirmReset={isDirty}
+                lockedReason={versionLockedReason}
+              />
             </div>
           )}
 
@@ -5908,12 +6031,13 @@ const AssessmentCreation = forwardRef<AssessmentCreationHandle, AssessmentCreati
         )}
 
         <UnsavedChangesModal
-          isOpen={showUnsavedDialog}
+          isOpen={showUnsavedDialog || !!pendingLeaveHref}
           description="Save your configuration as a draft before leaving?"
           discardLabel="Discard"
-          onClose={() => setShowUnsavedDialog(false)}
+          onClose={() => { setShowUnsavedDialog(false); clearPendingLeave(); }}
           onDiscard={() => {
             setShowUnsavedDialog(false);
+            if (pendingLeaveHref) { leavePage(); return; }
             const leave = pendingLeaveActionRef.current;
             pendingLeaveActionRef.current = null;
             (leave || onBack)();

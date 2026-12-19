@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   BarChart3,
+  PieChart as PieChartIcon,
   AlertCircle,
   Download,
   ImageDown,
@@ -27,13 +28,13 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
-  ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
   LineChart,
   Line,
 } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import teamService, { AllTeamsUsageSummary, TeamUsageSummary } from '@/lib/services/teamService';
 import { unitPoolService, type ConsumptionLogEntry } from '@/lib/services/unitPoolService';
 import NameAvatar from '@/components/ui/name-avatar';
@@ -72,7 +73,7 @@ const TOOLTIP_STYLE = {
 const AXIS_TICK = { fill: 'var(--muted-foreground)' };
 
 /** Recharts 3 sorts tooltip rows by name and legend items by label (A–Z), which put
- *  AI Assessment first. Keep Resume Units, Resume Scoring, AI Assessment, AI Interview, Total. */
+ *  AI Assessment first. Keep Resume Storage, Resume Scoring, AI Assessment, AI Interview, Total. */
 const SERIES_ORDER = [...UNIT_KEYS.map((k) => UNIT_LABELS[k]), 'Total'];
 const bySeriesOrder = (item: { name?: unknown }) => SERIES_ORDER.indexOf(String(item.name));
 
@@ -279,10 +280,30 @@ function ChartDownloadButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+/** In place of a chart with nothing to draw for the range (no empty axes / zero lines). */
+function ChartEmpty({ icon, description, className = 'min-h-[220px] sm:min-h-[280px]' }: { icon: typeof ChartLine; description: string; className?: string }) {
+  return (
+    <div className={`flex items-center justify-center ${className}`}>
+      <IllustratedEmptyState
+        bordered={false}
+        className="!py-4"
+        illustration={<IconTileIllustration icon={icon} />}
+        title="No usage in this range"
+        description={description}
+      />
+    </div>
+  );
+}
+
 /** The five members who used the most units in the range (admin only). */
-function TopMembersCard({ teams, fromDate, toDate }: { teams: TeamUsageSummary[]; fromDate: string; toDate: string }) {
-  const { rows, loading } = useAllMembersUsage(teams, fromDate, toDate);
-  const top = [...rows].filter((r) => r.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
+function TopMembersCard({ teams, fromDate, toDate, isBilling }: { teams: TeamUsageSummary[]; fromDate: string; toDate: string; isBilling: boolean }) {
+  // Same request (incl. the exact billing period) as Team Usage's member figures.
+  const { rows, loading } = useAllMembersUsage(teams, fromDate, toDate, isBilling);
+  // Ties by name, so equal members keep one order on every load.
+  const top = [...rows]
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    .slice(0, 5);
   const max = top[0]?.total ?? 0;
   return (
     <div className={`${CARD_CLASS} p-6 max-sm:p-3`}>
@@ -304,10 +325,10 @@ function TopMembersCard({ teams, fromDate, toDate }: { teams: TeamUsageSummary[]
                 <p className="truncate tf-meta" title={m.teams.join(', ')}>{m.teams.join(', ')}</p>
               </div>
               <div className="shrink-0 text-right">
-                <p className="tf-row-title sm:text-base tabular-nums">{m.total.toLocaleString()}</p>
+                <p className="tf-row-title sm:text-base tabular-nums">{formatUnits(m.total)} <span className="tf-meta font-normal">units</span></p>
                 {/* Relative to the top member, so the list reads as a ranking. */}
                 <div className="mt-1 h-1 w-16 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
-                  <div className="h-full rounded-full bg-brand-blue" style={{ width: `${max > 0 ? Math.max((m.total / max) * 100, 4) : 0}%` }} />
+                  <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue" style={{ width: `${max > 0 ? Math.max((m.total / max) * 100, 4) : 0}%` }} />
                 </div>
               </div>
             </li>
@@ -320,7 +341,7 @@ function TopMembersCard({ teams, fromDate, toDate }: { teams: TeamUsageSummary[]
 
 /** Same cards, labels and icons as Team Usage. */
 const USAGE_CARDS = [
-  { key: 'RU', label: 'Resume Units', Icon: UNIT_ICON.RU },
+  { key: 'RU', label: 'Resume Storage', Icon: UNIT_ICON.RU },
   { key: 'RS', label: 'Resume Scoring', Icon: UNIT_ICON.RS },
   { key: 'AS', label: 'AI Assessment', Icon: UNIT_ICON.AS },
   { key: 'AIU', label: 'AI Interview', Icon: UNIT_ICON.AIU },
@@ -434,7 +455,8 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
           total: UNIT_KEYS.reduce((sum, k) => sum + value(k), 0),
         };
       })
-      .sort((a, b) => b.total - a.total);
+      // Ties by name, so equal teams keep one order on every load.
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }, [teamsUsage, measure]);
   const chartTeams = showAllTeams ? teamComparisonData : teamComparisonData.slice(0, CHART_TEAM_LIMIT);
   // Taller chart when every team is shown, so bars don't squeeze.
@@ -467,7 +489,10 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
   const handleExport = async (format: ExportFileFormat) => {
     if (!teamsUsage?.teams) return;
 
-    const formattedData = formatTeamUsageForExport(teamsUsage.teams);
+    // Same order as the comparison chart (most units first).
+    const rank = new Map(teamComparisonData.map((t, i) => [t.id, i]));
+    const ordered = [...teamsUsage.teams].sort((a, b) => (rank.get(a.team_id) ?? 0) - (rank.get(b.team_id) ?? 0));
+    const formattedData = formatTeamUsageForExport(ordered);
     await exportData(format, formattedData, TEAM_USAGE_COLUMNS, `team-analytics-${fromDate}-to-${toDate}`, {
       sheetName: 'Team Analytics',
     });
@@ -482,6 +507,10 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
   // Teams that used nothing in the range — worth a nudge.
   const idleTeams = teamComparisonData.filter((t) => t.total === 0);
   const measureNoun = measure === 'units' ? 'units' : 'actions';
+  // Nothing to draw for the range: an empty state instead of bare axes / an empty donut.
+  const barEmpty = teamComparisonData.every((t) => t.total === 0);
+  const pieEmpty = unitDistributionData.length === 0;
+  const trendEmpty = trend.rows.every((r) => !r.total && !r.total_u);
 
   // ── Content below the header. The header (with the date fields) stays put
   //    while loading or after an error, so the range can still be changed —
@@ -548,7 +577,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                   Usage by Team
                 </h4>
                 <div className="flex shrink-0 items-center gap-2">
-                  {teamComparisonData.length > CHART_TEAM_LIMIT && (
+                  {teamComparisonData.length > CHART_TEAM_LIMIT && !barEmpty && (
                     <button
                       type="button"
                       onClick={() => setShowAllTeams((v) => !v)}
@@ -557,11 +586,14 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                       {showAllTeams ? `Top ${CHART_TEAM_LIMIT}` : `Show all ${teamComparisonData.length}`}
                     </button>
                   )}
-                  <ChartDownloadButton onClick={() => downloadChartPng(barChartRef.current, `usage-by-team-${fromDate}-to-${toDate}`, rangeLabel)} />
+                  {!barEmpty && <ChartDownloadButton onClick={() => downloadChartPng(barChartRef.current, `usage-by-team-${fromDate}-to-${toDate}`, rangeLabel)} />}
                 </div>
               </div>
+              {barEmpty ? (
+                <ChartEmpty icon={BarChart3} description="None of your teams used any units in the selected dates." />
+              ) : (
               <div ref={barChartRef} className="w-full" style={{ height: chartHeight }}>
-                <ResponsiveContainer width="100%" height="100%">
+                <InViewResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={chartTeams}
                     layout="vertical"
@@ -599,13 +631,14 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                       />
                     ))}
                   </BarChart>
-                </ResponsiveContainer>
+                </InViewResponsiveContainer>
               </div>
-              {onOpenTeam && <p className="mt-2 tf-micro-hint">Click a bar to open that team in Team Usage.</p>}
+              )}
+              {onOpenTeam && !barEmpty && <p className="mt-2 tf-micro-hint">Click a bar to open that team in Team Usage.</p>}
             </div>
           )}
 
-          {(unitDistributionData.length > 0 || pieTeam) && (
+          {hasTeams && (
             <div data-chart-card className={`${CARD_CLASS} p-6 max-sm:p-3`}>
               <div className="mb-3 sm:mb-4 flex items-center justify-between gap-2">
                 <h4 className="tf-section-title max-sm:text-sm">
@@ -613,17 +646,23 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                 </h4>
                 <div className="flex min-w-0 items-center gap-2">
                   {teamComparisonData.length > 1 && (
-                    <ToolbarFilterSelect ariaLabel="Team for unit type distribution" value={pieTeamId} onChange={setPieTeamId} className="max-w-[11rem]">
+                    <ToolbarFilterSelect ariaLabel="Team for unit type distribution" value={pieTeam ? pieTeamId : ''} onChange={setPieTeamId} className="max-w-[11rem]">
                       <option value="">All teams</option>
                       {teamComparisonData.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                     </ToolbarFilterSelect>
                   )}
-                  <ChartDownloadButton
+                  {!pieEmpty && <ChartDownloadButton
                     onClick={() => downloadChartPng(pieChartRef.current, `unit-distribution-${pieTeam ? pieTeam.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'all-teams'}-${fromDate}-to-${toDate}`, `${pieTeam ? pieTeam.name : 'All teams'} · ${rangeLabel}`)}
-                  />
+                  />}
                 </div>
               </div>
-              {/* The ref wraps the donut and its legend so both land in the downloaded image. */}
+              {pieEmpty ? (
+                <ChartEmpty
+                  icon={PieChartIcon}
+                  description={pieTeam ? `${pieTeam.name} used no units in the selected dates.` : 'No units were used in the selected dates.'}
+                />
+              ) : (
+              /* The ref wraps the donut and its legend so both land in the downloaded image. */
               <div ref={pieChartRef}>
               <div className="relative h-[220px] sm:h-[300px] w-full text-gray-900 dark:text-slate-50">
                 {/* Total in the donut's hole */}
@@ -631,7 +670,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                   <span data-export-text className="tf-section-title sm:text-2xl tabular-nums">{formatMeasure(pieValues.total, measure)}</span>
                   <span data-export-text className="tf-micro-hint sm:text-xs">total {measureNoun}</span>
                 </div>
-                <ResponsiveContainer width="100%" height="100%">
+                <InViewResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
                       data={unitDistributionData}
@@ -642,7 +681,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                       paddingAngle={2}
                       dataKey="value"
                       // Clockwise from 12 o'clock: slices follow the legend order
-                      // (Resume Units, Resume Scoring, AI Assessment, AI Interview).
+                      // (Resume Storage, Resume Scoring, AI Assessment, AI Interview).
                       startAngle={90}
                       endAngle={-270}
                       // Phones: outside labels would clip; the legend below names the slices.
@@ -659,7 +698,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                       formatter={(value: number) => [`${formatMeasure(value, measure)} ${measureNoun}`, '']}
                     />
                   </PieChart>
-                </ResponsiveContainer>
+                </InViewResponsiveContainer>
               </div>
               <div className="flex flex-wrap justify-center gap-x-4 sm:gap-x-6 gap-y-2 mt-3 sm:mt-4">
                 {unitDistributionData.map((item) => (
@@ -674,6 +713,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                 ))}
               </div>
               </div>
+              )}
             </div>
           )}
         </div>
@@ -685,7 +725,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
               <h4 className="tf-section-title max-sm:text-sm">
                 {trendStep === 'week' ? 'Weekly Trend' : 'Daily Trend'}
               </h4>
-              {trend.status === 'ready' && (
+              {trend.status === 'ready' && !trendEmpty && (
                 <div className="flex shrink-0 items-center gap-2">
                   {trend.rows.length > 14 && (
                     <div role="group" aria-label="Trend interval" className="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-slate-800">
@@ -734,10 +774,12 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                   </div>
                 </div>
               </div>
+            ) : trendEmpty ? (
+              <ChartEmpty icon={ChartLine} description="No successful unit usage was recorded on any day in the selected dates." className="min-h-[240px] sm:min-h-[280px]" />
             ) : (
               <>
                 <div ref={trendChartRef} className="h-[240px] sm:h-[280px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
+                  <InViewResponsiveContainer width="100%" height="100%">
                     <LineChart data={trendRows}>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                       <XAxis dataKey="label" tick={{ ...AXIS_TICK, fontSize: isMobile ? 10 : 12 }} minTickGap={16} />
@@ -771,7 +813,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                         dot={false}
                       />
                     </LineChart>
-                  </ResponsiveContainer>
+                  </InViewResponsiveContainer>
                 </div>
                 <div className="mt-3 flex items-start gap-2 rounded-lg bg-brand-blue/[0.04] px-3 py-2 tf-meta ring-1 ring-brand-blue/10 dark:bg-slate-800/50 dark:ring-slate-700">
                   <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" />
@@ -829,7 +871,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
                     {/* This team's share of all usage in the range */}
                     <div className="mt-1 flex items-center justify-end gap-1.5" title={`${share}% of all ${measureNoun}`}>
                       <div className="h-1 w-16 overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
-                        <div className="h-full rounded-full bg-brand-blue" style={{ width: `${Math.max(share, 2)}%` }} />
+                        <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue" style={{ width: `${Math.max(share, 2)}%` }} />
                       </div>
                       <span className="tf-micro-hint tabular-nums">{share < 1 ? '<1' : share}%</span>
                     </div>
@@ -844,7 +886,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
 
         {/* Top members — member usage is admin-only, like Team Usage's Members view. */}
         {isTenantAdmin && hasTeams && teamsUsage?.teams && (
-          <TopMembersCard teams={teamsUsage.teams} fromDate={fromDate} toDate={toDate} />
+          <TopMembersCard teams={teamsUsage.teams} fromDate={fromDate} toDate={toDate} isBilling={activePresetId === 'billing'} />
         )}
         </div>
 
@@ -899,7 +941,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
       <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02] lg:flex-row lg:items-center lg:justify-between">
         <RangePresets activeId={activePresetId} onPick={applyPreset} presets={rangePresets} />
         <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center">
-          <div className="flex flex-col gap-2 min-w-0 lg:flex-row lg:items-center max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] max-sm:items-center">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex-1 lg:flex lg:flex-none lg:flex-row">
             <DateField
               aria-label="Analytics date from"
               value={fromDate}
@@ -907,7 +949,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
               onChange={(v) => setFromDate(v)}
               className="w-full lg:w-[150px] max-sm:px-2 max-sm:!text-xs"
             />
-            <span className="shrink-0 tf-caption self-start lg:self-auto max-sm:self-center">to</span>
+            <span className="shrink-0 tf-caption self-center">to</span>
             <DateField
               aria-label="Analytics date to"
               value={toDate}

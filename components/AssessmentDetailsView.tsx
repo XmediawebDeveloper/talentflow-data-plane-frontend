@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import ReactMarkdown from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { assessmentService, jdService } from '@/lib/services';
 import type { JDLineageVersion } from '@/lib/services/jdService';
@@ -369,9 +370,9 @@ export default function AssessmentDetailsView({
      permission (`canEdit`). Locked = greyed with a tooltip, never hidden. */
   // Editing is Assessments "Edit" (assessments:update), not "Create" (2026-11-10).
   const canEditAssessment = (isTenantAdmin || hasPermissionCode('assessments:update')) && canEdit;
-  /* The All Assessments table's Unarchive gate (`canDeleteAssessments`), so the
+  /* The All Assessments table's Unarchive gate (Edit — what the server checks), so the
      action is offered here to exactly who it is offered to there. */
-  const canUnarchiveAssessments = isTenantAdmin || (user?.permissions?.canDeleteAssessments ?? false);
+  const canUnarchiveAssessments = isTenantAdmin || hasPermissionCode('assessments:update');
   const isArchivedAssessment = assessment.status === 'Archived';
   const [isUnarchiving, setIsUnarchiving] = useState(false);
   /* The All Assessments table's Unarchive, as is: the dedicated
@@ -2137,7 +2138,8 @@ export default function AssessmentDetailsView({
           : '';
         const disabled = !!blockedReason;
         /* RBAC: no share permission keeps Share visible, greyed, tooltip only. */
-        const shareDenied = !canCreateAssessments || !canShare;
+        // Only the host's Invite permission (what the send needs) — not Create.
+        const shareDenied = !canShare;
         return (
           <div {...draftLockProps} className={draftLockProps.className || 'contents'}>
           <Button
@@ -2832,7 +2834,7 @@ export default function AssessmentDetailsView({
                 <div className="p-3 sm:p-4 lg:p-6">
                   <div className="px-3 sm:px-4 py-3 sm:py-4 bg-brand-blue/5 rounded-lg ring-1 ring-brand-blue/15 tf-body">
                     <div className="markdown-content leading-relaxed">
-                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>
                         {jdData.assessment_guidance}
                       </ReactMarkdown>
                     </div>

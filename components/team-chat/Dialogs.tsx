@@ -65,7 +65,8 @@ export function MembersDialog({ c, me, people, open, onClose, onAdd, onRemove, o
           {sectionTitle(`In this team · ${members.length}`)}
           <ul className="space-y-0.5">
             {members.map(p => {
-              const admin = p.isAdmin || c.adminIds?.includes(p.id);
+              // A team admin: the chat member role 'admin' (and the creator) — never a user role that merely contains "admin".
+              const admin = !!c.adminIds?.includes(p.id);
               return (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-gray-50">
                   <Avatar person={p} size="sm" />
@@ -99,7 +100,7 @@ export function MembersDialog({ c, me, people, open, onClose, onAdd, onRemove, o
               <ul className="max-h-64 space-y-0.5 overflow-y-auto">
                 {eligible.map(p => (
                   <li key={p.id}>
-                    <button type="button" onClick={() => setAdding(s => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })}
+                    <button type="button" aria-pressed={adding.has(p.id)} onClick={() => setAdding(s => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })}
                       className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-gray-50 ${adding.has(p.id) ? 'bg-brand-blue/[0.06]' : ''}`}>
                       <Avatar person={p} size="sm" />
                       <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium text-gray-900">{p.name}</span></span><span className="block truncate text-xs text-gray-500">{[p.roleName, p.email].filter(Boolean).join(' · ')}</span></span>
@@ -148,7 +149,7 @@ export function CreateTeamDialog({ open, onClose, me, people, nameTaken, onCreat
   };
   return (
     <AppModal mobileSheet open={open} onCancel={() => { if (!busy) onClose(); }} tone="plain" size="md" density="compact" icon={<UsersRound className="h-4 w-4" />}
-      title="Create team" subtitle="Give it any name — e.g. People Integra, Hire Team, Billing Team. You will be its admin."
+      title="Create team" subtitle="Give it any name — e.g. People Integra, Hire Team, Billing Team. Only the members you add can see it. You will be its admin."
       actions={[{ label: pick.size ? `Create with ${pick.size + 1} members` : 'Create team', disabled: !trimmed || taken || tooShort || busy, loading: busy, onClick: () => void create() }]}>
       <div className="space-y-4">
         <label className="block">
@@ -171,7 +172,7 @@ export function CreateTeamDialog({ open, onClose, me, people, nameTaken, onCreat
             {list.length === 0 && <li className="py-4 text-center tf-meta">No users match your search.</li>}
             {list.map(p => (
               <li key={p.id}>
-                <button type="button" onClick={() => setPick(s => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })}
+                <button type="button" aria-pressed={pick.has(p.id)} onClick={() => setPick(s => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })}
                   className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-gray-50 ${pick.has(p.id) ? 'bg-brand-blue/[0.06]' : ''}`}>
                   <Avatar person={p} size="sm" />
                   <span className="min-w-0 flex-1"><span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium text-gray-900">{p.name}</span></span><span className="block truncate text-xs text-gray-500">{[p.roleName, p.email].filter(Boolean).join(' · ')}</span></span>
@@ -351,7 +352,7 @@ export function ForwardDialog({ open, onClose, message, conversations, me, onFor
         <ul className="max-h-72 space-y-0.5 overflow-y-auto">
           {list.map(c => (
             <li key={c.id}>
-              <button type="button" onClick={() => setPick(s => { const n = new Set(s); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })}
+              <button type="button" aria-pressed={pick.has(c.id)} onClick={() => setPick(s => { const n = new Set(s); if (n.has(c.id)) n.delete(c.id); else n.add(c.id); return n; })}
                 className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-gray-50 ${pick.has(c.id) ? 'bg-brand-blue/[0.06]' : ''}`}>
                 {c.kind === 'team' ? <TeamTile size="sm" icon={c.icon} /> : <Avatar person={otherOf(c, me.id)} size="sm" />}
                 <span className="min-w-0 flex-1 truncate text-sm text-gray-900">{titleOf(c, me.id)}</span>
@@ -419,7 +420,7 @@ export function PinnedDialog({ c, me, open, onClose, onJump, onUnpin, partial, l
                 <span className="font-medium text-gray-900">{m.authorId === me.id ? 'You' : personById(m.authorId).name}</span><span className="text-gray-500">{listTime(m.at)}</span>
                 <span className="ml-auto flex gap-1">
                   <Button variant="secondary" size="sm" className="h-7 px-2 text-xs" onClick={() => onJump(m.id)}>Go to</Button>
-                  <Button variant="secondary" size="sm" className="h-7 px-2 text-xs" onClick={() => onUnpin(m.id)}>Unpin</Button>
+                  {can.pin(me, c) && <Button variant="secondary" size="sm" className="h-7 px-2 text-xs" onClick={() => onUnpin(m.id)}>Unpin</Button>}
                 </span>
               </div>
               <p className="text-sm text-gray-700 dark:text-slate-300">{m.text || m.attachments?.map(a => a.name).join(', ')}</p>

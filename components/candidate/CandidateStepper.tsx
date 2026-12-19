@@ -88,6 +88,10 @@ export default function CandidateStepper({ current: currentProp, steps: stepsPro
   const current = stepsProp
     ? currentProp
     : steps.indexOf(ASSESSMENT_STEPS[currentProp - 1]) + 1;
+  // More than six steps (the AI interview with Intro Video / Language) wrap
+  // the inline row onto two lines even at 1280px, so they keep the column
+  // grid at every width.
+  const wide = steps.length > 6;
   return (
     <div className={`w-full bg-white ${bordered ? 'border-b border-gray-200' : ''}`}>
       <div className={`${RECRUITER_BAR_ROW} py-3 sm:py-4 short:py-2`}>
@@ -106,7 +110,7 @@ export default function CandidateStepper({ current: currentProp, steps: stepsPro
             Columns never wrap, every number keeps its name, and the row is
             exactly the screen's width. */}
         <ol
-          className="xl:hidden grid"
+          className={`${wide ? '' : 'xl:hidden'} grid`}
           style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}
           aria-label={ariaLabel}
         >
@@ -136,8 +140,11 @@ export default function CandidateStepper({ current: currentProp, steps: stepsPro
                   </div>
                   {isCurrent && <CurrentPulse />}
                 </div>
+                {/* Six or more steps (the AI interview's) don't fit their names
+                    on a phone — they ran into each other at 320px. Below `sm`
+                    only the dots show; the "Step X of N" line names the step. */}
                 <span
-                  className={`mt-1.5 text-xs leading-tight line-clamp-2 break-words ${
+                  className={`mt-1.5 text-xs leading-tight line-clamp-2 break-words ${steps.length > 5 ? 'max-sm:sr-only' : ''} ${
                     isCurrent ? 'font-semibold text-brand-blue' : isCompleted ? 'font-medium text-gray-700' : 'font-medium text-gray-500'
                   }`}
                 >
@@ -149,7 +156,7 @@ export default function CandidateStepper({ current: currentProp, steps: stepsPro
         </ol>
 
         {/* Desktop (`xl` and up, where it fits on one line): the inline row, unchanged. */}
-        <div className="hidden xl:flex flex-wrap items-center justify-center gap-2" aria-label={ariaLabel}>
+        <div className={`hidden ${wide ? '' : 'xl:flex'} flex-wrap items-center justify-center gap-2`} aria-label={ariaLabel}>
           {steps.map((label, index) => {
             const stepNumber = index + 1;
             const isCompleted = stepNumber < current;

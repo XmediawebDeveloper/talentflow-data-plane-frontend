@@ -1,7 +1,8 @@
 'use client';
 
 import PageBreadcrumb from '@/components/PageBreadcrumb';
-import { Key, Plus, Copy, Eye, EyeOff, Trash2, RefreshCw, Clock, Loader2, X, BookOpen } from 'lucide-react';
+import { Key, Plus, Eye, EyeOff, Trash2, RefreshCw, Clock, Loader2, X, BookOpen } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { useState, useEffect } from 'react';
 import { apiKeysApi, ApiKey, ApiKeyCreateResponse } from '@/lib/services/settingsService';
 import { toast } from 'sonner';
@@ -57,8 +58,11 @@ export default function ApiManagementPage() {
     setShowKey(prev => prev === id ? null : id);
   };
 
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const copyKey = (key: string) => {
     navigator.clipboard.writeText(key);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 1500);
     toast.success('API key copied to clipboard');
   };
 
@@ -288,7 +292,7 @@ export default function ApiManagementPage() {
                         onClick={() => copyKey(apiKey.key_prefix)}
                         className=""
                       >
-                        <Copy className="w-4 h-4" />
+                        <CopyIcon copied={copiedKey === apiKey.key_prefix} className="w-4 h-4" />
                       </IconButton>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tf-body-muted">
@@ -348,7 +352,7 @@ export default function ApiManagementPage() {
               <p className="tf-body-secondary mt-1">
                 Learn how to integrate Talent72 into your applications. View our comprehensive API documentation for endpoints, authentication, and examples.
               </p>
-              <button className="mt-3 text-sm font-semibold text-brand-blue hover:text-brand-blue-2">
+              <button className="relative mt-3 text-sm font-semibold text-brand-blue hover:text-brand-blue-2 before:absolute before:content-[''] before:-inset-[5px]">
                 View Documentation →
               </button>
             </div>
@@ -394,7 +398,7 @@ export default function ApiManagementPage() {
                       {newlyCreatedKey}
                     </code>
                     <IconButton label="Copy API key" variant="secondary" size="sm" onClick={() => copyKey(newlyCreatedKey)} className="flex-shrink-0">
-                      <Copy className="w-4 h-4" />
+                      <CopyIcon copied={copiedKey === newlyCreatedKey} className="w-4 h-4" />
                     </IconButton>
                   </div>
                 </div>

@@ -7,6 +7,7 @@ import {
   Briefcase, Handshake, Receipt, Search, CalendarDays, GraduationCap, Megaphone, Code2, Building2, type LucideIcon,
 } from 'lucide-react';
 import NameAvatar from '@/components/ui/name-avatar';
+import { IconButton } from '@/components/ui/icon-button';
 import type { AttachmentKind, Person, Presence, TeamIcon } from './types';
 
 export const MIN = 60_000;
@@ -118,12 +119,13 @@ export const fileSize = (bytes: number) =>
 export function IconBtn({ label, onClick, active, children, badge, disabled, className = '' }: {
   label: string; onClick?: () => void; active?: boolean; children: ReactNode; badge?: number; disabled?: boolean; className?: string;
 }) {
+  // The shared IconButton: `label` is the accessible name and the tooltip (hover + keyboard focus).
   return (
-    <button
+    <IconButton
+      bare
       type="button"
       onClick={onClick}
-      aria-label={label}
-      title={label}
+      label={label}
       aria-pressed={active}
       disabled={disabled}
       className={`relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30 disabled:cursor-not-allowed disabled:opacity-40 ${
@@ -134,6 +136,6 @@ export function IconBtn({ label, onClick, active, children, badge, disabled, cla
       {!!badge && (
         <span className="absolute -right-1 -top-1 min-w-[1rem] rounded-full bg-brand-blue px-1 text-center text-[10px] font-semibold leading-4 text-white">{badge > 99 ? '99+' : badge}</span>
       )}
-    </button>
+    </IconButton>
   );
 }

@@ -117,6 +117,9 @@ export interface ResumeActivityTalentMatch {
 
 export interface ResumeActivityAssessment {
   id: string;
+  reshare_count?: number;
+  attempt_number?: number | null;
+  is_previous_attempt?: boolean;
   assessment_id: string | null;
   assessment_title: string | null;
   assessment_deleted: boolean;
@@ -351,6 +354,9 @@ export interface ResumeVersion {
   currentCompany?: string;
   location?: string;
   professionalSummary?: string;
+  /** Set by the resume page: this version is archived (on its own, or with
+      the whole resume). */
+  isArchived?: boolean;
 }
 
 export interface ResumeListResponse {
@@ -419,7 +425,6 @@ export interface ResumeSearchParams {
   uploaded_by_name?: string;
   upload_date_from?: string;
   upload_date_to?: string;
-  source_type?: string;
   /** Candidate ID (CID), partial match. */
   cid?: string;
   /** File extension, e.g. pdf, docx. */
@@ -427,6 +432,8 @@ export interface ResumeSearchParams {
   /** Stored versions (files) of the candidate. */
   file_count_min?: number;
   file_count_max?: number;
+  /** true = scored against at least one job, false = never scored. */
+  scored?: boolean;
   page?: number;
   page_size?: number;
   sort_by?: string;
@@ -439,6 +446,18 @@ export interface ResumeSearchParams {
 export interface ResumeStatsParams extends Omit<ResumeSearchParams, 'folder_id' | 'page' | 'page_size' | 'sort_by'> {
   /** false skips the per-folder GROUP BY (tab badges only). */
   include_folders?: boolean;
+  /** true adds `quick` (the Resume Database stats strip counts). */
+  include_quick?: boolean;
+}
+
+/** GET /resumes/stats?include_quick=true — each equals the list total for
+ *  the matching filter. Not scored = all_total - scored. */
+export interface ResumeQuickCounts {
+  /** YYYY-MM-DD (IST) the "last 7 days" count starts from; send it as upload_date_from. */
+  recent_from: string;
+  recent: number;
+  scored: number;
+  archived: number;
 }
 
 export interface ResumeStats {
@@ -451,6 +470,8 @@ export interface ResumeStats {
   uncategorized: number | null;
   /** folder_id -> GET /resumes?source=<source>&folder_id=<id> total (archived rows included). */
   folders: Record<string, number>;
+  /** Only with include_quick; null when the scope is not readable. */
+  quick?: ResumeQuickCounts | null;
 }
 
 export const resumeService = {
@@ -513,7 +534,9 @@ export const resumeService = {
         // True only when usage actually moved: the layout refetches quota on
         // true, and a no-drift run (delta 0, the normal case) changed nothing.
         const res = await api.post<{ delta?: number }>('/resumes/usage/reconcile', undefined, { invalidatesLists: false });
-        return !!res.data?.delta;
+        const moved = !!res.data?.delta;
+        if (moved) dispatchUnitsConsumed();
+        return moved;
       } catch {
         // Reconciliation is best-effort; never block the page on it. Drop the
         // stamp so the next mount retries, as it did before the throttle.
@@ -936,14 +959,30 @@ export const resumeService = {
   /**
    * Archive or unarchive a resume
    */
-  async archive(resumeId: string, isArchived: boolean): Promise<{ message: string; is_archived: boolean }> {
+  async archive(resumeId: string, isArchived: boolean, opts?: { onlyThisVersion?: boolean }): Promise<{ message: string; is_archived: boolean }> {
     try {
+      // onlyThisVersion: the Archive popup's version picker — archive just
+      // this version; the newest remaining one becomes the latest (as Delete).
       const response = await api.put(`/resumes/${resumeId}/archive`, {
         is_archived: isArchived,
-      });
+      }, opts?.onlyThisVersion ? { params: { only_this_version: true } } : undefined);
       // Archiving/unarchiving moves the resume in or out of RU's active
       // count server-side — refresh the header immediately.
       dispatchUnitsConsumed();
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
+
+  /** The Unarchive popup's version picker: unarchive only these versions of
+   *  the resume (the rest stay archived; the newest not archived becomes the
+   *  latest). Returns each restored version and the folder it is in now. */
+  async unarchiveVersions(resumeId: string, versionIds: string[]): Promise<{ restored: { id: string; version: number; folder_id: string | null }[] }> {
+    try {
+      const response = await api.post(`/resumes/${resumeId}/unarchive-versions`, { version_ids: versionIds });
+      dispatchUnitsConsumed();
+      dispatchResumesChanged();
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));
@@ -1139,12 +1178,14 @@ export function ensureArchivedFolder(): Promise<Folder> {
  * Archive a resume the same way from anywhere: flag it, file it into the
  * shared Archived Resumes folder, and remember where it came from so
  * Unarchive (My Resumes) can put it back. `fromFolderId` is the folder it sits
- * in now, when the caller knows it.
+ * in now, when the caller knows it. `onlyThisVersion`: `resumeId` is one
+ * version picked in the Archive popup; only it is archived.
  */
 export async function archiveResumeToArchivedFolder(
   resumeId: string,
   fromFolderId?: string | null,
   archivedFolderId?: string,
+  opts?: { onlyThisVersion?: boolean },
 ): Promise<string> {
   const folderId = archivedFolderId ?? (await ensureArchivedFolder()).id;
   if (fromFolderId && fromFolderId !== folderId) {
@@ -1157,7 +1198,7 @@ export async function archiveResumeToArchivedFolder(
   }
   // skipAudit on the move: the archive endpoint logs "Resume archived"
   // itself; this filing move is a side effect, not a folder move.
-  await resumeService.archive(resumeId, true);
+  await resumeService.archive(resumeId, true, opts);
   await resumeService.move(resumeId, folderId, true);
   return folderId;
 }

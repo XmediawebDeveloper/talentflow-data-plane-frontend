@@ -3,7 +3,7 @@ import { HeaderSkeleton, Skeleton, StatsGridSkeleton } from '@/components/ui/ske
 // Route-level fallback for the Roles tab — the panel CONTENT only. The card,
 // breadcrumb and organization tabs come from app/(dashboard)/organization/
 // layout.tsx and stay on screen while this shows. Header actions = the
-// Roles / Activity Log toggle + Create Role.
+// "View access changes in Activity Logs" link (owner) + Create Role.
 export default function Loading() {
   return (
     <div>

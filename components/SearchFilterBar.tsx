@@ -2,6 +2,7 @@ import { Search, Filter, X, ChevronDown, SlidersHorizontal, MapPin, Building2, C
 import { useState, useEffect } from 'react';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { IconButton } from '@/components/ui/icon-button';
 
 interface SearchFilterBarProps {
@@ -231,6 +232,7 @@ export default function SearchFilterBar({
                 Total Experience
               </label>
               <div className="space-y-3">
+                <FilterRangeRow>
                 <div>
                   <label className="block tf-meta mb-1">Minimum Years</label>
                   <input
@@ -267,6 +269,7 @@ export default function SearchFilterBar({
                     className="tf-input rounded-md"
                   />
                 </div>
+                </FilterRangeRow>
                 <div className="pt-2 border-t border-gray-200">
                   <label className="block tf-meta mb-2">Or select range:</label>
                   <div className="space-y-2">
@@ -400,7 +403,7 @@ export default function SearchFilterBar({
               <label className="flex items-center gap-2 tf-body mb-3">
                 Upload Date
               </label>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex items-center gap-2">
                 <DateField
                   aria-label="Upload date from"
                   value={tempFilters.uploadDateRange?.start || ''}
@@ -411,9 +414,9 @@ export default function SearchFilterBar({
                       start: v
                     }
                   })}
-                  className="sm:flex-1 sm:min-w-0"
+                  className="flex-1 min-w-0"
                 />
-                <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                <span className="tf-hint flex-shrink-0">to</span>
                 <DateField
                   aria-label="Upload date to"
                   value={tempFilters.uploadDateRange?.end || ''}
@@ -424,7 +427,7 @@ export default function SearchFilterBar({
                       end: v
                     }
                   })}
-                  className="sm:flex-1 sm:min-w-0"
+                  className="flex-1 min-w-0"
                 />
               </div>
             </div>
@@ -433,7 +436,7 @@ export default function SearchFilterBar({
               <label className="flex items-center gap-2 tf-body mb-3">
                 Last Updated
               </label>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex items-center gap-2">
                 <DateField
                   aria-label="Last updated from"
                   value={tempFilters.lastUpdatedRange?.start || ''}
@@ -444,9 +447,9 @@ export default function SearchFilterBar({
                       start: v
                     }
                   })}
-                  className="sm:flex-1 sm:min-w-0"
+                  className="flex-1 min-w-0"
                 />
-                <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                <span className="tf-hint flex-shrink-0">to</span>
                 <DateField
                   aria-label="Last updated to"
                   value={tempFilters.lastUpdatedRange?.end || ''}
@@ -457,7 +460,7 @@ export default function SearchFilterBar({
                       end: v
                     }
                   })}
-                  className="sm:flex-1 sm:min-w-0"
+                  className="flex-1 min-w-0"
                 />
               </div>
             </div>

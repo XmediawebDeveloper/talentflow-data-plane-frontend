@@ -428,7 +428,7 @@ export default function ResumeAnalysis({ applicant, jobTitle, onBack }: ResumeAn
                         
                         <div className="relative w-full h-3 bg-gray-200 rounded-full overflow-hidden">
                           <div
-                            className={`absolute top-0 left-0 h-full bg-${category.color}-600 rounded-full transition-all`}
+                            className={`animate-bar-grow origin-left motion-reduce:animate-none absolute top-0 left-0 h-full bg-${category.color}-600 rounded-full transition-all`}
                             style={{ width: `${percentage}%` }}
                           ></div>
                         </div>

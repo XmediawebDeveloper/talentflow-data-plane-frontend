@@ -647,9 +647,9 @@ export default function SkillCoverageTab({ sessionId, aiEvaluation: eval_, isCom
       </div>
 
       <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden flex">
-        <div className="h-full bg-emerald-500 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.covered / counts.total) * 100 : 0}%` }} />
-        <div className="h-full bg-amber-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.medium / counts.total) * 100 : 0}%` }} />
-        <div className="h-full bg-orange-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.low / counts.total) * 100 : 0}%` }} />
+        <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-emerald-500 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.covered / counts.total) * 100 : 0}%` }} />
+        <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-amber-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.medium / counts.total) * 100 : 0}%` }} />
+        <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-orange-400 transition-[width] duration-700" style={{ width: `${counts.total > 0 ? (counts.low / counts.total) * 100 : 0}%` }} />
       </div>
 
       {/* ── Skills grouped by section (Must Have / Nice to Have / HR) ─ */}

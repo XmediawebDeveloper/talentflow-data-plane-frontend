@@ -94,6 +94,8 @@ const ADMIN_TEMPLATES = [
 const toolBtn = 'flex h-8 w-8 items-center justify-center rounded-md text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100';
 /* The reply tip, once dismissed, stays hidden in this browser. */
 const TIP_KEY = 'support-tickets:reply-tip-dismissed';
+/** Same limit as the API (5000 characters per reply). */
+export const REPLY_MAX = 5000;
 
 export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftChange }: {
   scope: Scope;
@@ -109,6 +111,8 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftCha
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
+  // In-flight guard: a second Ctrl+Enter / click before the re-render must not send the reply twice.
+  const inFlight = useRef(false);
   const [dragOver, setDragOver] = useState(false);
   const [tip, setTip] = useState(() => { try { return localStorage.getItem(TIP_KEY) !== '1'; } catch { return true; } });
   const [isMac] = useState(() => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent));
@@ -169,12 +173,18 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftCha
   const insert = (snippet: string) =>
     edit((v, s, e) => ({ text: v.slice(0, s) + snippet + v.slice(e), selStart: s + snippet.length, selEnd: s + snippet.length }));
 
-  const canSend = (!!text.trim() || files.length > 0) && !sending;
+  const canSend = (!!text.trim() || files.length > 0) && !sending && text.length <= REPLY_MAX;
   const send = async () => {
-    if (!canSend) return;
+    if (!canSend || inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
-    const ok = await onSend({ text: text.trim(), files });
-    setSending(false);
+    let ok = false;
+    try {
+      ok = await onSend({ text: text.trim(), files });
+    } finally {
+      inFlight.current = false;
+      setSending(false);
+    }
     if (ok) {
       setText('');
       setFiles([]);
@@ -227,7 +237,8 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftCha
       <textarea
         ref={area}
         value={text}
-        onChange={e => setText(e.target.value)}
+        onChange={e => setText(e.target.value.slice(0, REPLY_MAX))}
+        maxLength={REPLY_MAX}
         onSelect={e => { sel.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
         onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }}
         onPaste={onPaste}
@@ -237,6 +248,9 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftCha
         disabled={sending}
         className="tf-textarea max-h-48 resize-y text-sm"
       />
+
+      {/* Same limit as the API; the screen reader hears it only near the limit. */}
+      <p className={`mt-1 text-right text-2xs tabular-nums ${text.length >= REPLY_MAX ? 'text-destructive' : 'text-gray-500'}`} aria-live={text.length >= REPLY_MAX * 0.9 ? 'polite' : 'off'}>{text.length}/{REPLY_MAX}</p>
 
       {files.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5">
@@ -289,7 +303,7 @@ export default function ReplyBox({ scope, draftKey, onTicket, onSend, onDraftCha
           </DropdownMenu>
         </div>
         <Button size="sm" onClick={() => void send()} disabled={!canSend}
-          icon={sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} className="w-full sm:w-auto">
+          icon={sending ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Send className="h-4 w-4" />} className="w-full sm:w-auto">
           {sending ? 'Sending…' : 'Send Reply'}
         </Button>
       </div>

@@ -9,9 +9,10 @@ export function canView(me: Person, c: Conversation): boolean {
   return !!c.participantIds?.includes(me.id);
 }
 
-/** Team admin: a tenant admin, or one of the team's admins. */
+/** Team admin: the server's per-team `canManage` when known; else a tenant admin, or one of the team's admins. */
 export function isTeamAdmin(me: Person, c: Conversation): boolean {
-  return c.kind === 'team' && (me.isAdmin || !!c.adminIds?.includes(me.id));
+  if (c.kind !== 'team') return false;
+  return c.canManage ?? (me.isAdmin || !!c.adminIds?.includes(me.id));
 }
 
 export const can = {
@@ -27,6 +28,7 @@ export const can = {
   /** Own messages anywhere; others' only by a team admin. */
   delete: (me: Person, c: Conversation, m: Message) =>
     !m.deleted && (m.authorId === me.id || (c.kind === 'team' && isTeamAdmin(me, c))),
-  pin: () => true,
+  /** Teams only (never direct chats), by those who manage the team. */
+  pin: (me: Person, c: Conversation) => isTeamAdmin(me, c),
   forward: () => true,
 };

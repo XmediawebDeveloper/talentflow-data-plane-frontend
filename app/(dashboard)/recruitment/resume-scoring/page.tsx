@@ -7,7 +7,7 @@ import ResumeScoringPage from '@/components/ResumeScoringPage';
 import { jdService, JDResponse } from '@/lib/services/jdService';
 import { resumeService, folderService } from '@/lib/services/resumeService';
 import { scoringService, normalizeScoringStatus } from '@/lib/services/scoringService';
-import type { ScoredJdListParams, ScoredJdListResponse, ScoredJdRow } from '@/lib/services/scoringService';
+import type { ScoredJdListParams, ScoredJdListResponse, ScoredJdRow, ScoringListFilters } from '@/lib/services/scoringService';
 import type { ScoredJobsPage } from '@/components/ResumeScoringPage';
 import { Resume, Folder } from '@/lib/types/types';
 import { toast } from 'sonner';
@@ -159,19 +159,6 @@ export default function ResumeScoringRoute() {
   const [initialScoreId, setInitialScoreId] = useState<string | null>(null);
   const [showProgress, setShowProgress] = useState(false);
   const [initialNewScoring, setInitialNewScoring] = useState(false);
-  const [pendingScoringData, setPendingScoringData] = useState<{
-    jobId: string;
-    jobTitle: string;
-    resumeIds: string[];
-    resumeNames: string[];
-    source?: 'Internal DB' | 'My Resumes';
-    alreadyScoredItems?: Array<{
-      resumeId: string;
-      candidateName: string;
-      score: number;
-      overallRating10?: number;
-    }>;
-  } | null>(null);
   const [pendingBatchId, setPendingBatchId] = useState<string | null>(null);
   const [batchProgress, setBatchProgress] = useState<{
     /** The Celery batch — the progress popup's Cancel / Retry act on it. */
@@ -199,7 +186,6 @@ export default function ResumeScoringRoute() {
     const jdId = searchParams.get('jd_id');
     const scoreId = searchParams.get('score_id');
     const showProgressParam = searchParams.get('show_progress');
-    const startScoringParam = searchParams.get('start_scoring');
     const batchIdParam = searchParams.get('batch_id');
 
     if (jdId) {
@@ -335,21 +321,6 @@ export default function ResumeScoringRoute() {
       }
     }
 
-    // Check for pending scoring data from my-resumes page (old sync method)
-    if (startScoringParam === 'true') {
-      try {
-        const storedData = sessionStorage.getItem('pendingScoringData');
-        if (storedData) {
-          const data = JSON.parse(storedData);
-          console.log('[ResumeScoringRoute] Found pending scoring data:', data);
-          setPendingScoringData(data);
-          sessionStorage.removeItem('pendingScoringData');
-        }
-      } catch (e) {
-        console.error('[ResumeScoringRoute] Error reading pending scoring data:', e);
-      }
-    }
-
     // Independent fetches — `loadScoredHistory` doesn't read anything
     // `fetchData` produces, so chaining them with `.then()` used to make the
     // stat cards (and the rest of the scoring history) wait out the JD/resume/
@@ -476,8 +447,16 @@ export default function ResumeScoringRoute() {
             } catch (e) {
               console.error('[ResumeScoringRoute] Error clearing pendingScoringBatch:', e);
             }
-            // Update URL without full page reload to preserve state
-            router.push(`/recruitment/resume-scoring?jd_id=${status.jd_id}${fromQuery}`);
+            /* The run is done, but the page stays on what it shows (the
+               overview, or a result opened from the popup meanwhile) — so
+               only the finished batch leaves the URL. Pushing `?jd_id=`
+               here changed the URL without changing the view. */
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('batch_id')) {
+              params.delete('batch_id');
+              const query = params.toString();
+              router.replace(`/recruitment/resume-scoring${query ? `?${query}` : ''}`, { scroll: false });
+            }
           }, 2000);
         }
       } catch (e) {
@@ -527,10 +506,18 @@ export default function ResumeScoringRoute() {
     if (res.lineages) setHistoryLineageSeed({ lineages: res.lineages, versionCounts: res.version_counts });
   };
 
+  /* The filters the cards / pills count under (View by Job's search +
+     filters; see onQueryStats), and a run counter so an older answer never
+     overwrites a newer one. */
+  const statsQueryRef = useRef<ScoringListFilters>({});
+  const statsSeqRef = useRef(0);
+
   /** The four cards (GET /scoring/stats). */
   const loadScoreCounts = async () => {
+    const seq = ++statsSeqRef.current;
     try {
-      const stats = await scoringService.getScoringStats();
+      const stats = await scoringService.getScoringStats(statsQueryRef.current);
+      if (seq !== statsSeqRef.current) return;
       setScoreCounts({
         total: stats.total || 0,
         exact: stats.exact_match || 0,
@@ -671,6 +658,13 @@ export default function ResumeScoringRoute() {
     }
   };
 
+  /** The cards / pills' filters changed: re-count (ignored when unchanged). */
+  const queryScoreStats = (filters: ScoringListFilters) => {
+    if (JSON.stringify(filters) === JSON.stringify(statsQueryRef.current)) return;
+    statsQueryRef.current = filters;
+    void loadScoreCounts();
+  };
+
   /** Refresh (landing, after scoring, the page's Refresh): the cards and the
    *  current page, re-reading the scores of jobs already opened. */
   const loadScoredHistory = async () => {
@@ -784,7 +778,7 @@ export default function ResumeScoringRoute() {
           overallRating10: item.overall_rating_10,
           resumeDeleted: item.resume_deleted,
           scoredDate: item.created_at || new Date().toISOString(),
-          scoredBy: item.scored_by_name || item.scored_by || 'System',
+          scoredBy: item.scored_by_name || item.scored_by || 'AI Resume Scorer',
           scoredByEmail: item.scored_by,
           version: item.resume_version || 1,
           resumeVersion: item.resume_version || 1,
@@ -1021,6 +1015,7 @@ export default function ResumeScoringRoute() {
         historyLineageSeed={historyLineageSeed}
         historyPage={historyPage}
         onQueryHistory={queryScoredHistory}
+        onQueryStats={queryScoreStats}
         onEnsureHistoryJd={ensureHistoryJd}
         onFetchAllHistoryJobs={fetchAllHistoryJobs}
         scoreCounts={scoreCounts}
@@ -1033,7 +1028,6 @@ export default function ResumeScoringRoute() {
         initialScoreId={initialScoreId}
         initialShowProgress={showProgress}
         initialNewScoring={initialNewScoring}
-        pendingScoringData={pendingScoringData}
         batchProgress={batchProgress}
       />
       </div>

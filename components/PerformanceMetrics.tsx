@@ -95,7 +95,7 @@ export default function PerformanceMetrics({ position = 'bottom-right' }: Perfor
               </div>
               <div className="w-full bg-gray-200 rounded-full h-1.5">
                 <div
-                  className="bg-gray-800 h-1.5 rounded-full transition-all duration-300"
+                  className="animate-bar-grow origin-left motion-reduce:animate-none bg-gray-800 h-1.5 rounded-full transition-all duration-300"
                   style={{ width: `${metrics.cacheHitRate}%` }}
                 ></div>
               </div>

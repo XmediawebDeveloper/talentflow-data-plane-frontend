@@ -14,7 +14,7 @@ import ScoredResumesExportModal from './ScoredResumesExportModal';
 import ColumnCustomizationModal from './ColumnCustomizationModal';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import ListToolbar from '@/components/ui/list-toolbar';
-import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
+import FilterChips, { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import ListEmptyState, { NO_MATCHES_ILLUSTRATION } from '@/components/ui/list-empty-state';
 import ListViewToggle, { ListDisplayMode } from '@/components/ui/list-view-toggle';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
@@ -31,6 +31,7 @@ import { resumeService } from '@/lib/services/resumeService';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import ScoreTableModal from './ScoreTableModal';
 import ListPagination from './ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { MobileRecordCard, MobileStatChip, type MobileStatTone } from '@/components/ui/mobile-record-card';
@@ -364,9 +365,9 @@ interface ScoredResumesTableProps {
    *  since rows there span different jobs. */
   jobCode?: string;
   /** This single-job host's JD version — the version every score here was
-   *  fetched for. Only the View Score Table popup reads it, as a fallback for
-   *  a row without its own `jobVersion`; the table's Job Version column stays
-   *  on the rows' own values. */
+   *  fetched for. The View Score Table popup and the scorecard filenames'
+   *  "_(V3)" read it, as a fallback for a row without its own `jobVersion`;
+   *  the table's Job Version column stays on the rows' own values. */
   jobVersion?: number | null;
   /** This single-job host's JD status (e.g. 'Archived', 'Disabled',
    *  'Published'). Archived/Disabled greys out both invite items with that
@@ -378,6 +379,8 @@ interface ScoredResumesTableProps {
    *  whose rows span several versions ("Show All Versions"), so each row's
    *  invites follow its OWN version. Falls back to `jobStatus` for the host job. */
   jobStatusOf?: (jdId: string) => string | undefined;
+  /** No longer read: the invite popup checks units itself, so the phone
+   *  card's Invite follows the desktop row menu and ignores this. */
   availableUnits?: number;
   initialMatchStatus?: 'all' | 'Exact Match' | 'Partial Match' | 'No Match';
   /**
@@ -621,6 +624,13 @@ export function resolveInviteTargetState(
  * Match's own job lists) that have no JobActionLockProvider around them and
  * so must check each ticked job's status for themselves.
  */
+/** Why a selection spanning two or more jobs can't be invited: an AI
+ *  Assessment / AI Interview belongs to one job. */
+export const MULTI_JOB_INVITE_MESSAGE = {
+  assessment: 'Select candidates from a single job to create or send an AI Assessment',
+  interview: 'Select candidates from a single job to create or send an AI Interview',
+} as const;
+
 export function resolveSelectionJobLock(jobs: InviteTargetJob[]): string | null {
   if (jobs.some((j) => j.status === 'Archived')) return 'JD is archived';
   if (jobs.some((j) => j.status === 'Disabled')) return 'JD is disabled';
@@ -667,7 +677,7 @@ export function renderInviteTargetItems({
   if (!allowed || target.state === 'ready') {
     return (
       <DropdownMenuItem
-        className={`${itemClass} ${!allowed || extraDisabled ? '!text-gray-400 opacity-60' : ''} ${!allowed ? 'cursor-not-allowed' : ''}`}
+        className={`${itemClass} ${!allowed || extraDisabled ? '!text-gray-500 opacity-60' : ''} ${!allowed ? 'cursor-not-allowed' : ''}`}
         disabled={allowed && extraDisabled}
         aria-disabled={!allowed || undefined}
         title={!allowed ? deniedReason : extraDisabled ? extraDisabledReason : undefined}
@@ -684,7 +694,7 @@ export function renderInviteTargetItems({
   return (
     <>
       {/* Greyed and not clickable — with the reason right under the label. */}
-      <DropdownMenuItem className={`${itemClass} !items-start text-gray-400`} disabled>
+      <DropdownMenuItem className={`${itemClass} !items-start text-gray-500`} disabled>
         <Icon className="w-4 h-4 text-gray-500 mt-0.5" />
         <span className="min-w-0">
           <span className="block">{what} Invite</span>
@@ -768,7 +778,6 @@ export default function ScoredResumesTable({
   jobVersion: hostJobVersion,
   jobStatus,
   jobStatusOf,
-  availableUnits = 10,
   initialMatchStatus = 'all',
   hideMatchStatusFilter = false,
   initialScoredDate = '',
@@ -834,7 +843,7 @@ export default function ScoredResumesTable({
   );
   const jobTitle = capitalizeFirst(rawJobTitle);
 
-  const { isTenantAdmin, hasPermissionCode } = useAuth();
+  const { isTenantAdmin, hasPermissionCode, user } = useAuth();
 
   // Download / Assessment / AI Interview gates — shared with View by Job's
   // Actions menu (useScoringActionPermissions above).
@@ -859,7 +868,11 @@ export default function ScoredResumesTable({
   // checked the generic, module-agnostic canExport flag (which defaults true
   // for most roles), so disabling either one here had no effect.
   const canExport = isTenantAdmin || hasPermissionCode('scoring:export');
-  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share');
+  /* Share follows the server's rule per resume: your own upload needs My
+     Resumes → Share, anyone else's needs Shared Database → Share. A scored row
+     doesn't say whose it is, so the button is on with either code and the
+     resume is checked when Share is clicked (2026-12-11). */
+  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share') || hasPermissionCode('internal_db:share');
 
   /* Share Resume — the dialog the resume table and the resume page open, so a
      scored candidate is shared exactly as one from any other list. A scored row
@@ -899,6 +912,21 @@ export default function ScoredResumesTable({
     if (!resumeId) {
       toast.error('This score has no resume attached to share');
       return;
+    }
+
+    if (!isTenantAdmin && !(hasPermissionCode('my_resumes:share') && hasPermissionCode('internal_db:share'))) {
+      try {
+        const rec = (await resumeService.get(resumeId)) as { uploaded_by?: string } | null;
+        const own = !!rec?.uploaded_by && String(rec.uploaded_by) === String(user?.id ?? '');
+        if (!hasPermissionCode(own ? 'my_resumes:share' : 'internal_db:share')) {
+          toast.error(own
+            ? 'You do not have permission to share your own resumes'
+            : 'You do not have permission to share resumes uploaded by others');
+          return;
+        }
+      } catch {
+        // Can't tell whose it is: let the server decide on send.
+      }
     }
 
     const resumeLink =
@@ -1257,18 +1285,20 @@ Best regards`);
   // JD ID filter can never disagree.
   const rowJobCode = (resume: ScoredResume): string => resume.jobCode || jobCode || '';
 
-  const filteredResumes = resumes.filter(resume => {
+  // Matched trimmed, so a stray leading / trailing space doesn't empty the list.
+  const searchNeedle = searchTerm.trim();
+  const passesFilters = (resume: ScoredResume, ignoreStatus = false) => {
     const matchesSearch =
-      resume.candidateName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      resume.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      resume.phone.includes(searchTerm) ||
-      rowJobCode(resume).toLowerCase().includes(searchTerm.toLowerCase());
+      resume.candidateName.toLowerCase().includes(searchNeedle.toLowerCase()) ||
+      resume.email.toLowerCase().includes(searchNeedle.toLowerCase()) ||
+      resume.phone.includes(searchNeedle) ||
+      rowJobCode(resume).toLowerCase().includes(searchNeedle.toLowerCase());
 
     /* Match status filter. Inert when the host has hidden it — the rows are
        already one verdict, and a value left over from an unscoped view must not
        keep narrowing them from behind a control that is no longer rendered. */
     const matchesStatus =
-      hideMatchStatusFilter || filterMatchStatus === 'all' || resume.matchStatus === filterMatchStatus;
+      ignoreStatus || hideMatchStatusFilter || filterMatchStatus === 'all' || resume.matchStatus === filterMatchStatus;
 
     // Score range filter
     // Rounded to the one decimal shown, so a row printed "7.0" passes a
@@ -1314,7 +1344,8 @@ Best regards`);
 
     return matchesSearch && matchesStatus && matchesScore && matchesDate && matchesRecruiter
       && matchesJdId && matchesJobTitle && matchesJobVersion && matchesCid && matchesResumeVersion;
-  });
+  };
+  const filteredResumes = resumes.filter((r) => passesFilters(r));
 
   // "View by Candidate" — a cross-job list spans every job, so the same
   // person can appear several times: once per job, or once per resume
@@ -1337,7 +1368,7 @@ Best regards`);
           : 'bg-gray-100 border-gray-200 text-gray-600 hover:bg-gray-200 hover:border-gray-300'
       }`}
     >
-      <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+      <ChevronDown className={`w-4 h-4 transition-transform duration-200 motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
     </IconButton>
   );
   const toggleGroupExpanded = (key: string) => {
@@ -1376,20 +1407,20 @@ Best regards`);
       },
       { exact: 0, partial: 0, none: 0 },
     );
-  /* A candidate's counts across ALL their scores (verdictCountRows), keyed
-     like the groups; falls back to the listed rows when the host gives none. */
-  const fullTallyByCandidate = useMemo(() => {
+  /* A candidate's counts across all verdicts (verdictCountRows) under the
+     table's other filters, keyed like the groups; falls back to the listed
+     rows when the host gives none. */
+  const fullTallyByCandidate = (() => {
     if (!verdictCountRows) return null;
     const byKey = new Map<string, ScoredResume[]>();
-    verdictCountRows.forEach((r) => {
+    verdictCountRows.filter((r) => passesFilters(r, true)).forEach((r) => {
       const k = candidateGroupKey(r);
       const list = byKey.get(k);
       if (list) list.push(r);
       else byKey.set(k, [r]);
     });
     return new Map(Array.from(byKey.entries()).map(([k, rows]) => [k, tallyVerdicts(rows)]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verdictCountRows]);
+  })();
   const groupTally = (rows: ScoredResume[]) =>
     (rows.length > 0 && fullTallyByCandidate?.get(candidateGroupKey(rows[0]))) || tallyVerdicts(rows);
   const VERDICT_OF_KIND = { exact: 'Exact Match', partial: 'Partial Match', none: 'No Match' } as const;
@@ -1406,7 +1437,7 @@ Best regards`);
     <span
       className={`inline-flex items-center justify-center gap-1 min-w-[2rem] px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums border ${
         activeVerdict && VERDICT_OF_KIND[kind] !== activeVerdict
-          ? 'bg-gray-50 text-gray-400 border-gray-200 opacity-60'
+          ? 'bg-gray-50 text-gray-500 border-gray-200'
           : count > 0 ? VERDICT_COUNT_CLASS[kind] : 'bg-gray-50 text-gray-500 border-gray-200'
       }`}
     >
@@ -1477,6 +1508,10 @@ Best regards`);
   }, [selectedResumes, filteredResumes, isGrouped]);
   const allVisibleSelected = filteredResumes.length > 0 && effectiveSelectedRows.length === filteredResumes.length;
   const effectiveSelectedIds = useMemo(() => new Set(effectiveSelectedRows.map((r) => r.id)), [effectiveSelectedRows]);
+  // What the bulk actions (Export, Download All Scorecards, Invite) run on: the
+  // ticked rows minus any "Resume deleted" one — its score was erased, so
+  // there is no scorecard, export row or candidate left to invite.
+  const bulkRows = useMemo(() => effectiveSelectedRows.filter((r) => !r.resumeDeleted), [effectiveSelectedRows]);
 
   /** A row's JD status: the host's lookup when it has one (rows spanning several
    *  versions), else `jobStatus` — which only speaks for this table's own host
@@ -1488,14 +1523,14 @@ Best regards`);
      one job on a single-job host. */
   const selectionJobs = useMemo((): InviteTargetJob[] => {
     const byId = new Map<string, InviteTargetJob>();
-    for (const r of effectiveSelectedRows) {
+    for (const r of bulkRows) {
       const id = r.jdId || (jobId && jobId !== 'global' ? jobId : '');
       if (!id || byId.has(id)) continue;
       byId.set(id, { jdId: id, jdCode: rowJobCode(r) || undefined, jdTitle: r.jobTitle || jobTitle, status: statusOfRowJob(r.jdId, id) });
     }
     return Array.from(byId.values());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveSelectedRows, jobId, jobTitle, jobStatus, jobStatusOf]);
+  }, [bulkRows, jobId, jobTitle, jobStatus, jobStatusOf]);
 
   /** A scored row as THE invite popup lists it. */
   const toInvitee = (r: ScoredResume): InviteCandidate => ({
@@ -1758,6 +1793,10 @@ Best regards`);
       toast.warning('Please select at least one candidate to export');
       return;  // ✅ BLOCK export
     }
+    if (bulkRows.length === 0) {
+      toast.info(RESUME_DELETED_ROW_MESSAGE);
+      return;
+    }
 
     setShowExportModal(true);
   };
@@ -1792,13 +1831,13 @@ Best regards`);
     return `${codes[0]}-${codes[codes.length - 1]}_`;
   };
 
-  /* "_(V3)" for the JD version(s) scored — matching the same "Version"
-     badge/column every row already shows. A range ("_(V1-V3)") when a bulk
+  /* "_(V3)" for the JD version(s) scored — the row's Job Version (else this
+     single-job host's version). A range ("_(V1-V3)") when a bulk
      download's rows were scored against different versions of their job(s);
      nothing at all when no row carries a version number. */
   const versionTag = (rows: ScoredResume[]): string => {
     const versions = Array.from(new Set(
-      rows.map(r => r.version || r.resumeVersion).filter((v): v is number => !!v),
+      rows.map(r => r.jobVersion ?? hostJobVersion).filter((v): v is number => !!v),
     )).sort((a, b) => a - b);
     if (versions.length === 0) return '';
     if (versions.length === 1) return `_(V${versions[0]})`;
@@ -1917,7 +1956,7 @@ Best regards`);
             {onViewCandidate ? (
               <button
                 onClick={() => onViewCandidate(resume)}
-                className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
+                className="text-sm font-medium text-brand-blue hover:text-brand-blue-2 hover:underline text-left transition-colors"
               >
                 {showName(resume.candidateName)}
               </button>
@@ -1977,7 +2016,7 @@ Best regards`);
           {/* Same pill as the Resume Version column, so the two version
               columns read alike. */}
           {resume.jobVersion ? (
-            <span className="tf-badge border bg-blue-50 text-blue-700 border-blue-200">
+            <span className="tf-badge border bg-brand-blue/10 text-brand-blue border-brand-blue/20">
               v{resume.jobVersion}
             </span>
           ) : (
@@ -2003,7 +2042,9 @@ Best regards`);
         <td key={col.id} className="tf-td whitespace-nowrap">
           <div className="flex items-center gap-1 tf-body-secondary">
             <Mail className="w-3.5 h-3.5" />
-            {resume.email}
+            {/* Empty shows "N/A", as on a job's own list (the value itself
+                stays empty: it groups candidates and addresses invites). */}
+            {resume.email || 'N/A'}
           </div>
         </td>
       );
@@ -2018,7 +2059,7 @@ Best regards`);
                 const numbers = splitPhoneNumbers(resume.phone, 2);
                 return numbers.length > 0
                   ? numbers.map((num, i) => <span key={i} className="whitespace-nowrap">{num}</span>)
-                  : <span className="whitespace-nowrap">-</span>;
+                  : <span className="whitespace-nowrap">N/A</span>;
               })()}
             </div>
           </div>
@@ -2050,8 +2091,24 @@ Best regards`);
           <div className={`${SCORE_CELL_TEXT} ${
             MATCH_SCORE_TEXT_CLASS[normalizeMatchResult(resume.matchStatus) ?? 'No Match']
           }`}>
-            {resume.resumeDeleted ? <span className="text-gray-400">—</span> : formatOverallScoreValue(resume.overallRating10, resume.scorePercentage)}
+            {resume.resumeDeleted ? <span className="text-gray-500">—</span> : formatOverallScoreValue(resume.overallRating10, resume.scorePercentage)}
           </div>
+          {/* A 0-10 meter under the number, in the same status colour, so a
+              column of scores can be scanned by length. */}
+          {!resume.resumeDeleted && (() => {
+            const raw = typeof resume.overallRating10 === 'number'
+              ? resume.overallRating10
+              : typeof resume.scorePercentage === 'number' ? resume.scorePercentage / 10 : null;
+            if (raw === null || Number.isNaN(raw)) return null;
+            const pct = Math.max(0, Math.min(100, raw * 10));
+            const verdict = normalizeMatchResult(resume.matchStatus) ?? 'No Match';
+            const fill = verdict === 'Exact Match' ? 'bg-success' : verdict === 'Partial Match' ? 'bg-brand-orange-deep' : 'bg-destructive';
+            return (
+              <div className="mx-auto mt-1 h-1 w-12 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800" aria-hidden="true">
+                <div className={`h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
+              </div>
+            );
+          })()}
         </td>
       );
     }
@@ -2131,15 +2188,20 @@ Best regards`);
     const rowJobLock = rowJobId
       ? resolveSelectionJobLock([{ jdId: rowJobId, jdTitle: resume.jobTitle || jobTitle || '', status: statusOfRowJob(resume.jdId, rowJobId) }])
       : null;
-    const rowCanInviteAssessment = !resume.isArchived && !rowJobLock && canCreateAssessments;
-    const rowCanInviteAIInterview = !resume.isArchived && !rowJobLock && mayInviteAIInterview;
+    // A deleted resume (resumeDeleted) has no candidate left to invite.
+    const rowCanInviteAssessment = !resume.resumeDeleted && !resume.isArchived && !rowJobLock && canCreateAssessments;
+    const rowCanInviteAIInterview = !resume.resumeDeleted && !resume.isArchived && !rowJobLock && mayInviteAIInterview;
     return {
       rowCanInviteAssessment,
       rowCanInviteAIInterview,
+      // Why Assessment alone is off — the phone card's own Invite button.
+      rowAssessmentDeniedReason: resume.resumeDeleted ? RESUME_DELETED_ROW_MESSAGE : resume.isArchived ? ARCHIVED_RESUME_MESSAGE : rowJobLock || assessmentDeniedReason,
       rowInviteDisabled: !rowCanInviteAssessment && !rowCanInviteAIInterview,
       // The trigger stays visible but inert, with a tooltip naming the
       // reason, rather than disappearing outright.
-      rowInviteDisabledTitle: resume.isArchived
+      rowInviteDisabledTitle: resume.resumeDeleted
+        ? RESUME_DELETED_ROW_MESSAGE
+        : resume.isArchived
         ? ARCHIVED_RESUME_MESSAGE
         : rowJobLock
         ? rowJobLock
@@ -2160,7 +2222,7 @@ Best regards`);
     return (
       <>
         <DropdownMenuItem
-          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAssessment ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAssessment ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
           aria-disabled={!rowCanInviteAssessment || undefined}
           title={!rowCanInviteAssessment ? (resume.isArchived ? ARCHIVED_RESUME_MESSAGE : assessmentDeniedReason) : undefined}
           onSelect={(e) => {
@@ -2172,7 +2234,7 @@ Best regards`);
           <span className={MENU_ITEM_SCALE_CLASS}>{onOpenInviteDialog ? 'Create / Send Assessment' : 'Assessment'}</span>
         </DropdownMenuItem>
         <DropdownMenuItem
-          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAIInterview ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${!rowCanInviteAIInterview ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
           aria-disabled={!rowCanInviteAIInterview || undefined}
           title={!rowCanInviteAIInterview ? (resume.isArchived ? ARCHIVED_RESUME_MESSAGE : aiInterviewDeniedReason) : undefined}
           onSelect={(e) => {
@@ -2221,7 +2283,7 @@ Best regards`);
     return (
       <DropdownMenuSub>
         <DropdownMenuSubTrigger
-          className={`${scoredResumesMenuItemClass} ${rowInviteDisabled ? '!text-gray-400 opacity-60' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${rowInviteDisabled ? '!text-gray-500 opacity-60' : ''}`}
           /* No permission (or plan): stays hoverable so the tooltip shows —
              the submenu's two entries are greyed no-ops. Native disabled is
              kept only for the non-permission "nothing published" case. */
@@ -2289,7 +2351,7 @@ Best regards`);
        for now (RESUME_EMAIL_SHARE_ENABLED). */
     const shareViaEmail = RESUME_EMAIL_SHARE_ENABLED && resume.resumeId && (
         <DropdownMenuItem
-          className={`${scoredResumesMenuItemClass} ${!canShareResume ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+          className={`${scoredResumesMenuItemClass} ${!canShareResume ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
           aria-disabled={!canShareResume}
           title={!canShareResume ? 'You do not have permission to share resumes' : undefined}
           onSelect={(e) => {
@@ -2306,7 +2368,7 @@ Best regards`);
     );
     const downloadScorecard = (
       <DropdownMenuItem
-        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
+        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
         disabled={downloadingId === resume.id || loadingScorecardPreview}
         aria-disabled={!canDownloadScorecard}
         title={!canDownloadScorecard ? 'You do not have permission to download the scorecard' : undefined}
@@ -2526,7 +2588,7 @@ Best regards`);
   const renderSelectionExportItem = () => (
     <>
       <DropdownMenuItem
-        className={`${scoredResumesMenuItemClass} ${!canExport ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+        className={`${scoredResumesMenuItemClass} ${!canExport ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
         aria-disabled={!canExport || undefined}
         title={!canExport ? 'You do not have permission to export' : undefined}
         onSelect={(e) => {
@@ -2546,7 +2608,7 @@ Best regards`);
   const renderSelectionDownloadItem = () => (
     <>
       <DropdownMenuItem
-        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+        className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? '!text-gray-500 opacity-60 cursor-not-allowed' : ''}`}
         disabled={bulkDownloading}
         aria-disabled={!canDownloadScorecard || undefined}
         title={!canDownloadScorecard ? 'You do not have permission to download the scorecard' : undefined}
@@ -2575,11 +2637,18 @@ Best regards`);
         const selectionJobLock = resolveSelectionJobLock(selectionJobs);
         // Same rule as a single row's Invite — an archived resume anywhere in
         // the selection blocks the whole batch rather than silently dropping it.
-        const selectionArchivedCount = effectiveSelectedRows.filter((r) => r.isArchived).length;
-        const assessmentAllowed = canCreateAssessments && !selectionJobLock && selectionArchivedCount === 0;
-        const assessmentReason = selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? assessmentDeniedReason);
-        const interviewAllowed = mayInviteAIInterview && !selectionJobLock && selectionArchivedCount === 0;
-        const interviewReason = selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? aiInterviewDeniedReason);
+        const selectionArchivedCount = bulkRows.filter((r) => r.isArchived).length;
+        // Only deleted resumes ticked: nobody left to invite.
+        const onlyDeleted = bulkRows.length === 0;
+        // Candidates from two or more jobs (e.g. Select all on the cross-job
+        // list): both invites go to one job, so they stay greyed with why.
+        const multiJob = selectionJobs.length > 1;
+        const baseAssessmentAllowed = canCreateAssessments && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const assessmentAllowed = baseAssessmentAllowed && !multiJob;
+        const assessmentReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseAssessmentAllowed ? MULTI_JOB_INVITE_MESSAGE.assessment : assessmentDeniedReason));
+        const baseInterviewAllowed = mayInviteAIInterview && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const interviewAllowed = baseInterviewAllowed && !multiJob;
+        const interviewReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseInterviewAllowed ? MULTI_JOB_INVITE_MESSAGE.interview : aiInterviewDeniedReason));
         return (
           <>
             {/* Always offered (permission aside): THE invite popup with the ticked
@@ -2598,7 +2667,7 @@ Best regards`);
                   e.preventDefault();
                   return;
                 }
-                openRowsInvite('assessment', effectiveSelectedRows, true);
+                openRowsInvite('assessment', bulkRows, true);
               },
             })}
             {renderInviteTargetItems({
@@ -2613,7 +2682,7 @@ Best regards`);
                   e.preventDefault();
                   return;
                 }
-                openRowsInvite('interview', effectiveSelectedRows, true);
+                openRowsInvite('interview', bulkRows, true);
               },
             })}
           </>
@@ -2631,11 +2700,13 @@ Best regards`);
             job bulk bars read identically. */}
         <button
           type="button"
-          className="relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 shadow-sm animate-in fade-in zoom-in-95 duration-300"
-          aria-label={`Actions for ${effectiveSelectedRows.length} selected`}
+          className="relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 shadow-sm animate-in fade-in zoom-in-95 duration-300 motion-reduce:animate-none"
+          aria-label={isGrouped
+            ? `Actions for ${new Set(effectiveSelectedRows.map(candidateGroupKey)).size} candidates (${effectiveSelectedRows.length} scores)`
+            : `Actions for ${effectiveSelectedRows.length} selected`}
         >
           <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
+            <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4] motion-reduce:animate-none" />
             <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
           </span>
           {bulkDownloading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
@@ -2646,7 +2717,9 @@ Best regards`);
       <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
         {/* Light grey header strip: how many the actions run on. */}
         <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
-          {(isGrouped ? new Set(effectiveSelectedRows.map(candidateGroupKey)).size : effectiveSelectedRows.length).toLocaleString()} selected
+          {isGrouped
+            ? `${new Set(effectiveSelectedRows.map(candidateGroupKey)).size.toLocaleString()} candidates (${effectiveSelectedRows.length.toLocaleString()} scores) selected`
+            : `${effectiveSelectedRows.length.toLocaleString()} selected`}
         </div>
         {/* Job Details (embedded): Create / Send Assessment, Create / Send AI
             Interview, Download All Scorecards, Export. Elsewhere Export and
@@ -2755,8 +2828,13 @@ Best regards`);
       {/* Search and Filter Bar — when `toolbarPortal` is set (JobDetailView's
           tab-navigation card slot), the whole block portals there so it reads
           as the tab card's second row; without it, it renders inline above the
-          table exactly as before. */}
-      {!compact && (() => {
+          table exactly as before.
+          Nothing scored for this job yet (no search / filter on) → no bar: the
+          empty state carries the Score Resumes action. A search or filter that
+          matches nothing keeps it, so it can be cleared. View by Candidates is
+          left out — its host shows its own empty state, and its verdict pills
+          (which narrow `resumes` from outside) live in this bar. */}
+      {!compact && (isGlobalView || loading || resumes.length > 0 || search.isNarrowed) && (() => {
         const toolbarBlock = (
         /* In Job Details (portaled) the AI Talent Match tab's spacing: no gap
            under the block — the row's own `mb-3` and the panel's `pb-4` give
@@ -3046,7 +3124,13 @@ Best regards`);
                 type="button"
                 size="sm"
                 onClick={() => {
-                  search.applyFilters();
+                  // Min above Max: swap them (8.0–3.0 → 3.0–8.0) rather
+                  // than apply a range nothing can match.
+                  if (draft.scoreMin > draft.scoreMax) {
+                    search.setFilters({ ...draft, scoreMin: draft.scoreMax, scoreMax: draft.scoreMin });
+                  } else {
+                    search.applyFilters();
+                  }
                   setShowFilters(false);
                 }}
               >
@@ -3144,13 +3228,21 @@ Best regards`);
             <ListViewToggle value={displayMode} onChange={setDisplayMode} className="tf-jobs-viewtoggle h-9 !border-brand-blue/10" />
           )}
         </ListToolbar>
+        {/* Active filter tags kept in view under the toolbar (the hover popup on
+            More Filters only shows them on demand). Clear all removes the tags
+            only; the search text stays. */}
+        <FilterChips
+          chips={activeFilterChips}
+          onClearAll={() => activeFilterChips.forEach((c) => c.onRemove())}
+          className="mt-2"
+        />
 
         {/* Actions + Clear — embedded: their own full-width row under the
             toolbar once rows are ticked. Inside `beforeSearch` they shared a
             shrink-wrapped box with Select All and wrapped out of line; h-9
             matches the Job Details toolbar band. */}
         {embedded && selectionActions && (
-          <StickyBulkBar className="tf-tb-bulk mb-3 flex flex-wrap items-center gap-2 [&>button]:h-9 [&>*]:flex-1 sm:[&>*]:flex-none animate-in fade-in slide-in-from-top-1 duration-200">
+          <StickyBulkBar className="tf-tb-bulk mb-3 flex flex-wrap items-center gap-2 [&>button]:h-9 [&>*]:flex-1 sm:[&>*]:flex-none animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
             {selectionActions}
           </StickyBulkBar>
         )}
@@ -3214,7 +3306,7 @@ Best regards`);
             on a line of its own under Select All once rows are ticked, as
             View by Job shows it. */}
         {!embedded && selectionActions && (
-          <StickyBulkBar className="mt-3 max-sm:mt-0 basis-full order-last flex flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none animate-in fade-in slide-in-from-top-1 duration-200">
+          <StickyBulkBar className="mt-3 max-sm:mt-0 basis-full order-last flex flex-wrap items-center gap-2 [&>*]:flex-1 sm:[&>*]:flex-none animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
             {selectionActions}
           </StickyBulkBar>
         )}
@@ -3224,6 +3316,7 @@ Best regards`);
         return toolbarPortal ? createPortal(toolbarBlock, toolbarPortal) : toolbarBlock;
       })()}
 
+      <KeepHeight settled={!loading} resetKey={`${itemsPerPage}-${filteredResumes.length}`}>
       {loading ? (
         renderLoadingSkeleton()
       ) : displayMode === 'grid' ? (
@@ -3236,7 +3329,9 @@ Best regards`);
               entityLabel="scored resume"
               narrowedIllustration={NO_MATCHES_ILLUSTRATION}
               emptyTitle="No Scored Resumes Yet"
-              emptyDescription="Score resumes against this job description to see the candidates here."
+              emptyDescription={isGlobalView
+                ? 'Score resumes against a job description to see the candidates here.'
+                : 'Score resumes against this job description to see the candidates here.'}
               onReset={search.reset}
               illustration={<ScoredResumesIllustration />}
               action={onScoreResumesFromEmptyState ? (
@@ -3314,7 +3409,7 @@ Best regards`);
                           {onViewCandidate ? (
                             <button
                               onClick={(e) => { e.stopPropagation(); onViewCandidate(resume); }}
-                              className="block max-w-full break-words text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors"
+                              className="block max-w-full break-words text-sm font-medium text-brand-blue hover:text-brand-blue-2 hover:underline text-left transition-colors"
                             >
                               {showName(resume.candidateName) || 'Candidate'}
                             </button>
@@ -3326,7 +3421,7 @@ Best regards`);
                         </div>
 
                         <div>
-                          <span className="tf-badge bg-blue-50 text-blue-700 border border-blue-200">
+                          <span className="tf-badge bg-brand-blue/10 text-brand-blue border border-brand-blue/20">
                             {groupRows.length} {groupRows.length === 1 ? 'Job' : 'Jobs'}
                           </span>
                         </div>
@@ -3418,7 +3513,7 @@ Best regards`);
                       {resume.jobVersion != null && (
                         <span className="inline-flex items-center gap-1">
                           Job
-                          <span className="tf-badge text-2xs border bg-blue-50 text-blue-700 border-blue-200">v{resume.jobVersion}</span>
+                          <span className="tf-badge text-2xs border bg-brand-blue/10 text-brand-blue border-brand-blue/20">v{resume.jobVersion}</span>
                         </span>
                       )}
                       <span className="inline-flex items-center gap-1">
@@ -3516,7 +3611,7 @@ Best regards`);
                                   {truncateJobTitle(row.jobTitle) || 'Untitled role'}
                                 </span>
                                 {row.jobVersion ? (
-                                  <span className="tf-badge text-2xs border bg-blue-50 text-blue-700 border-blue-200 shrink-0">
+                                  <span className="tf-badge text-2xs border bg-brand-blue/10 text-brand-blue border-brand-blue/20 shrink-0">
                                     v{row.jobVersion}
                                   </span>
                                 ) : null}
@@ -3632,7 +3727,7 @@ Best regards`);
                         className={`cursor-pointer transition-colors ${
                           groupSelected
                             ? 'bg-brand-blue/[0.08] hover:bg-brand-blue/[0.12] dark:bg-brand-blue/15'
-                            : 'hover:bg-[var(--raw-fafbfc)]'
+                            : 'hover:bg-[var(--raw-fafbfc)] dark:hover:bg-slate-800/60'
                         }`}
                       >
                         {/* tf-wrap: the full name / email wrap inside the
@@ -3666,7 +3761,7 @@ Best regards`);
                                 {onViewCandidate ? (
                                   <button
                                     onClick={(e) => { e.stopPropagation(); onViewCandidate(primary); }}
-                                    className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline text-left transition-colors block max-w-full [overflow-wrap:anywhere]"
+                                    className="text-sm font-medium text-brand-blue hover:text-brand-blue-2 hover:underline text-left transition-colors block max-w-full [overflow-wrap:anywhere]"
                                     title={primary.candidateName || undefined}
                                   >
                                     {primary.candidateName || 'Candidate'}
@@ -3684,7 +3779,7 @@ Best regards`);
                             "Job Count". Centred under it, like the other counts. */}
                         <td className="tf-td text-center">
                           <span
-                            className="inline-flex items-center justify-center min-w-[2rem] px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums bg-blue-50 text-blue-700 border border-blue-200"
+                            className="inline-flex items-center justify-center min-w-[2rem] px-2 py-0.5 rounded-full text-xs font-semibold tabular-nums bg-brand-blue/10 text-brand-blue border border-brand-blue/20"
                             title={`${rows.length} ${rows.length === 1 ? 'job' : 'jobs'}`}
                           >
                             {rows.length}
@@ -3718,8 +3813,8 @@ Best regards`);
                                 <MoreVertical className="w-4 h-4" />
                               </IconButton>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
-                              {renderActionsMenuItems(primary, rows)}
+                            <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
+                              {renderRowMenuItems(primary, rows)}
                             </DropdownMenuContent>
                           </DropdownMenu>
                           </div>
@@ -3758,7 +3853,7 @@ Best regards`);
                                       className={`cursor-pointer transition-colors ${
                                         selectedResumes.includes(row.id)
                                           ? 'bg-brand-blue/[0.08] hover:bg-brand-blue/[0.12] dark:bg-brand-blue/15'
-                                          : 'bg-white hover:bg-[var(--raw-fafbfc)]'
+                                          : 'bg-white hover:bg-[var(--raw-fafbfc)] dark:hover:bg-slate-800/60'
                                       }`}
                                     >
                                       <td className="tf-td w-8" onClick={(e) => e.stopPropagation()}>
@@ -3885,8 +3980,8 @@ Best regards`);
                           <MoreVertical className="w-4 h-4" />
                         </IconButton>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
-                        {renderActionsMenuItems(primary, rows)}
+                      <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
+                        {renderRowMenuItems(primary, rows)}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   }
@@ -3902,21 +3997,29 @@ Best regards`);
                           onClick={(e) => handleRowClick(row.id, e)}
                           className="flex items-center gap-3 px-3 py-2.5 bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
                         >
-                          <span className={`flex-shrink-0 inline-flex items-center justify-center w-16 h-10 rounded-md border text-sm font-bold tabular-nums ${matchBadgeClass(row.matchStatus)}`}>
-                            {formatOverallScore(row.overallRating10, row.scorePercentage)}
-                          </span>
+                          {/* A deleted resume has no score: the "Resume deleted"
+                              badge stands in for score and verdict, as on desktop. */}
+                          {!row.resumeDeleted && (
+                            <span className={`flex-shrink-0 inline-flex items-center justify-center w-16 h-10 rounded-md border text-sm font-bold tabular-nums ${matchBadgeClass(row.matchStatus)}`}>
+                              {formatOverallScore(row.overallRating10, row.scorePercentage)}
+                            </span>
+                          )}
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-semibold text-gray-900 dark:text-slate-100 truncate" title={row.jobTitle || undefined}>
                               {truncateJobTitle(row.jobTitle) || 'Untitled role'}
                             </div>
                             <div className="mt-0.5 tf-meta truncate">
-                              <span className={MATCH_SCORE_TEXT_CLASS[normalizeMatchResult(row.matchStatus) ?? 'No Match']}>{row.matchStatus}</span>
+                              {row.resumeDeleted ? (
+                                <span className={RESUME_DELETED_BADGE_CLASS} title={RESUME_DELETED_ROW_MESSAGE}>{RESUME_DELETED_BADGE_LABEL}</span>
+                              ) : (
+                                <span className={MATCH_SCORE_TEXT_CLASS[normalizeMatchResult(row.matchStatus) ?? 'No Match']}>{row.matchStatus}</span>
+                              )}
                               <span className="mx-1.5 text-gray-300">·</span>
                               {formatISTDate(row.scoredDate)} <span className="text-gray-500">{formatISTTime(row.scoredDate)}</span>
                             </div>
                           </div>
                           <div className="flex-shrink-0 flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                            {onViewCandidate && (
+                            {onViewCandidate && !row.resumeDeleted && (
                               <IconButton bare label="Open Match"
                                 type="button"
                                 onClick={() => onViewCandidate(row)}
@@ -3933,8 +4036,8 @@ Best regards`);
                                   <MoreVertical className="w-4 h-4" />
                                 </IconButton>
                               </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
-                                {renderActionsMenuItems(row)}
+                              <DropdownMenuContent align="end" className={`${rowInviteMenuWidthClass} !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl`}>
+                                {renderRowMenuItems(row)}
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </div>
@@ -3965,7 +4068,7 @@ Best regards`);
                         {rows.length} {rows.length === 1 ? 'job' : 'jobs'}
                       </span>
                     </span>
-                    <ChevronRight className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''}`} />
+                    <ChevronRight className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 motion-reduce:transition-none ${isExpanded ? 'rotate-90' : ''}`} />
                   </button>
 
                 </MobileRecordCard>
@@ -4045,6 +4148,7 @@ Best regards`);
                     type="checkbox"
                     checked={selectedResumes.includes(resume.id)}
                     onChange={() => handleSelectResume(resume.id)}
+                    aria-label={`Select ${showName(resume.candidateName)}`}
                     className="rounded border-gray-300"
                   />
                 </td>
@@ -4083,7 +4187,9 @@ Best regards`);
             entityLabel="scored resume"
             narrowedIllustration={NO_MATCHES_ILLUSTRATION}
             emptyTitle="No Scored Resumes Yet"
-            emptyDescription="Score resumes against this job description to see the candidates here."
+            emptyDescription={isGlobalView
+              ? 'Score resumes against a job description to see the candidates here.'
+              : 'Score resumes against this job description to see the candidates here.'}
             onReset={search.reset}
             illustration={<ScoredResumesIllustration />}
             action={onScoreResumesFromEmptyState ? (
@@ -4111,7 +4217,10 @@ Best regards`);
       <div className="lg:hidden space-y-3">
         {paginatedResumes.map((resume) => {
           const cardJobCode = rowJobCode(resume);
-          const showInvite = resume.matchStatus === 'Exact Match' || resume.matchStatus === 'Partial Match';
+          // Every row, as the desktop row menu's Invite — except a deleted
+          // resume, which has nothing left to invite from.
+          const showInvite = !resume.resumeDeleted;
+          const { rowCanInviteAssessment, rowAssessmentDeniedReason } = getRowInviteGate(resume);
           const showShare = RESUME_EMAIL_SHARE_ENABLED && !!resume.resumeId;
           const showJdId = !hiddenColumnIds?.includes('jdId');
           const scoreVerdict = normalizeMatchResult(resume.matchStatus) ?? 'No Match';
@@ -4189,45 +4298,35 @@ Best regards`);
                ⋮, so they're not repeated as buttons here. */
             actions={
               <>
-              {/* Invite Button - For Exact Match & Partial Match. Opens THE
-                  invite popup for this candidate (the popup offers Create
-                  when the job has none yet). No permission: greyed, with the
-                  reason on hover, and a no-op. No units left: disabled. */}
+              {/* Invite Button. Opens THE invite popup for this candidate (the
+                  popup offers Create when the job has none yet). Gated like the
+                  desktop row menu (getRowInviteGate): archived resume, locked
+                  job or no permission → greyed no-op, the reason printed under
+                  it so it reads on touch too (no hover there). */}
               {showInvite && (
-                <div className="relative group min-w-0">
+                <div className="min-w-0">
                   {/* Create / Send Assessment's shared look (createSendActions). */}
                   <button
                     type="button"
-                    disabled={canCreateAssessments && availableUnits === 0}
-                    aria-disabled={!canCreateAssessments || undefined}
+                    aria-disabled={!rowCanInviteAssessment || undefined}
+                    aria-describedby={!rowCanInviteAssessment ? `invite-reason-${resume.id}` : undefined}
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (!canCreateAssessments) {
+                      if (!rowCanInviteAssessment) {
                         return;
                       }
                       openRowsInvite('assessment', [resume]);
                     }}
-                    className={`${CREATE_SEND_BUTTON_CLASS.assessment} !whitespace-normal !h-auto min-h-[2.5rem] py-2 text-center leading-snug justify-center ${!canCreateAssessments ? 'opacity-60 cursor-not-allowed' : ''}`}
+                    className={`${CREATE_SEND_BUTTON_CLASS.assessment} !whitespace-normal !h-auto min-h-[2.5rem] py-2 text-center leading-snug justify-center ${!rowCanInviteAssessment ? 'opacity-60 cursor-not-allowed' : ''}`}
                   >
                     <ClipboardList className="w-4 h-4 flex-shrink-0" />
                     Invite for Assessment
                   </button>
-                  {(!canCreateAssessments || availableUnits === 0) && (
-                    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block z-30">
-                      <div className="bg-gray-900 text-white text-xs rounded-lg py-2 px-3 w-max max-w-[min(14rem,calc(100vw-2rem))] whitespace-normal break-words shadow-lg">
-                        <div className="flex items-center gap-2">
-                          <AlertCircle className="w-3.5 h-3.5 text-destructive" />
-                          <span>
-                            {!canCreateAssessments
-                              ? assessmentDeniedReason
-                              : 'No assessment units available'}
-                          </span>
-                        </div>
-                        <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1">
-                          <div className="border-4 border-transparent border-t-gray-900"></div>
-                        </div>
-                      </div>
-                    </div>
+                  {!rowCanInviteAssessment && (
+                    <p id={`invite-reason-${resume.id}`} className="tf-micro-hint mt-1 flex items-start gap-1">
+                      <AlertCircle className="w-3 h-3 mt-px shrink-0 text-destructive" aria-hidden />
+                      <span>{rowAssessmentDeniedReason}</span>
+                    </p>
                   )}
                 </div>
               )}
@@ -4270,7 +4369,7 @@ Best regards`);
               </>
             }
           >
-            {/* Skills: one chip, then "+N more" (expands in place) — as on the
+            {/* Skills: three chips, then "+N more" (expands in place) — as on the
                 AI Talent Match cards. */}
             {(() => {
               const cardSkills = resume.skills?.length ? resume.skills : resume.technicalSkills;
@@ -4278,10 +4377,10 @@ Best regards`);
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   <SkillsList
                     skills={cardSkills}
-                    max={1}
+                    max={3}
                     expandInline
-                    chipClassName="max-w-full px-2 py-0.5 bg-blue-50 text-blue-700 text-xs rounded-full border border-blue-200 [overflow-wrap:anywhere]"
-                    moreClassName="px-2 py-0.5 text-xs text-blue-600 font-medium rounded-full hover:bg-blue-50 dark:hover:bg-blue-500/10 transition-colors cursor-pointer whitespace-nowrap"
+                    chipClassName="max-w-full px-2 py-0.5 bg-brand-blue/10 text-brand-blue text-xs rounded-full border border-brand-blue/20 [overflow-wrap:anywhere]"
+                    moreClassName="px-2 py-0.5 text-xs text-brand-blue font-medium rounded-full hover:bg-brand-blue/10 transition-colors cursor-pointer whitespace-nowrap"
                   />
                 </div>
               ) : null;
@@ -4298,7 +4397,9 @@ Best regards`);
             entityLabel="scored resume"
             narrowedIllustration={NO_MATCHES_ILLUSTRATION}
             emptyTitle="No Scored Resumes Yet"
-            emptyDescription="Score resumes against this job description to see the candidates here."
+            emptyDescription={isGlobalView
+              ? 'Score resumes against a job description to see the candidates here.'
+              : 'Score resumes against this job description to see the candidates here.'}
             onReset={search.reset}
             illustration={<ScoredResumesIllustration />}
             action={onScoreResumesFromEmptyState ? (
@@ -4320,6 +4421,7 @@ Best regards`);
 
         </>
       )}
+      </KeepHeight>
 
       {/* Shared between the grouped and ungrouped renders above (only one is
           ever mounted at a time) — one control regardless of which is
@@ -4340,7 +4442,8 @@ Best regards`);
       {bulkAction && (
         <BulkActionConfirmModal
           action={bulkAction}
-          rows={effectiveSelectedRows}
+          rows={bulkRows}
+          candidateCount={isGrouped ? new Set(bulkRows.map(candidateGroupKey)).size : undefined}
           busy={bulkDownloading}
           onCancel={() => setBulkAction(null)}
           onConfirm={async (rows) => {
@@ -4632,10 +4735,10 @@ Best regards`);
           Exports the ticked rows; Export asks for a selection first. */}
       {showExportModal && (
         <ScoredResumesExportModal
-          rows={effectiveSelectedRows}
+          rows={bulkRows}
           title={jobTitle}
           fileName={(ext) => {
-            const data = effectiveSelectedRows;
+            const data = bulkRows;
             return `${jobCodePrefix(data)}${jobTitle.replace(/\s+/g, '_')}${versionTag(data)}_Scorecards_${formatFileDate(new Date())}.${ext}`;
           }}
           rowJobCode={rowJobCode}
@@ -4688,12 +4791,16 @@ const BULK_ACTION_INFO: Record<BulkActionKind, {
 export function BulkActionConfirmModal({
   action,
   rows,
+  candidateCount,
   busy,
   onCancel,
   onConfirm,
 }: {
   action: BulkActionKind;
   rows: ScoredResume[];
+  /** The grouped (by-candidate) list: how many candidates `rows` — score
+   *  rows — belong to, so the counts name both units. */
+  candidateCount?: number;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: (rows: ScoredResume[]) => void | Promise<void>;
@@ -4727,7 +4834,9 @@ export function BulkActionConfirmModal({
             </div>
             <div className="min-w-0">
               <h3 id="bulk-action-title" className="tf-section-title sm:text-lg">{info.title}</h3>
-              <p className="tf-body-muted mt-1">{rows.length} selected</p>
+              <p className="tf-body-muted mt-1">
+                {candidateCount != null ? `${candidateCount} candidates (${rows.length} scores) selected` : `${rows.length} selected`}
+              </p>
             </div>
           </div>
         </div>
@@ -4788,7 +4897,7 @@ export function BulkActionConfirmModal({
 
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 px-4 py-4 sm:px-6 border-t border-gray-200 shrink-0">
           <p className="tf-body-secondary">
-            <span className="font-semibold text-gray-900">{chosen.length}</span> of {rows.length} will be included
+            <span className="font-semibold text-gray-900">{chosen.length}</span> of {rows.length}{candidateCount != null ? ' scores' : ''} will be included
           </p>
           <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:gap-3 sm:ml-auto">
             <Button variant="secondary" size="md" onClick={onCancel} className="w-full sm:w-auto">Cancel</Button>

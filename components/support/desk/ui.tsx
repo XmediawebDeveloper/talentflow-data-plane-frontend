@@ -7,8 +7,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import {
   Activity, AlertCircle, AlertTriangle, ArrowUpRight, Briefcase, Bug, CheckCircle2, ChevronDown, ChevronUp, Circle, CircleDashed, Clock3, CreditCard,
-  Download, File as FileIcon, FileArchive, FileImage, FileSpreadsheet, FileText, Forward, HelpCircle, Inbox, Info, Keyboard, KeyRound, Lightbulb, Link2, Loader2, Lock, Maximize2, MessageCircleQuestion,
-  MessageSquare, Minimize2, MoreHorizontal, MoreVertical, Paperclip, RefreshCw, ShieldCheck, Smile, Upload, User, UserCheck, Users, WifiOff, X,
+  Download, File as FileIcon, FileArchive, FileImage, FileSpreadsheet, FileText, Forward, HelpCircle, Inbox, Info, KeyRound, Lightbulb, Link2, Loader2, Lock, Maximize2, MessageCircleQuestion,
+  MessageSquare, Minimize2, MoreHorizontal, MoreVertical, Paperclip, RefreshCw, ShieldCheck, Upload, User, UserCheck, Users, WifiOff, X,
   XCircle, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -25,16 +25,17 @@ import FilterSelect from '@/components/ui/filter-select';
 import ToolbarFilterSelect from '@/components/ui/toolbar-filter-select';
 import NameAvatar from '@/components/ui/name-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatIST } from '@/lib/utils/dateUtils';
+import { formatIST, parseIST } from '@/lib/utils/dateUtils';
+import { FolderIconIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { can, categoriesOf, categoryLabel, priorityOptions, statusLabel, type Priority, type Reply, type Scope, type Status, type Ticket } from './model';
 import type { Desk, Filters } from './useDesk';
-import ReplyBox, { EMOJI_FONT } from './ReplyBox';
-import { QUICK_EMOJIS } from '@/components/team-chat/MessageList';
+import ReplyBox from './ReplyBox';
 import { FormattedMessage } from './format';
 
 export const dateTimeOf = (iso: string) => formatIST(iso);
 export function timeAgo(iso: string): string {
-  const then = new Date(iso).getTime();
+  // Offset-less API times are IST (parseIST), not the browser's zone.
+  const then = parseIST(iso).getTime();
   if (Number.isNaN(then)) return '';
   const mins = Math.max(0, Math.floor((Date.now() - then) / 60000));
   if (mins < 1) return 'just now';
@@ -134,12 +135,9 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 }
 export function EmptyState({ title, hint, action }: { title: string; hint: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
-      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue"><Inbox className="h-5 w-5" /></span>
-      <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{title}</p>
-      <p className="tf-meta max-w-xs">{hint}</p>
+    <IllustratedEmptyState bordered={false} illustration={<FolderIconIllustration icon={Inbox} />} title={title} description={hint}>
       {action}
-    </div>
+    </IllustratedEmptyState>
   );
 }
 
@@ -210,13 +208,13 @@ const isMine = (r: Reply, scope: Scope) => (scope === 'team' ? r.role === 'agent
 /* Day headings in the conversation, in IST like every time shown here. */
 const IST_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
 const IST_DAY_LABEL = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' });
-const dayKey = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : IST_DAY.format(d); };
+const dayKey = (iso: string) => { const d = parseIST(iso); return Number.isNaN(d.getTime()) ? '' : IST_DAY.format(d); };
 function dayLabel(iso: string): string {
   const key = dayKey(iso);
   const now = Date.now();
   if (key === IST_DAY.format(new Date(now))) return 'Today';
   if (key === IST_DAY.format(new Date(now - 86400000))) return 'Yesterday';
-  return key ? IST_DAY_LABEL.format(new Date(iso)) : '';
+  return key ? IST_DAY_LABEL.format(parseIST(iso)) : '';
 }
 function Divider({ children, tone = 'muted' }: { children: ReactNode; tone?: 'muted' | 'new' }) {
   return (
@@ -229,38 +227,7 @@ function Divider({ children, tone = 'muted' }: { children: ReactNode; tone?: 'mu
 const SEEN_PREFIX = 'support-tickets:seen:';
 const readSeen = (key: string | null) => { if (!key) return 0; try { return Number(localStorage.getItem(SEEN_PREFIX + key)) || 0; } catch { return 0; } };
 
-/* Reactions on ticket messages — the chat page's quick emojis. The ticket API
-   has no reactions, so they are kept in this browser only (per user + ticket). */
-const REACTIONS_PREFIX = 'support-tickets:reactions:';
-type Reactions = Record<string, string[]>;
-const readReactions = (key: string | null): Reactions => {
-  if (!key) return {};
-  try { return JSON.parse(localStorage.getItem(REACTIONS_PREFIX + key) || '{}') as Reactions; } catch { return {}; }
-};
-
-function ReactionBar({ picked, mine, onReact }: { picked: string[]; mine: boolean; onReact: (emoji: string) => void }) {
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        {/* No tooltip on purpose (it covered the messages); the name is for screen readers. */}
-        <button type="button" aria-label="React to this message"
-          className="self-center rounded-full p-1.5 text-gray-500 opacity-0 transition-opacity hover:bg-gray-100 hover:text-brand-blue focus-visible:opacity-100 group-hover/bubble:opacity-100 data-[state=open]:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 dark:hover:bg-slate-800">
-          <Smile className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align={mine ? 'end' : 'start'} className={`!z-[60] !min-w-0 rounded-full p-1 ${MENU_PANEL_BORDER_CLASS}`}>
-        <div className="flex items-center gap-0.5">
-          {QUICK_EMOJIS.map(e => (
-            <DropdownMenuItem key={e} aria-label={`React ${e}`} onSelect={() => onReact(e)} style={{ fontFamily: EMOJI_FONT }}
-              className={`flex h-9 w-9 items-center justify-center rounded-full p-0 text-xl leading-none ${picked.includes(e) ? 'bg-brand-blue/10' : ''}`}>{e}</DropdownMenuItem>
-          ))}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function Bubble({ r, scope, picked = [], onReact }: { r: Reply; scope: Scope; picked?: string[]; onReact?: (emoji: string) => void }) {
+function Bubble({ r, scope }: { r: Reply; scope: Scope }) {
   const agent = r.role === 'agent';
   const mine = isMine(r, scope);
   const agentLabel = scope === 'support' ? 'Support' : 'Admin';
@@ -276,22 +243,11 @@ function Bubble({ r, scope, picked = [], onReact }: { r: Reply; scope: Scope; pi
         {/* overflow-wrap:anywhere (not just break-words) so one long unbroken
             word can't set the bubble's min width and push the whole
             conversation and Send Reply off-screen. */}
-        <div className={`group/bubble flex max-w-full items-start gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
+        <div className={`flex max-w-full items-start gap-1 ${mine ? 'flex-row-reverse' : ''}`}>
           <div className={`min-w-0 break-words [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 text-left text-sm leading-relaxed ${!mine ? 'rounded-tl-md bg-white text-gray-800 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-slate-700 [&_a]:text-brand-blue' : 'rounded-tr-md bg-brand-blue text-white'}`}>
             <FormattedMessage text={r.message} />
           </div>
-          {onReact && <ReactionBar picked={picked} mine={mine} onReact={onReact} />}
         </div>
-        {picked.length > 0 && onReact && (
-          <div className={`mt-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : ''}`}>
-            {picked.map(e => (
-              <button key={e} type="button" onClick={() => onReact(e)} title="You reacted · click to remove" aria-label={`Remove your ${e} reaction`}
-                className="inline-flex h-6 items-center gap-1 rounded-full border border-brand-blue/40 bg-brand-blue/10 px-2 text-xs text-brand-blue hover:bg-brand-blue/15">
-                <span style={{ fontFamily: EMOJI_FONT }}>{e}</span><span className="tabular-nums">1</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -303,14 +259,7 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
   const scroller = useRef<HTMLDivElement | null>(null);
   // Read once when the ticket opens: replies from the other side after this get a "New" line.
   const [seenAt] = useState(() => readSeen(draftKey));
-  const firstNew = seenAt ? t.replies.findIndex(r => !isMine(r, t.scope) && Date.parse(r.at) > seenAt) : -1;
-  const [reactions, setReactions] = useState<Reactions>(() => readReactions(draftKey));
-  const toggleReaction = (id: string, emoji: string) => {
-    const cur = reactions[id] ?? [];
-    const next = { ...reactions, [id]: cur.includes(emoji) ? cur.filter(e => e !== emoji) : [...cur, emoji] };
-    setReactions(next);
-    if (draftKey) { try { localStorage.setItem(REACTIONS_PREFIX + draftKey, JSON.stringify(next)); } catch { /* private mode */ } }
-  };
+  const firstNew = seenAt ? t.replies.findIndex(r => !isMine(r, t.scope) && parseIST(r.at).getTime() > seenAt) : -1;
 
   // Open at the latest message, and follow new ones (yours after Send, theirs on refresh).
   useEffect(() => {
@@ -338,7 +287,7 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
             <div key={r.id} className="space-y-4">
               {day && day !== dayKey(messages[i - 1]?.at ?? '') && <Divider>{dayLabel(r.at)}</Divider>}
               {i - 1 === firstNew && <Divider tone="new">New</Divider>}
-              <Bubble r={r} scope={t.scope} picked={reactions[r.id]} onReact={draftKey ? e => toggleReaction(r.id, e) : undefined} />
+              <Bubble r={r} scope={t.scope} />
             </div>
           );
         })}
@@ -361,14 +310,21 @@ export function Conversation({ t, desk, draftKey, onDraftChange }: { t: Ticket; 
             ))}
           </div>
         )}
-        {desk.detailFailed && <p className="py-2 text-center text-xs text-destructive">Couldn’t load the full ticket — showing the summary.</p>}
+        {desk.detailFailed && (
+          <p className="py-2 text-center text-xs text-destructive">
+            Couldn’t load the full ticket — showing the summary.{' '}
+            <button type="button" onClick={() => void desk.open(t.id, t)} className="font-semibold text-brand-blue underline-offset-2 hover:underline">Retry</button>
+          </p>
+        )}
       </div>
       {t.status === 'closed' ? (
         <div className="box-content flex h-11 items-center justify-center border-t border-gray-200 bg-gray-50 px-4 text-sm text-gray-600 dark:border-slate-700 dark:bg-slate-900">
-          {/* 44px + the 1px top border — the same height as the Activity bar beside it.
-              Keyboard tip from sm up; phones (no Esc key) keep the "closed" line. */}
-          <span className="hidden items-center gap-2 sm:inline-flex"><Keyboard className="h-4 w-4" aria-hidden="true" />Tip: Use Esc to close the side panel</span>
-          <span className="inline-flex items-center gap-2 sm:hidden"><Lock className="h-4 w-4" aria-hidden="true" />{can.reopen(t.scope) ? 'This ticket is closed — reopen it to reply.' : 'This ticket is closed.'}</span>
+          {/* 44px + the 1px top border — the same height as the Activity bar beside it. */}
+          <span className="inline-flex min-w-0 items-center gap-2"><Lock className="h-4 w-4 shrink-0" aria-hidden="true" /><span className="truncate">This ticket is closed — reopen it to reply.</span></span>
+          {can.reopenFrom(t.scope, t.status) && (
+            <button type="button" onClick={() => void desk.actions.reopen(t)} disabled={!!desk.actions.busy}
+              className="ml-3 shrink-0 text-sm font-semibold text-brand-blue underline-offset-2 hover:underline disabled:opacity-60">Reopen</button>
+          )}
         </div>
       ) : (
         <ReplyBox scope={t.scope} draftKey={draftKey} onTicket={t.attachments.length} onDraftChange={onDraftChange} onSend={({ text, files }) => desk.actions.reply(t, text, files)} />
@@ -523,38 +479,47 @@ export function ActivityLog({ t }: { t: Ticket }) {
   );
 }
 
-/** Ticket actions as buttons (row / stack) or, on phones, a ⋯ menu. Resolve and
-    Close ask first, and mention a reply that is typed but not sent. */
-export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply = false }: { t: Ticket; desk: Desk; onForward: (t: Ticket) => void; layout?: 'row' | 'stack' | 'menu'; pendingReply?: boolean }) {
+/** Resolve and Close ask first (the drawer and the Kanban card menu), and
+    mention a reply that is typed but not sent. */
+export function useConfirmedActions(desk: Desk) {
   const dialog = useGlobalDialog();
+  const unsentNote = (pendingReply: boolean) => (pendingReply ? ' You have a reply that is not sent yet — it stays as a draft.' : '');
+  return {
+    resolve: async (t: Ticket, pendingReply = false) => {
+      if (!await dialog.confirm({
+        title: `Resolve ticket #${t.number}?`,
+        message: `It will be marked as resolved. Replies can still be added.${unsentNote(pendingReply)}`,
+        variant: 'confirm', confirmText: 'Resolve', cancelText: 'Cancel', compact: true,
+      })) return;
+      void desk.actions.resolve(t);
+    },
+    close: async (t: Ticket, pendingReply = false) => {
+      if (!await dialog.confirm({
+        title: `Close ticket #${t.number}?`,
+        message: `No more replies can be added until it is reopened.${unsentNote(pendingReply)}`,
+        variant: 'warning', confirmText: 'Close ticket', cancelText: 'Keep open', compact: true,
+      })) return;
+      void desk.actions.close(t);
+    },
+  };
+}
+
+/** Ticket actions as buttons (row / stack) or, on phones, a ⋯ menu. */
+export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply = false }: { t: Ticket; desk: Desk; onForward: (t: Ticket) => void; layout?: 'row' | 'stack' | 'menu'; pendingReply?: boolean }) {
+  const confirmed = useConfirmedActions(desk);
   const done = t.status === 'resolved' || t.status === 'closed';
   const btn = layout === 'stack' ? 'w-full justify-center' : '';
   const { busy } = desk.actions;
-  const spin = (key: string, icon: ReactNode) => (busy === `${key}:${t.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : icon);
-  const unsent = pendingReply ? ' You have a reply that is not sent yet — it stays as a draft.' : '';
-  const resolve = async () => {
-    if (!await dialog.confirm({
-      title: `Resolve ticket #${t.number}?`,
-      message: `It will be marked as resolved. Replies can still be added.${unsent}`,
-      variant: 'confirm', confirmText: 'Resolve', cancelText: 'Cancel', compact: true,
-    })) return;
-    void desk.actions.resolve(t);
-  };
-  const close = async () => {
-    if (!await dialog.confirm({
-      title: `Close ticket #${t.number}?`,
-      message: `No more replies can be added ${can.reopen(t.scope) ? 'until it is reopened' : 'after this'}.${unsent}`,
-      variant: 'warning', confirmText: 'Close ticket', cancelText: 'Keep open', compact: true,
-    })) return;
-    void desk.actions.close(t);
-  };
+  const spin = (key: string, icon: ReactNode) => (busy === `${key}:${t.id}` ? <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : icon);
+  const resolve = () => confirmed.resolve(t, pendingReply);
+  const close = () => confirmed.close(t, pendingReply);
   type ActionItem = { key: string; label: string; icon: ReactNode; primary?: boolean; run: () => void };
   const items = ([
     can.assign(t.scope) && !t.assignee && !done && { key: 'assign', label: 'Assign to me', icon: <UserCheck className="h-3.5 w-3.5" />, primary: true, run: () => void desk.actions.assign(t) },
     can.resolve(t.scope) && !done && { key: 'resolve', label: 'Resolve', icon: <CheckCircle2 className="h-3.5 w-3.5" />, run: () => void resolve() },
     can.forward(t.scope) && !t.forwarded && { key: 'forward', label: 'Forward to support', icon: <ArrowUpRight className="h-3.5 w-3.5" />, run: () => onForward(t) },
     can.close(t.scope) && t.status !== 'closed' && { key: 'close', label: 'Close ticket', icon: <XCircle className="h-3.5 w-3.5" />, run: () => void close() },
-    can.reopen(t.scope) && t.status === 'closed' && { key: 'reopen', label: 'Reopen', icon: <RefreshCw className="h-3.5 w-3.5" />, run: () => void desk.actions.reopen(t) },
+    can.reopenFrom(t.scope, t.status) && { key: 'reopen', label: 'Reopen', icon: <RefreshCw className="h-3.5 w-3.5" />, run: () => void desk.actions.reopen(t) },
   ] as (ActionItem | false)[]).filter((a): a is ActionItem => !!a);
 
   if (layout === 'menu') {
@@ -564,7 +529,7 @@ export function TicketActions({ t, desk, onForward, layout = 'row', pendingReply
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <IconButton bare label="Ticket actions" disabled={!!busy} className="tf-kebab-btn">
-            {working ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreVertical className="w-4 h-4" />}
+            {working ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <MoreVertical className="w-4 h-4" />}
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className={`!z-[60] w-52 ${MENU_PANEL_BORDER_CLASS}`}>
@@ -652,6 +617,7 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
     const url = new URL(window.location.origin + window.location.pathname);
     if (t.scope === 'support') url.searchParams.set('tab', 'external');
     if (t.scope === 'team') url.searchParams.set('tab', 'team');
+    if (t.scope === 'requests') url.searchParams.set('tab', 'requests');
     url.searchParams.set('ticket', t.id);
     try {
       await navigator.clipboard.writeText(url.toString());
@@ -685,26 +651,8 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
     window.addEventListener('pointerup', onUp);
   };
   // Shrink goes all the way to the narrowest (tabbed) view; from the narrow view, expand goes wide.
+  // Expand / shrink is the header button (or double-click the edge) — Tab keeps moving focus as usual.
   const toggleWide = () => setAndSave(wide ? DRAWER_MIN : DRAWER_WIDE);
-  const toggleRef = useRef(toggleWide);
-  useEffect(() => { toggleRef.current = toggleWide; });
-  // Tab = expand / shrink, except while typing in a field (there Tab moves on as usual).
-  // Capture phase so the drawer's focus trap doesn't also move focus.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
-      if (!window.matchMedia('(min-width: 640px)').matches) return; // phones: always full width
-      const el = e.target as HTMLElement | null;
-      // Not while typing, and not inside a popup opened over the drawer (e.g. the image preview).
-      if (!el || el.closest('input, textarea, select, [contenteditable="true"]') || !el.closest('[data-ticket-drawer]')
-        || el.closest('[role="dialog"]') !== el.closest('[data-ticket-drawer]')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      toggleRef.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
 
   const tabPanel = tab === 'details' ? <TicketProperties t={t} desk={desk} />
     : tab === 'attachments' ? <AttachmentsList t={t} desk={desk} />
@@ -749,7 +697,7 @@ function DrawerBody({ t, desk, draftKey, onForward, onClose }: { t: Ticket; desk
                   className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue disabled:opacity-40 dark:hover:bg-slate-800"><ChevronDown className="h-4 w-4" /></IconButton>
               </>
             )}
-            <IconButton bare label={wide ? 'Shrink panel (Tab)' : 'Expand panel (Tab)'} aria-keyshortcuts="Tab" onClick={toggleWide}
+            <IconButton bare label={wide ? 'Shrink panel' : 'Expand panel'} onClick={toggleWide}
               className="hidden rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800 sm:block">
               {wide ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </IconButton>
@@ -833,9 +781,10 @@ export function TicketDrawer({ desk, meId, onForward }: { desk: Desk; meId?: str
     if (!others.length) close();
   };
   const area = shown.scope === 'requests' ? 'helpdesk' : shown.scope;
+  // data-no-motion on the overlay: the drawer plays its own slide-out; without it ModalA11y leaves a copy that replays it.
   return (
     <ModalA11y onClose={escape}>
-      <div data-ticket-drawer inert={closing} className={`fixed inset-0 z-50 flex justify-end ${closing ? 'pointer-events-none' : ''}`} aria-label={`Ticket ${shown.number}`}>
+      <div data-ticket-drawer data-no-motion inert={closing} className={`fixed inset-0 z-50 flex justify-end ${closing ? 'pointer-events-none' : ''}`} aria-label={`Ticket ${shown.number}`}>
         <button type="button" aria-label="Close" tabIndex={-1} onClick={close}
           className={`absolute inset-0 bg-slate-900/30 motion-reduce:animate-none ${closing ? 'animate-out fade-out duration-150 fill-mode-forwards' : 'animate-in fade-in duration-200'}`} />
         <div className={`relative flex h-full max-w-full max-sm:w-full motion-reduce:animate-none ${closing ? 'animate-out slide-out-to-right duration-150 ease-in fill-mode-forwards' : 'animate-in slide-in-from-right duration-200 ease-[cubic-bezier(.22,1,.36,1)]'}`}>

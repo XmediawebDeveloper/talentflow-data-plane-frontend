@@ -29,6 +29,8 @@ export interface Role {
   user_count: number;
   /** Update Role: how many people's access this save rewrote. */
   affected_user_count?: number;
+  /** Update Role: holders whose access could not be rewritten (cleared until the role is saved again). */
+  sync_failed_user_count?: number;
   created_at: string;
   updated_at: string;
 }

@@ -167,7 +167,7 @@ export default function UserLimits({ onUpgradeClick, onAddSeatsClick, compact = 
           </div>
           <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden ring-1 ring-gray-200/60">
             <div
-              className={`h-full ${progressColor} transition-all`}
+              className={`animate-bar-grow origin-left motion-reduce:animate-none h-full ${progressColor} transition-all`}
               style={{ width: `${progressPercentage}%` }}
             />
           </div>
@@ -243,7 +243,7 @@ export default function UserLimits({ onUpgradeClick, onAddSeatsClick, compact = 
         </div>
         <div className="h-2 bg-gray-100 rounded-full overflow-hidden ring-1 ring-gray-200/60">
           <div
-            className={`h-full ${progressColor} transition-all`}
+            className={`animate-bar-grow origin-left motion-reduce:animate-none h-full ${progressColor} transition-all`}
             style={{ width: `${progressPercentage}%` }}
           />
         </div>

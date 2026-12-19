@@ -150,6 +150,8 @@ export type TimelineEntry = {
   email?: string;
   /** Why the email bounced (`details.bounce_reason`, from the NDR). */
   reason?: string;
+  /** A send's kind, shown as a tag beside "Invited" in View History. */
+  tag?: 'Resent' | 'Re-shared';
 };
 
 /** Epoch ms for a timeline timestamp, read the way the Timeline column prints
@@ -185,7 +187,7 @@ const describeTimelineAction = (action: string): { label: string; Icon: LucideIc
     case 'assessment_invite_failed':
       return { label: 'Invite Failed', Icon: X, tone: 'text-red-600' };
     case 'assessment_consent_accepted':
-      return { label: 'Consent Accepted', Icon: CheckCircle, tone: 'text-brand-cyan' };
+      return { label: 'System Check', Icon: Monitor, tone: 'text-brand-cyan' };
     case 'assessment_email_bounced':
       return { label: 'Bounced', Icon: RefreshCw, tone: 'text-destructive' };
     default:
@@ -335,9 +337,8 @@ const buildFullTimeline = (
     // (assessment_system_check, coding_language_selected, share_bar_verified,
     // proctoring_violation...) have no entry in describeTimelineAction and
     // would print as raw-key rows. Consent Accepted is the System Check
-    // itself, so it is dropped when that row exists.
+    // itself (labelled System Check), the same as AI Interview.
     if (!KNOWN_TIMELINE_ACTIONS.has(log.action)) return false;
-    if (log.action === 'assessment_consent_accepted' && inv.opened_at) return false;
     if (!log.created_at) return true;
     const key = `${log.action}|${eventMs(log.created_at)}`;
     if (seen.has(key)) return false;
@@ -352,6 +353,20 @@ const buildFullTimeline = (
       const email = typeof detailEmail === 'string' ? detailEmail : undefined;
       const detailReason = log.details?.bounce_reason;
       const reason = typeof detailReason === 'string' && detailReason ? detailReason : undefined;
+      // assessment_invite_resend is a resend or a re-share — the audit details say which.
+      if (log.action === 'assessment_invite_resend' && log.details) {
+        if (log.details.reshare) {
+          const n = Number(log.details.reshare_number);
+          const why = typeof log.details.reshare_reason === 'string' ? log.details.reshare_reason.trim() : '';
+          const free = log.details.cost === 'free' ? 'Free re-share' : '';
+          return {
+            ...describeTimelineAction(log.action), tag: 'Re-shared' as const, at: log.created_at as string,
+            ...(email ? { email } : {}),
+            reason: [Number.isFinite(n) && n > 0 ? `Attempt ${n + 1}` : '', why ? `Reason: ${why}` : '', free].filter(Boolean).join(' · ') || undefined,
+          };
+        }
+        return { ...describeTimelineAction(log.action), tag: 'Resent' as const, at: log.created_at as string, ...(email ? { email } : {}) };
+      }
       return { ...describeTimelineAction(log.action), at: log.created_at as string, ...(email ? { email } : {}), ...(reason ? { reason } : {}) };
     });
 
@@ -411,7 +426,9 @@ const buildFullTimeline = (
   if (inv.bounced_at && !out.some((e) => e.label === 'Bounced')) {
     out.push({ label: 'Bounced', at: inv.bounced_at, Icon: RefreshCw, tone: 'text-destructive' });
   }
-  if (inv.opened_at) out.push({ label: 'System Check', at: inv.opened_at, Icon: Monitor, tone: 'text-brand-cyan' });
+  if (inv.opened_at && !out.some((e) => e.label === 'System Check' && Math.abs(eventMs(e.at) - eventMs(inv.opened_at)) <= FALLBACK_MATCH_WINDOW_MS)) {
+    out.push({ label: 'System Check', at: inv.opened_at, Icon: Monitor, tone: 'text-brand-cyan' });
+  }
 
   const merged = inferMissingExpiries(out, inv.expires_at && inv.sent_at ? eventMs(inv.expires_at) - eventMs(inv.sent_at) : 0, 'assessment_invitation_expired').sort(
     compareTimelineEntries
@@ -419,7 +436,11 @@ const buildFullTimeline = (
   // Every derivation above (inference, dedup, collapse) assumes ascending
   // input, so the reverse — most recent event first — happens only here, on
   // the way out.
-  return collapseRepeatedExpiries(collapseRepeatedEvents(merged)).reverse();
+  // A reload re-logs the consent: keep the first System Check of an unbroken run.
+  const noRepeatChecks = collapseRepeatedExpiries(collapseRepeatedEvents(merged)).filter(
+    (e, i, all) => !(e.label === 'System Check' && all[i - 1]?.label === 'System Check')
+  );
+  return noRepeatChecks.reverse();
 };
 
 /** The per-row Timeline cell: the 4 most recent events, printed oldest
@@ -482,8 +503,12 @@ const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
 };
 /** The event's one-line description, plus the bounce reason when there is one
  *  ("Invitation email bounced – Email address not found"). */
+const SEND_TAG_DESCRIPTION: Record<string, string> = {
+  'Resent': 'Same invitation sent again — same attempt',
+  'Re-shared': 'Candidate given a new attempt with a fresh link',
+};
 const describeEntry = (entry: TimelineEntry): string | undefined => {
-  const base = TIMELINE_EVENT_DESCRIPTION[entry.label];
+  const base = (entry.tag && SEND_TAG_DESCRIPTION[entry.tag]) || TIMELINE_EVENT_DESCRIPTION[entry.label];
   return entry.reason ? `${base ?? entry.label} – ${entry.reason}` : base;
 };
 
@@ -499,7 +524,8 @@ export const hasMoreTimelineHistory = (inv: any, limit: number = COMPACT_TIMELIN
 export const loadInvitationHistory = async (inv: any, assessmentId: string, invitationId: string): Promise<TimelineHistoryRow[]> => {
   const logs = await assessmentService.getInvitationTimeline(assessmentId, invitationId);
   // buildFullTimeline hands back newest first; reversed to time order.
-  return buildFullTimeline(inv, [...(inv.timeline || []), ...logs]).reverse().map((entry) => ({
+  // Endpoint rows first: they carry `details` (the Re-shared / Resent tag); the embedded ones don't.
+  return buildFullTimeline(inv, [...logs, ...(inv.timeline || [])]).reverse().map((entry) => ({
     ...entry,
     isStatus: isStatusEntry(entry),
     description: describeEntry(entry),
@@ -537,6 +563,8 @@ export function buildInvitationRowActions(inv: any, opts: {
   onRevoke?: (inv: any) => void;
   revokingId?: string | null;
   onViewResult?: (inv: any) => void;
+  /** Open the result of an attempt a Re-share replaced (the latest one with details). */
+  onViewPreviousResult?: (earlierAttemptRow: any) => void;
   /** This invitation's assessment is archived (its own status, not its JD's)
    *  — Copy Link, Resend, Edit and Revoke stay visible but disabled; View
    *  Result is unaffected. Mirrors AI Interview's `configArchived`. */
@@ -576,6 +604,34 @@ export function buildInvitationRowActions(inv: any, opts: {
       Icon: Eye,
       run: () => opts.onViewResult!(inv),
       disabled: !inv.attempt_id,
+      iconClassName: 'text-menu-icon-view',
+    });
+  }
+  if (opts.onViewPreviousResult && Number(inv.reshare_count || 0) > 0) {
+    actions.push({
+      key: 'view-previous',
+      label: 'View Previous Results',
+      Icon: History,
+      run: async () => {
+        try {
+          const res = await assessmentService.getPreviousAttempts(inv._assessment_id || inv.assessment_id, inv.id);
+          // Items run oldest first: the newest earlier attempt that has details.
+          const items = [...res.items].reverse();
+          const attempt = items.find((a) => a.attempt_id && a.details_available) ?? items.find((a) => a.attempt_id);
+          if (!attempt?.attempt_id) { toast.info('No earlier attempt result is available for this candidate'); return; }
+          // Shaped as a finished row so every host's result opener accepts it.
+          const finished = attempt.status === 'completed' || !!attempt.completed_at;
+          opts.onViewPreviousResult!({
+            ...inv,
+            attempt_id: attempt.attempt_id,
+            status: finished ? 'completed' : 'abandoned',
+            completed_at: attempt.completed_at ?? inv.completed_at,
+            terminated_at: finished ? null : (attempt.exited_at ?? attempt.started_at ?? inv.terminated_at),
+          });
+        } catch (e) {
+          showErrorToast(e, "Couldn't load the earlier results");
+        }
+      },
       iconClassName: 'text-menu-icon-view',
     });
   }
@@ -908,10 +964,10 @@ export function ReshareInvitationDialog({ target, onClose, getAssessmentId, onDo
       target={target}
       loadPreview={() => assessmentService.getReshareInvitationPreview(getAssessmentId(target), target.id)}
       onCancel={onClose}
-      onConfirm={async ({ reason, dispute }) => {
+      onConfirm={async ({ reason, dispute, expiryDays }) => {
         let res: Awaited<ReturnType<typeof assessmentService.reshareInvitation>>;
         try {
-          res = await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason, dispute);
+          res = await assessmentService.reshareInvitation(getAssessmentId(target), target.id, reason, dispute, expiryDays);
         } catch (err: any) {
           showErrorToast(err, "Couldn't re-share the assessment");
           throw err;
@@ -950,6 +1006,7 @@ export function InvitationHistoryDialog({ target, onClose, getAssessmentId }: {
       key={target.id}
       candidateName={capitalizedCase(target.candidate_name) || null}
       candidateEmail={target.candidate_email}
+      candidateCid={target.candidate_display_id}
       load={() => loadInvitationHistory(target, getAssessmentId(target), target.id)}
       onClose={onClose}
       subject="Assessment"

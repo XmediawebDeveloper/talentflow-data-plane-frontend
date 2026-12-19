@@ -66,7 +66,9 @@ interface AssessmentPickerProps {
 
 /* Rows (Ungrouped) or job cards (Grouped) a page — few enough that a page fits
    the Send Invite dialog without a scrollbar. */
-const PAGE_SIZE = 5;
+/* Five a page by default, so the list fits the dialog without a scrollbar;
+   larger sizes are there for anyone who wants to see more at once. */
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 /* The rounds an assessment runs, as the Round Weightage column names them. */
 const ROUND_CHIPS: { key: 'hr' | 'technical' | 'coding'; short: string; label: string }[] = [
@@ -93,7 +95,9 @@ export const GROUPED_TABLE_TONE = [
   '[&_th]:px-4 [&_th]:py-3 [&_th]:bg-white dark:[&_th]:bg-slate-900 dark:[&_th]:text-slate-500',
   '[&_td:not(.p-0)]:px-4 [&_td:not(.p-0)]:py-3',
   '[&_input[type=checkbox]]:w-auto [&_input[type=checkbox]]:h-auto',
-  '[&_tr[data-tf-assessment-selected=true]]:bg-blue-50 dark:[&_tr[data-tf-assessment-selected=true]]:bg-slate-800/50 [&_tr[data-tf-assessment-selected=true]]:ring-0',
+  '[&_tr[data-tf-assessment-selected=true]]:bg-brand-blue/[0.08] dark:[&_tr[data-tf-assessment-selected=true]]:bg-brand-blue/15 [&_tr[data-tf-assessment-selected=true]]:ring-0',
+  /* The picked row's blue bar, as the Ungrouped rows draw it. */
+  '[&_tr[data-tf-assessment-selected=true]>td:first-child]:!shadow-[inset_3px_0_0_var(--brand-blue),1px_0_0_0_var(--border)]',
 ].join(' ');
 
 export default function AssessmentPicker({
@@ -111,8 +115,7 @@ export default function AssessmentPicker({
   const [viewMode, setViewMode] = useState<'grouped' | 'ungrouped'>('ungrouped');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  /* Five a page, fixed: the list has to fit the dialog without a scrollbar. */
-  const pageSize = PAGE_SIZE;
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [previewAssessment, setPreviewAssessment] = useState<PickerAssessment | null>(null);
   const jdLineage = useJobVersionLineage();
   /* Each job's Disabled / Archived / Draft badge beside its name — the
@@ -470,9 +473,12 @@ export default function AssessmentPicker({
                           lockReason
                             ? 'cursor-not-allowed [&>td:not(.tf-sticky-col)]:opacity-50'
                             : 'hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer'
-                        } ${isSelected ? 'bg-blue-50 dark:bg-slate-800/50' : ''}`}
+                        } ${isSelected ? 'bg-brand-blue/[0.08] dark:bg-brand-blue/15' : ''}`}
                       >
-                        <td className="tf-td tf-sticky-col-left">
+                        {/* Selected: a blue bar down the row's leading edge, a
+                            blue tint and the job name in blue, so the pick is
+                            plain at a glance. */}
+                        <td className={`tf-td tf-sticky-col-left ${isSelected ? '!shadow-[inset_3px_0_0_var(--brand-blue),1px_0_0_0_var(--border)]' : ''}`}>
                           <input
                             type={multiple ? 'checkbox' : 'radio'}
                             name="assessment-invite-picker-selection"
@@ -491,7 +497,7 @@ export default function AssessmentPicker({
                           {/* The job's name; the assessment's own title (version
                               suffix stripped) on hover. */}
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="block truncate min-w-0 font-medium text-gray-900 dark:text-slate-50" title={cleanTitleOf(a) || jobNameOf(a)}>
+                            <span className={`block truncate min-w-0 ${isSelected ? 'font-semibold text-brand-blue' : 'font-medium text-gray-900 dark:text-slate-50'}`} title={cleanTitleOf(a) || jobNameOf(a)}>
                               {jobNameOf(a)}
                             </span>
                             {jobBadge(a)}
@@ -806,8 +812,8 @@ export default function AssessmentPicker({
           itemsPerPage={pageSize}
           totalItems={total}
           onPageChange={setPage}
-          onItemsPerPageChange={() => setPage(1)}
-          pageSizeOptions={[PAGE_SIZE]}
+          onItemsPerPageChange={setPageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           minimalOnMobile
           itemLabel={viewMode === 'ungrouped' ? 'assessments' : 'jobs'}
           scrollContainerRef={scrollContainerRef}

@@ -3,8 +3,10 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
-  ArrowLeft, Download, Loader2, CheckCircle, Clock, AlertCircle, Circle, Copy, Package, RefreshCw,
+  ArrowLeft, Download, Loader2, CheckCircle, Clock, AlertCircle, Circle, Package, RefreshCw,
 } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { formatISTDate } from '@/lib/utils/dateUtils';
@@ -30,12 +32,14 @@ const capitalize = (s?: string | null) => (s ? s.charAt(0).toUpperCase() + s.sli
 
 /** Copy-to-clipboard for ids. */
 function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, flash] = useCopiedFlag();
   return (
     <IconButton bare label={`Copy ${label}`}
       type="button"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
+          flash();
           toast.success(`Copied ${label}`);
         } catch (err) {
           showErrorToast(err, `Couldn't copy the ${label}`);
@@ -43,7 +47,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       }}
       className="shrink-0 rounded p-1 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
     >
-      <Copy className="h-3.5 w-3.5" />
+      <CopyIcon copied={copied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
     </IconButton>
   );
 }

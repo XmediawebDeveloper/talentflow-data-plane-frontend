@@ -34,7 +34,7 @@ export interface ErrorToastOptions {
   description?: string;
 }
 
-const statusOf = (error: unknown): number | undefined => {
+export const statusOf = (error: unknown): number | undefined => {
   if (!error || typeof error !== 'object') return undefined;
   const e = error as { status?: unknown; response?: { status?: unknown } };
   const status = typeof e.status === 'number' ? e.status : e.response?.status;
@@ -76,7 +76,7 @@ export function showErrorToast(error: unknown, title: string, options: ErrorToas
   return toast.error(title, {
     id,
     description: description ?? errorNextStep(error),
-    duration: retry ? 10000 : 6000,
+    duration: retry ? 5000 : 3000,
     action: retry ? { label: 'Retry', onClick: () => { void retry(); } } : undefined,
   });
 }

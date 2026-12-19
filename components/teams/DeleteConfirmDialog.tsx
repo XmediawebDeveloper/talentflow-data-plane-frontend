@@ -46,7 +46,7 @@ export default function DeleteConfirmDialog({
     >
       <p className="tf-body-secondary">
         Are you sure you want to delete <span className="font-semibold text-gray-900 dark:text-slate-50">&quot;{teamName}&quot;</span>?
-        This action cannot be undone. All team data will be permanently removed.
+        The team is removed from the list and its members become unassigned. Its history and usage records are kept.
       </p>
       {memberCount > 0 && (
         <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/15 dark:bg-amber-500/10 dark:text-amber-200 dark:ring-amber-400/20">

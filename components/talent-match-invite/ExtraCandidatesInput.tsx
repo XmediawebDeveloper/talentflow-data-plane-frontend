@@ -18,7 +18,7 @@ import { IconButton } from '@/components/ui/icon-button';
  *  assessment / interview units still available. */
 export const MAX_EXTRA_CANDIDATES = 10000;
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const INPUT = 'h-9 min-w-0 px-3 border rounded-lg text-sm bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-50 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-transparent disabled:opacity-60';
 const CHIP = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full text-xs font-medium border whitespace-nowrap max-w-full';
 const CHIP_ON = 'border-brand-blue bg-brand-blue/10 text-brand-blue';
@@ -257,6 +257,7 @@ export default function ExtraCandidatesInput({
   const [query, setQuery] = useState('');
   const [origin, setOrigin] = useState<string>('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [linking, setLinking] = useState<string | null>(null);
   /* The row being edited in place, its draft and what is wrong with it. */
   const [editing, setEditing] = useState<{ id: string; name: string; email: string; error: string | null } | null>(null);
@@ -524,9 +525,9 @@ export default function ExtraCandidatesInput({
       && (!q || r.name.toLowerCase().includes(q) || r.email.includes(q))),
     [modeRows, fileOrigin, q],
   );
-  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const curPage = Math.min(page, pages);
-  const pageRows = shown.slice((curPage - 1) * PAGE_SIZE, curPage * PAGE_SIZE);
+  const pageRows = shown.slice((curPage - 1) * pageSize, curPage * pageSize);
   const chips: { key: string; label: string; n: number }[] = [
     { key: 'all', label: 'All sheets', n: modeRows.length },
     ...files.map((f) => ({ key: f, label: f, n: rows.filter((r) => r.origin === f).length })),
@@ -949,14 +950,14 @@ export default function ExtraCandidatesInput({
               </tbody>
             </table>
           </div>
-          {shown.length > 0 && (
+          {shown.length > PAGE_SIZE_OPTIONS[0] && (
             <ListPagination
               currentPage={curPage}
-              itemsPerPage={PAGE_SIZE}
+              itemsPerPage={pageSize}
               totalItems={shown.length}
               onPageChange={setPage}
-              onItemsPerPageChange={() => setPage(1)}
-              pageSizeOptions={[PAGE_SIZE]}
+              onItemsPerPageChange={setPageSize}
+              pageSizeOptions={PAGE_SIZE_OPTIONS}
               itemLabel="candidates"
               compact
               attached

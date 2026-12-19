@@ -2,16 +2,19 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus, Upload, Loader2, Search, History, X, AlertCircle, ChevronRight, ChevronDown, ArrowLeft, FileText, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2 } from 'lucide-react';
+import { Plus, Upload, Loader2, Search, History, X, ChevronRight, ChevronDown, ArrowLeft, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2, Database } from 'lucide-react';
 import { DndProvider, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
+import UnarchiveResumeDialog from '@/components/resumes/UnarchiveResumeDialog';
+import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
+import ResumeQuickStats from '@/components/resumes/ResumeQuickStats';
 import SkillsList from '@/components/ui/SkillsList';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
-import { getDisplaySkills } from '@/lib/utils/resumeSkills';
 import ListPagination from '@/components/ListPagination';
 import StatsCards from '@/components/StatsCards';
 import SearchFilterBarCompact, { getResumeFilterChips } from '@/components/SearchFilterBarCompact';
@@ -34,7 +37,7 @@ import type { InviteCandidate } from '@/components/talent-match-invite/inviteVer
 import { useListSearch } from '@/lib/hooks/useListSearch';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { Resume, Folder as FolderType, Job } from '@/lib/types/types';
-import { resumeService, folderService, RESUMES_CHANGED_EVENT, ensureArchivedFolder } from '@/lib/services/resumeService';
+import { resumeService, folderService, RESUMES_CHANGED_EVENT, ensureArchivedFolder, type FolderDeleteResult } from '@/lib/services/resumeService';
 import { Resume as ApiResume, Folder as ApiFolder, FolderDeletionInfo } from '@/lib/services/resumeService';
 import { convertApiResumeToRow, convertApiFolderToTree } from '@/lib/utils/resumeMappers';
 import { formatCandidateExperience } from '@/lib/utils/resumeExperience';
@@ -45,16 +48,6 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import FeatureGate from '@/components/shared/FeatureGate';
 import { usePlanFeatures, usePlanLock } from '@/lib/hooks/usePlanFeature';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
@@ -67,6 +60,7 @@ import { NoFoldersState, NoFoldersMatchState, NoMatchingResumesState } from '@/c
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import KeepHeight from '@/components/ui/keep-height';
 import { IconButton } from '@/components/ui/icon-button';
 
 const formatDateIST = formatISTDate;
@@ -112,6 +106,7 @@ interface DragItem {
 
 function UnifiedFolderResumeSearch({
   query,
+  appliedQuery,
   onQueryChange,
   onClear,
   folders,
@@ -121,6 +116,8 @@ function UnifiedFolderResumeSearch({
   onSelectResume,
 }: {
   query: string;
+  /** The settled query the `resumes` rows were fetched for. */
+  appliedQuery: string;
   onQueryChange: (value: string) => void;
   onClear: () => void;
   folders: FolderType[];
@@ -152,29 +149,17 @@ function UnifiedFolderResumeSearch({
     return out.slice(0, 8);
   }, [folders, searchTerm]);
 
+  /* Resumes = the server's rows for this query (the same rows as the table).
+     The server matches far more than a client haystack could (phone digits,
+     summary, education, resume text…), so re-filtering here showed
+     "No results" while the table had rows. Until the debounced query catches
+     up with the typed one, the rows belong to an older query: show loading. */
+  const resultsStale = query.trim() !== appliedQuery.trim();
   const resumeResults = useMemo(() => {
-    if (!searchTerm) return [];
-    return resumes
-      .filter((resume) => {
-        const skills = getDisplaySkills(resume).join(' ');
-        const haystack = [
-          resume.name,
-          resume.candidate_name,
-          resume.title,
-          resume.fileName,
-          resume.file_name,
-          resume.email,
-          resume.phone,
-          resume.location,
-          skills,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(searchTerm);
-      })
-      .slice(0, 8);
-  }, [resumes, searchTerm]);
+    if (!searchTerm || resultsStale) return [];
+    return resumes.slice(0, 8);
+  }, [resumes, searchTerm, resultsStale]);
+  const showLoading = isLoading || resultsStale;
 
   const hasResults = folderResults.length > 0 || resumeResults.length > 0;
 
@@ -225,7 +210,7 @@ function UnifiedFolderResumeSearch({
           aria-label="Search folders and resumes"
           aria-autocomplete="list"
         />
-        {isLoading && query.trim() ? (
+        {showLoading && query.trim() ? (
           <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 animate-spin" />
         ) : query ? (
           <IconButton bare label="Clear global search"
@@ -240,7 +225,7 @@ function UnifiedFolderResumeSearch({
 
       {isOpen && query.trim() && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[420px] overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-xl shadow-brand-blue/10 ring-1 ring-black/[0.02]">
-          {isLoading && !hasResults ? (
+          {showLoading && !hasResults ? (
             <div aria-busy="true" aria-label="Loading search results">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="border-b border-gray-50 px-4 py-2.5 last:border-b-0">
@@ -640,7 +625,7 @@ function DroppableFolderCard({
                 aria-disabled={!canUpload}
                 onClick={(e) => runFolderAction(e, () => onUploadToFolder?.(folder.id), !canUpload || !onUploadToFolder)}
                 title={!canUpload ? 'You do not have permission to upload resumes' : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Upload className={`w-4 h-4 ${canUpload && onUploadToFolder ? 'text-menu-icon-download' : ''}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Upload to Folder</span>
@@ -655,7 +640,7 @@ function DroppableFolderCard({
                 aria-disabled={!canUpload}
                 onClick={(e) => runFolderAction(e, () => onCreateSubfolder?.(folder.id), !canCreateSubfolder || !onCreateSubfolder)}
                 title={!canUpload ? 'You do not have permission to create folders' : !canCreateSubfolder ? `Maximum folder depth reached (${MAX_FOLDER_DEPTH} levels)` : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Plus className={`w-4 h-4 ${canCreateSubfolder && onCreateSubfolder ? 'text-menu-icon-secondary' : ''}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Create Subfolder</span>
@@ -668,7 +653,7 @@ function DroppableFolderCard({
                 aria-disabled={!canRename}
                 onClick={(e) => runFolderAction(e, () => onStartRename?.(folder), !canRename || !onStartRename)}
                 title={!canRename ? 'You do not have permission to rename folders' : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Edit2 className={`w-4 h-4 ${canRename && onStartRename ? 'text-menu-icon-edit' : ''}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Rename Folder</span>
@@ -681,7 +666,7 @@ function DroppableFolderCard({
                 aria-disabled={!canDelete}
                 onClick={(e) => runFolderAction(e, () => onDeleteFolder?.(folder.id), !canDelete || !onDeleteFolder)}
                 title={!canDelete ? 'You do not have permission to delete folders' : undefined}
-                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:text-gray-400 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-400 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
+                className="group w-full flex items-center gap-2 px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:text-gray-500 dark:disabled:text-slate-600 disabled:hover:bg-white dark:disabled:hover:bg-transparent aria-disabled:text-gray-500 dark:aria-disabled:text-slate-600 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:hover:bg-white dark:aria-disabled:hover:bg-transparent transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
                 <span className={MENU_ITEM_SCALE_CLASS}>Delete Folder</span>
@@ -971,6 +956,16 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   const filters = search.filters;
   const [sortBy, setSortBy] = useState('date');
   const [versionFilter, setVersionFilter] = useState<ResumeVersionFilter>('all');
+  // Clear the ticked resumes when the search, filters or Versions filter change,
+  // so a bulk action never hits rows hidden by the new search (the selection
+  // still survives paging, folders and switching tabs).
+  const selectionScopeKey = JSON.stringify([appliedSearchQuery, filters, versionFilter]);
+  const selectionScopeRef = useRef(selectionScopeKey);
+  useEffect(() => {
+    if (selectionScopeRef.current === selectionScopeKey) return;
+    selectionScopeRef.current = selectionScopeKey;
+    setSelectedResumes([]);
+  }, [selectionScopeKey, setSelectedResumes]);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
@@ -1030,21 +1025,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     names: string[];
   }>({ isOpen: false, ids: [], names: [] });
 
-  const [deleteFolderConfirm, setDeleteFolderConfirm] = useState<{
-    isOpen: boolean;
-    folderId: string | null;
-    folderName: string;
-    resumeCount: number;
-    parentFolderId: string | null;
-    parentFolderName: string;
-    contentAction: 'move-parent' | 'move-root' | 'delete-all' | null;
-    hasSubfolders: boolean;
-    subfolderCount: number;
-    subfolderDetails: { id: string; name: string; resume_count: number }[];
-    totalResumeCount: number;
-    subfolderResumeCount: number;
-    loading: boolean;
-  }>({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false });
+  // The folder the Delete Folder dialog is open for (null: closed).
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<DeleteFolderTarget | null>(null);
 
   // Refs to prevent infinite loop and duplicate API calls
   const hasMountedRef = useRef(false);
@@ -1066,6 +1048,11 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // successfully. Cleared when a fetch starts, so it never describes data that
   // a later fetch may have replaced. Read by the guard replay below.
   const lastCompletedFetchKeyRef = useRef<string>('');
+  /* Versions filter: the full row set it last read, keyed by the request minus
+     paging. A page / page-size click under the same search, filters, sort and
+     folder reuses it for 30 s instead of re-reading every page; any call that
+     is not a params-effect click (writes, refresh) reads fresh. */
+  const versionRowsCacheRef = useRef<{ key: string; at: number; data: Awaited<ReturnType<typeof resumeService.list>> } | null>(null);
   // Until when the landing's stats reads may reuse a 30 s-old answer.
   const mountReuseUntilRef = useRef(0);
   // Always the newest fetchData. The replay has to go through this rather than
@@ -1121,9 +1108,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // Upload history is fetched by the `user?.id` effect below, which also
     // runs on mount whenever the user is already known — calling it here too
     // sent `upload/batches` twice on every visit.
-    // Self-heal admin-API resume usage on mount (fire-and-forget — capped at
-    // ±200). Throttled inside the service to once per 15 minutes per session.
-    resumeService.reconcileUsage();
+    // Check usage drift on every open (no throttle); corrects immediately if any.
+    resumeService.reconcileUsage({ force: true });
     hasMountedRef.current = true; // Mark as mounted
 
   }, []);
@@ -1480,9 +1466,6 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         if (currentFilters.uploadedBy) {
           searchParams.uploaded_by_name = currentFilters.uploadedBy;
         }
-        if (currentFilters.sourceType) {
-          searchParams.source_type = currentFilters.sourceType;
-        }
         if (currentFilters.cid) {
           searchParams.cid = currentFilters.cid;
         }
@@ -1494,6 +1477,10 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         }
         if (currentFilters.fileCountRange?.max !== undefined) {
           searchParams.file_count_max = currentFilters.fileCountRange.max;
+        }
+        if (currentFilters.scored) {
+          // Set from the stats strip: 'scored' | 'not_scored'.
+          searchParams.scored = currentFilters.scored === 'scored';
         }
       }
 
@@ -1514,7 +1501,15 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
          this page sliced out — totals describe the filtered set. */
       const listResumes = async () => {
         if (versionFilter === 'all') return resumeService.list(searchParams, { reuseRecent: !!opts?.reuse });
-        const all = await fetchAllRows((page_size, page) => resumeService.list({ ...searchParams, page, page_size }));
+        const rowsKey = JSON.stringify({ ...searchParams, page: undefined, page_size: undefined });
+        const cached = versionRowsCacheRef.current;
+        let all;
+        if (opts?.dedupe && cached && cached.key === rowsKey && Date.now() - cached.at < 30_000) {
+          all = cached.data;
+        } else {
+          all = await fetchAllRows((page_size, page) => resumeService.list({ ...searchParams, page, page_size }));
+          versionRowsCacheRef.current = { key: rowsKey, at: Date.now(), data: all };
+        }
         const kept = keepByVersion(all.items || [], versionFilter);
         const start = (currentPage - 1) * itemsPerPage;
         return {
@@ -1800,24 +1795,27 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // tries to client-filter the currently loaded (paginated) page of
     // resumes, which usually doesn't contain the target folder's items
     // and shows an empty grid in Edge/Firefox.
-    if (folderId === null) {
-      setSelectedFolder('all');
-    } else {
-      setSelectedFolder(folderId);
-    }
+    const targetFolder = folderId === null ? 'all' : folderId;
+    setSelectedFolder(targetFolder);
     setCurrentPage(1);
     // Clear stale resumes and flip to loading immediately so the grid shows a
     // spinner instead of "No resumes in this folder" while the fetch is in
     // flight (the debounced effect can take ~300ms before it fires).
-    setResumes([]);
-    setLoading(true);
+    // Only when the request actually changes: the params effect refetches on
+    // a new folder/page, never on the same one. The grid root already loads
+    // 'all', so opening the All Resumes card cleared the rows with no fetch
+    // coming to refill them — an empty grid until a page refresh.
+    if (targetFolder !== selectedFolder || currentPage !== 1) {
+      setResumes([]);
+      setLoading(true);
+    }
     if (folderId) {
       const path = buildBreadcrumbPath(folderId);
       setBreadcrumbPath(path);
     } else {
       setBreadcrumbPath([]);
     }
-  }, [buildBreadcrumbPath]);
+  }, [buildBreadcrumbPath, selectedFolder, currentPage]);
 
   useEffect(() => {
     const folderIdFromUrl = searchParams.get('folder_id');
@@ -1924,20 +1922,20 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     setDeleteResumeConfirm({ isOpen: true, ids, names });
   };
 
-  const confirmDeleteResumes = async (version?: DeleteResumeVersionTarget) => {
+  const confirmDeleteResumes = async (versions?: DeleteResumeVersionTarget[]) => {
     const { ids } = deleteResumeConfirm;
     setDeleteResumeConfirm({ isOpen: false, ids: [], names: [] });
-    /* One version of a multi-version resume: the row stays (another version
+    /* Some versions of a multi-version resume: the row stays (another version
        becomes the latest) — the RESUMES_CHANGED refetch redraws it. */
-    if (version) {
+    if (versions?.length) {
       try {
-        await resumeService.delete(version.id, { onlyThisVersion: true });
+        await deleteResumeVersions(versions);
         // Clear the acted-on row from the selection (hides the bulk bar when it
         // was the only pick); RESUMES_CHANGED refetches the list.
         setSelectedResumes(prev => prev.filter(id => !ids.includes(id)));
-        toast.success(`Version ${version.version} deleted`);
+        toast.success(`${versionsLabel(versions)} deleted`);
       } catch (error) {
-        showErrorToast(error, `Couldn't delete version ${version.version}`);
+        showErrorToast(error, `Couldn't delete ${versionsLabel(versions).toLowerCase()}`);
       }
       return;
     }
@@ -1990,7 +1988,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     return viewed && viewed !== 'all' ? viewed : null;
   };
 
-  const handleMoveToFolder = async (resumeIds: string[], folderId: string) => {
+  const handleMoveToFolder = async (resumeIds: string[], folderId: string): Promise<boolean> => {
     // Source folders, captured before the rows are re-pointed.
     const movedFrom = resumeIds
       .map(id => resumes.find(r => r.id === id)?.folderId)
@@ -2044,8 +2042,10 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         setSelectedFolder(folderId);
         setCurrentPage(1);
       }
+      return true;
     } catch (error) {
       showErrorToast(error, "Couldn't move the resumes");
+      return false;
     }
   };
 
@@ -2070,7 +2070,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   }, []);
 
   // Handle archive resumes - sets is_archived AND moves to Archived Resumes folder
-  const handleArchiveResumes = async (resumeIds: string[]) => {
+  const handleArchiveResumes = async (resumeIds: string[], versions?: ArchiveResumeVersionTarget[]) => {
+    // Versions picked in the Archive popup: only they are archived.
+    if (versions?.length) return handleArchiveResumeVersion(resumeIds[0], versions);
     try {
       // Find the "Archived Resumes" folder
       const known = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
@@ -2161,6 +2163,38 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     }
   };
 
+  /* Some versions of a multi-version resume (the Archive popup's version
+     picker), as Delete does it: only those versions go to Archived Resumes and
+     the row stays (another version becomes the latest) — the RESUMES_CHANGED
+     refetch the move fires redraws the list and every count. */
+  const handleArchiveResumeVersion = async (resumeId: string, versions: ArchiveResumeVersionTarget[]) => {
+    try {
+      const archivedFolderId = folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id;
+      await archiveResumeVersions(
+        versions,
+        resumes.find(r => r.id === resumeId)?.folderId,
+        archivedFolderId,
+      );
+      setSelectedResumes(prev => prev.filter(id => id !== resumeId));
+      toast.success(`${versionsLabel(versions)} archived`);
+    } catch (error) {
+      showErrorToast(error, `Couldn't archive ${versionsLabel(versions).toLowerCase()}`);
+    }
+  };
+
+  /* Actions bar → Archive with exactly one resume ticked opens the same
+     Archive popup as the row ⋮ menu (version picker included), as the
+     actions bar's Delete does; several ticked keep the bulk confirm. */
+  const [archiveOne, setArchiveOne] = useState<{ id: string; name: string } | null>(null);
+  const openArchiveForSelection = () => {
+    if (selectedResumes.length === 1) {
+      const r = rowById(selectedResumes[0]);
+      setArchiveOne({ id: selectedResumes[0], name: r?.candidate_name || r?.file_name || 'this resume' });
+      return;
+    }
+    setIsArchiveModalOpen(true);
+  };
+
   const handleConfirmBulkArchive = async () => {
     if (isArchivingResumes) return;
     // Close the confirm right away; progress lives in the toast (as for ZIP).
@@ -2176,6 +2210,20 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // handleArchiveResumes). Falls back to Root for resumes with no stash
   // entry (archived before this fix, or stash cleared).
   const handleUnarchiveResumes = async (resumeIds: string[]) => {
+    /* One resume with several versions: the Unarchive popup lists them and
+       restores only the ticked ones (nothing ticked by default). */
+    if (resumeIds.length === 1) {
+      try {
+        const versions = await resumeService.getVersions(resumeIds[0]);
+        if (Array.isArray(versions) && versions.length > 1) {
+          const r = rowById(resumeIds[0]);
+          setUnarchiveOne({ id: resumeIds[0], name: r?.candidate_name || r?.file_name || 'this resume' });
+          return;
+        }
+      } catch {
+        // Versions unknown: unarchive it as before.
+      }
+    }
     try {
       const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
       if (!rootFolder) {
@@ -2259,6 +2307,42 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       );
     } catch (error) {
       showErrorToast(error, "Couldn't unarchive the resumes");
+    }
+  };
+
+  /* The Unarchive popup's ticked versions: only they are restored (the rest
+     stay archived, the newest restored one becomes the latest). The ones still
+     filed in Archived Resumes go back to the folder they were archived from,
+     else Root — as above. The move / unarchive fire RESUMES_CHANGED, which
+     refetches the list and every count. */
+  const [unarchiveOne, setUnarchiveOne] = useState<{ id: string; name: string } | null>(null);
+  const handleUnarchiveVersions = async (resumeId: string, versions: ArchiveResumeVersionTarget[]) => {
+    try {
+      const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
+      const archivedFolder = folders.find(f => f.name === 'Archived Resumes' && !f.parentId);
+      const { restored } = await resumeService.unarchiveVersions(resumeId, versions.map(v => v.id));
+      let stash: Record<string, string> = {};
+      try { stash = JSON.parse(localStorage.getItem('archivedResumePrevFolder') || '{}'); } catch { stash = {}; }
+      const validFolderIds = new Set(folders.map(f => f.id));
+      const targetFolderFor = (id: string): string | undefined => {
+        const prev = stash[id];
+        return prev && validFolderIds.has(prev) && prev !== archivedFolder?.id ? prev : rootFolder?.id;
+      };
+      await Promise.all(restored
+        .filter(r => !r.folder_id || r.folder_id === archivedFolder?.id)
+        .map(async (r) => {
+          const target = targetFolderFor(r.id);
+          if (target) await resumeService.move(r.id, target, true);
+        }));
+      try {
+        restored.forEach(r => { delete stash[r.id]; });
+        localStorage.setItem('archivedResumePrevFolder', JSON.stringify(stash));
+      } catch {
+      }
+      setSelectedResumes(prev => prev.filter(id => id !== resumeId));
+      toast.success(`${versionsLabel(versions)} unarchived`);
+    } catch (error) {
+      showErrorToast(error, `Couldn't unarchive ${versionsLabel(versions).toLowerCase()}`);
     }
   };
 
@@ -2394,6 +2478,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     openInvite({
       kind: 'assessment',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › My Resumes, which opens first.
       pickInto: 'my-resumes',
       onSent: () => setSelectedResumes([]),
@@ -2422,6 +2508,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     openInvite({
       kind: 'interview',
       candidates: selectedInviteCandidates(),
+      // "+ Create new" over the list, as the resume page's Create / Send buttons.
+      offerCreate: true,
       // Shown ticked in the popup's Resume Database › My Resumes, which opens first.
       pickInto: 'my-resumes',
       onSent: () => setSelectedResumes([]),
@@ -2618,7 +2706,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   };
 
 
-  const handleCreateFolder = async (name: string, rawParentId?: string) => {
+  /** Resolves to the new folder's id once made, else undefined (a toast says why). */
+  const handleCreateFolder = async (name: string, rawParentId?: string): Promise<string | undefined> => {
     /* Trim before anything else. The tree passes its input straight through,
        so "Mani " reached the duplicate check as a different string from
        "Mani" and slipped past it — that is how two same-named folders ended
@@ -2713,10 +2802,24 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       setFolders([allResumesFolder, ...apiFolders]);
 
       toast.success('Folder created');
+      return newFolder?.id;
     } catch (error: any) {
       console.error('[DEBUG] Failed to create folder:', error);
       showErrorToast(error, "Couldn't create the folder");
     }
+  };
+
+  /* Actions → Move to Folder → New folder / a folder's "+": the folder is
+     made (same checks as everywhere: name, duplicates, depth), then the
+     ticked resumes are moved into it. */
+  const handleCreateFolderAndMove = async (name: string, parentId?: string): Promise<boolean> => {
+    const ids = [...selectedResumes];
+    const folderId = await handleCreateFolder(name, parentId);
+    if (!folderId) return false;
+    const moved = await handleMoveToFolder(ids, folderId);
+    // The folder exists either way; say so, so a failed move isn't read as a failed create.
+    if (!moved) toast.info(`Folder "${name}" was created, but the resumes could not be moved into it.`);
+    return true;
   };
 
   const openCardFolderInput = (parentId: string | null) => {
@@ -2851,147 +2954,74 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       return;
     }
 
-    // Count resumes in this folder (local fallback)
-    const resumesInFolder = resumes.filter(r => r.folderId === id);
-
     const parentFolder = folderToDelete?.parentId
       ? getFolderById(folderToDelete.parentId)
       : null;
 
-    const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-
-    setDeleteFolderConfirm({
-      isOpen: true,
-      folderId: id,
-      folderName: folderToDelete?.name || 'this folder',
-      resumeCount: resumesInFolder.length,
-      parentFolderId: parentFolder?.id || rootFolder?.id || null,
-      parentFolderName: parentFolder?.name || 'My Resumes (root)',
-      contentAction: null,
-      hasSubfolders: false,
-      subfolderCount: 0,
-      subfolderDetails: [],
-      totalResumeCount: resumesInFolder.length,
-      subfolderResumeCount: 0,
-      loading: true,
+    // The dialog loads the counts and asks what to do with the resumes.
+    setDeleteFolderTarget({
+      id,
+      name: folderToDelete?.name || 'this folder',
+      parentId: parentFolder?.id ?? null,
+      parentName: parentFolder?.name ?? null,
     });
-
-    try {
-      const info = await folderService.getDeletionInfo(id);
-      setDeleteFolderConfirm(prev => ({
-        ...prev,
-        resumeCount: info.direct_resume_count,
-        hasSubfolders: info.subfolder_count > 0,
-        subfolderCount: info.subfolder_count,
-        subfolderDetails: info.subfolder_details,
-        totalResumeCount: info.total_resume_count,
-        subfolderResumeCount: info.subfolder_resume_count,
-        loading: false,
-      }));
-    } catch {
-      // Fallback to client-side data on API error
-      setDeleteFolderConfirm(prev => ({
-        ...prev,
-        loading: false,
-      }));
-    }
   };
 
-  const confirmDeleteFolder = async () => {
-    const { folderId, totalResumeCount, contentAction, parentFolderId, hasSubfolders } = deleteFolderConfirm;
-    if (!folderId) return;
-
-    // If folder has content and no action selected, don't proceed
-    if (totalResumeCount > 0 && !contentAction) {
-      toast.error('Please select what to do with the resumes in this folder');
-      return;
-    }
-
-    // Find root folder for 'move-root' action
-    const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-
-    let moveResumesTo: string | undefined;
-    let deleteSubfolders = hasSubfolders;
-    let deleteResumes = false;
-
-    if (totalResumeCount > 0 && contentAction) {
-      if (contentAction === 'move-parent') {
-        moveResumesTo = parentFolderId || rootFolder?.id;
-      } else if (contentAction === 'move-root') {
-        moveResumesTo = rootFolder?.id;
-      } else if (contentAction === 'delete-all') {
-        deleteResumes = true;
-      }
-    }
-
+  /* After the dialog deleted the folder (it toasts the summary itself). */
+  const handleFolderDeleted = async (result: FolderDeleteResult, folderId: string) => {
     try {
-      const result = await folderService.delete(folderId, moveResumesTo, deleteSubfolders, deleteResumes);
+      const folderResponse = await folderService.list();
+      type ApiFolder = { id: string; name: string; parent_id?: string; resume_count: number; children?: ApiFolder[]; created_at: string };
+      const convertApiFolder = (f: ApiFolder): FolderType => ({
+        id: f.id,
+        name: f.name,
+        count: f.resume_count || 0,
+        parentId: f.parent_id,
+        children: f.children?.map(convertApiFolder),
+      });
+      let apiFolders: FolderType[] = (Array.isArray(folderResponse) ? folderResponse : []).map(convertApiFolder);
 
-      try {
-        const folderResponse = await folderService.list();
-        type ApiFolder = { id: string; name: string; parent_id?: string; resume_count: number; children?: ApiFolder[]; created_at: string };
-        const convertApiFolder = (f: ApiFolder): FolderType => ({
-          id: f.id,
-          name: f.name,
-          count: f.resume_count || 0,
-          parentId: f.parent_id,
-          children: f.children?.map(convertApiFolder),
-        });
-        let apiFolders: FolderType[] = (Array.isArray(folderResponse) ? folderResponse : []).map(convertApiFolder);
-
-        // Ensure "root" folder always exists
-        const hasRootFolder = apiFolders.some(f => f.name.toLowerCase() === 'root' && !f.parentId);
-        if (!hasRootFolder) {
-          try {
-            const rootFolder = await folderService.create('root');
-            apiFolders.push(convertApiFolder(rootFolder as unknown as ApiFolder));
-          } catch { /* ignore */ }
-        }
-
-        // Ensure "All Resumes" virtual folder uses the pinned global total
-        const allResumesFolder: FolderType = {
-          id: 'all',
-          name: 'All Resumes',
-          count: allResumesTotalRef.current,
-          children: [],
-        };
-        setFolders([allResumesFolder, ...apiFolders]);
-      } catch {
-        // Fallback: remove deleted folder from local state
-        setFolders(prev => prev.filter(f => f.id !== folderId));
+      // Ensure "root" folder always exists
+      const hasRootFolder = apiFolders.some(f => f.name.toLowerCase() === 'root' && !f.parentId);
+      if (!hasRootFolder) {
+        try {
+          const rootFolder = await folderService.create('root');
+          apiFolders.push(convertApiFolder(rootFolder as unknown as ApiFolder));
+        } catch { /* ignore */ }
       }
 
-      // If we deleted resumes, remove them from local state
-      if (deleteResumes && result.deleted_resumes > 0) {
-        setResumes(prev => prev.filter(r => r.folderId !== folderId));
-      }
-
-      /* Deleting a folder can take active resumes with it, and moving its
-         contents changes which folders own them — so re-read the aggregate
-         rather than trying to guess the delta from the server's summary. */
-      refreshAllResumesTotal();
-      if (deleteResumes && result.deleted_resumes > 0) {
-        // Through fetchData's queue, not around it — forcing the guard open
-        // let this run alongside an in-flight fetch and land in either order.
-        fetchData(appliedSearchQuery, filters, selectedFolder, true);
-      }
-
-      if (selectedFolder === folderId) {
-        const root = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-        setSelectedFolder(root?.id || 'all');
-      }
-
-      const parts: string[] = [];
-      if (result.deleted_folders > 1) parts.push(`${result.deleted_folders} folders deleted`);
-      else parts.push('Folder deleted');
-      if (result.moved_resumes > 0) parts.push(`${result.moved_resumes} resume${result.moved_resumes !== 1 ? 's' : ''} moved`);
-      if (result.deleted_resumes > 0) parts.push(`${result.deleted_resumes} resume${result.deleted_resumes !== 1 ? 's' : ''} deleted`);
-      toast.success(parts.join(', '));
-    } catch (error) {
-      showErrorToast(error, "Couldn't delete the folder");
+      // Ensure "All Resumes" virtual folder uses the pinned global total
+      const allResumesFolder: FolderType = {
+        id: 'all',
+        name: 'All Resumes',
+        count: allResumesTotalRef.current,
+        children: [],
+      };
+      setFolders([allResumesFolder, ...apiFolders]);
+    } catch {
+      // Fallback: remove deleted folder from local state
+      setFolders(prev => prev.filter(f => f.id !== folderId));
     }
 
-    setDeleteFolderConfirm({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false });
+    // If we deleted resumes, remove them from local state
+    if (result.deleted_resumes > 0) {
+      setResumes(prev => prev.filter(r => r.folderId !== folderId));
+    }
+
+    /* Deleting a folder can take active resumes with it, and moving its
+       contents changes which folders own them — so re-read the aggregate
+       rather than trying to guess the delta from the server's summary. */
+    refreshAllResumesTotal();
+    if (result.deleted_resumes > 0) {
+      // Through fetchData's queue, not around it — forcing the guard open
+      // let this run alongside an in-flight fetch and land in either order.
+      fetchData(appliedSearchQuery, filters, selectedFolder, true);
+    }
+
+    if (selectedFolder === folderId) {
+      const root = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
+      setSelectedFolder(root?.id || 'all');
+    }
   };
 
   // Helper function to convert API resume to component type
@@ -3080,7 +3110,36 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
      state — and its Add Resume button, which on a page with no rows is the only
      upload entry point in the body. A query or filter in play makes "no matches"
      the honest answer, so the table keeps its own copy. */
-  const listControlsActive = !!appliedSearchQuery.trim() || activeResumeFilterCount > 0;
+  /* A Versions choice narrows the list like a search or a filter does, so the
+     Grid top screen shows the matching resumes for it too (it used to stay on
+     the folder cards and the choice looked like it did nothing). */
+  const listControlsActive = !!appliedSearchQuery.trim() || activeResumeFilterCount > 0 || versionFilter !== 'all';
+  /* Grid top screen with nothing narrowing: only folder cards are shown, so
+     there are no resume cards to tick. Select All is hidden there — it used to
+     tick the hidden background page (or every resume) unseen. */
+  const gridRootShowsFoldersOnly = viewMode === 'card' && cardViewFolder === null && !listControlsActive;
+
+  /* No resumes and no folders of the user's own (an empty Archived counts as
+     none), nothing narrowing: no search bar, there is nothing to search. The
+     same in List and Grid and in every folder, so switching view or folder
+     never adds or drops the bar (New Folder / Add Resume live outside it). A
+     search or filter that matches nothing keeps the bar, so it can be cleared. */
+  const myResumesLibraryEmpty = !loading
+    && allResumesTotal === 0 && totalItems === 0 && !listControlsActive && versionFilter === 'all'
+    && folders.every(f => f.id === 'all' || (f.name === 'Archived Resumes' && !f.parentId && !f.count));
+
+  /* The view switch changes how the rows look, never which rows: the grid
+     opens on the folder the list is showing (All Resumes when a search or
+     filter is narrowing every folder), so "mani" found in the list is still
+     on screen after the switch. `selectedFolder` is left alone, so nothing
+     refetches and the page stays where it was. */
+  const showGridView = () => {
+    if (viewMode === 'card') return;
+    setViewMode('card');
+    const target = selectedFolder !== 'all' ? selectedFolder : listControlsActive ? 'all' : null;
+    setCardViewFolder(target);
+    setBreadcrumbPath(target && target !== 'all' ? buildBreadcrumbPath(target) : []);
+  };
 
   const renderNoResumesEmptyState = (folderId?: string) => {
     // The Archived Resumes folder is a dead end for uploads — resumes only
@@ -3108,7 +3167,25 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // Active filter tags for the toolbar: the grid's Folder Filters pick (grid
   // view only — that's the only view with the control) plus one per filter the
   // Filter button's badge counts (both views — those filters narrow both).
+  // The Archived quick-stat pill opens the Archived Resumes folder rather than
+  // setting a filter, so it gets a tag here too: the Filter badge counts it and
+  // Clear / Reset take the user back to All Resumes.
+  const archivedFolderId = folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id;
+  const archivedOpen = !!archivedFolderId
+    && (viewMode === 'card' ? cardViewFolder === archivedFolderId : selectedFolder === archivedFolderId);
+  const toggleArchivedFolder = () => {
+    if (!archivedFolderId) return;
+    if (viewMode === 'card') {
+      navigateToFolder(archivedOpen ? null : archivedFolderId);
+    } else {
+      setSelectedFolder(archivedOpen ? 'all' : archivedFolderId);
+      setCurrentPage(1);
+    }
+  };
   const gridToolbarFilterChips: FilterChip[] = [
+    ...(archivedOpen
+      ? [{ key: 'archived-folder', label: 'Folder', value: 'Archived', onRemove: toggleArchivedFolder }]
+      : []),
     ...(viewMode === 'card' && cardFolderFilter !== 'all' && selectedCardFolderFilterLabel
       ? [{ key: 'folder-filter', label: 'Folder', value: selectedCardFolderFilterLabel, onRemove: () => setCardFolderFilter('all') }]
       : []),
@@ -3150,6 +3227,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       sessionStorage.setItem('resumeNavSource', 'my-resumes');
       router.push(`/recruitment/resume-view/${resumeId}?${RESUME_VIEW_SOURCE_PARAM}=my-resumes`);
     },
+    // Upload History › View Resume opens Resume View, and coming back reopens the popup.
+    historyViewResume: 'page',
     onRootFolderCreated: (folder) => setFolders(prev => [...prev, folder]),
     // Refresh the view the user is actually on, and update the pinned
     // All Resumes count separately.
@@ -3249,7 +3328,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">
         <div className="w-full sm:w-auto min-w-0 flex items-start gap-3 max-sm:justify-center max-sm:text-center">
           <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
-            <FileText className="h-4 w-4 text-brand-blue" />
+            <Database className="h-4 w-4 text-brand-blue" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1 max-sm:justify-center">
@@ -3259,16 +3338,27 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     search, folder and Versions narrow the list and its pagination,
                     not this badge. */}
                 {libraryResumeTotal} Resumes
-                {typeof totalIncludingVersions === 'number' && totalIncludingVersions > libraryResumeTotal && (
-                  <span
-                    title={`${libraryResumeTotal.toLocaleString()} resumes + ${(totalIncludingVersions - libraryResumeTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
-                  >
-                    {' '}(+{(totalIncludingVersions - libraryResumeTotal).toLocaleString()} {totalIncludingVersions - libraryResumeTotal === 1 ? 'version' : 'versions'})
-                  </span>
-                )}
               </span>
+              {/* Older versions in a muted chip of their own, so the main badge reads
+                  as one number. */}
+              {typeof totalIncludingVersions === 'number' && totalIncludingVersions > libraryResumeTotal && (
+                <span
+                  className="tf-badge bg-gray-100 text-gray-600 ring-1 ring-gray-200"
+                  title={`${libraryResumeTotal.toLocaleString()} resumes + ${(totalIncludingVersions - libraryResumeTotal).toLocaleString()} older versions = ${totalIncludingVersions.toLocaleString()} stored (counted in Resume Storage)`}
+                >
+                  +{(totalIncludingVersions - libraryResumeTotal).toLocaleString()} {totalIncludingVersions - libraryResumeTotal === 1 ? 'version' : 'versions'}
+                </span>
+              )}
             </div>
             <p className="tf-body-secondary">Resumes uploaded by you</p>
+            <ResumeQuickStats
+              source="my-resumes"
+              className="mt-3"
+              filters={filters}
+              onFiltersChange={(next) => search.setFilters(next)}
+              archivedActive={archivedOpen}
+              onToggleArchived={archivedFolderId ? toggleArchivedFolder : undefined}
+            />
           </div>
         </div>
         <div className="flex gap-2 w-full sm:w-auto sm:shrink-0">
@@ -3280,7 +3370,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             className={`relative flex items-center justify-center gap-1.5 bg-white px-3 py-2 rounded-md border transition-colors text-sm whitespace-nowrap flex-1 sm:flex-initial ${
               hasUploadHistory && canViewMyResumes
                 ? 'text-gray-700 border-gray-200 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue cursor-pointer'
-                : 'text-gray-400 border-gray-200 opacity-60 cursor-not-allowed'
+                : 'text-gray-500 border-gray-200 opacity-60 cursor-not-allowed'
             }`}
           >
             <History className="w-4 h-4" />
@@ -3305,7 +3395,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             className={`max-lg:hidden flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-md transition-all text-sm whitespace-nowrap flex-1 sm:flex-initial shadow-sm ring-1 ${
               canUploadMyResumes
                 ? 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-brand-blue/25 ring-white/10 hover:shadow-md hover:shadow-brand-blue/30 cursor-pointer'
-                : 'bg-gray-200 text-gray-400 shadow-none ring-transparent cursor-not-allowed opacity-60'
+                : 'bg-gray-200 text-gray-500 shadow-none ring-transparent cursor-not-allowed opacity-60'
             }`}
           >
             <Plus className="w-4 h-4" />
@@ -3342,6 +3432,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             while the list scrolls beneath it. Opaque bg so rows don't show
             through; z above the rows. Offset by --crumb-h (set by the page) so
             it pins just below the sticky breadcrumb instead of under it. */}
+        {!myResumesLibraryEmpty && (
         <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white py-3">
           {/* The shared Resume Database toolbar (SearchFilterBarCompact) — the same layout as
               the Shared Database tab; My Resumes plugs in its folder + resume search, the
@@ -3360,7 +3451,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             filterChips={gridToolbarFilterChips}
             beforeSearch={
               <>
-                {(() => {
+                {!gridRootShowsFoldersOnly && (() => {
                   const pageIds = filteredResumes
                     .filter(r => !(r.is_tenant_user_email || r.isTenantUserEmail))
                     .map(r => r.id);
@@ -3400,6 +3491,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                           selectedCount={selectedResumes.length}
                           onCancel={() => setSelectedResumes([])}
                           onMoveToFolder={(folderId) => handleMoveToFolder(selectedResumes, folderId)}
+                          onCreateFolderAndMove={canUploadMyResumes ? handleCreateFolderAndMove : undefined}
+                          canCreateSubfolderIn={canCreateNestedFolder}
                           onMoveToFolderDisabled={!canMoveMyResumes}
                           onMoveToFolderDisabledReason="You do not have permission to move resumes to a folder"
                           onApplyToJob={!isArchivedContext ? handleApplyToJob : undefined}
@@ -3414,9 +3507,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                           onDeleteDisabledReason={RESUME_DELETE_OWNER_ONLY_REASON}
                           folders={folders.filter(f => f.id !== 'all')}
                           onAssessment={!isArchivedContext ? handleAssessment : undefined}
-                          onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment')))}
-                          onAssessmentDisabledReason={!(isTenantAdmin || (hasPermission('canCreateAssessments') && hasPermissionCode('my_resumes:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
-                          onArchive={!isArchivedContext ? () => setIsArchiveModalOpen(true) : undefined}
+                          onAssessmentDisabled={isPlanLocked('assessment') || !(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('my_resumes:assessment')))}
+                          onAssessmentDisabledReason={!(isTenantAdmin || (hasPermissionCode('assessments:invite') && hasPermissionCode('my_resumes:assessment'))) ? "You do not have permission to invite candidates to an assessment" : PLAN_LOCKED_MESSAGE}
+                          onArchive={!isArchivedContext ? openArchiveForSelection : undefined}
                           onArchiveDisabled={!canArchiveMyResumes}
                           onArchiveDisabledReason="You do not have permission to archive resumes"
                           onUnarchive={isArchivedContext ? () => handleUnarchiveResumes(selectedResumes) : undefined}
@@ -3436,6 +3529,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             searchSlot={
               <UnifiedFolderResumeSearch
                 query={searchQuery}
+                appliedQuery={appliedSearchQuery}
                 onQueryChange={handleSearchChange}
                 onClear={() => handleSearchChange('')}
                 folders={folders}
@@ -3492,7 +3586,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   </IconButton>
                   <IconButton bare label="Grid View"
                     type="button"
-                    onClick={() => setViewMode('card')}
+                    onClick={showGridView}
                     className={`rounded p-1.5 transition-all ${
                       viewMode === 'card'
                         ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10'
@@ -3506,8 +3600,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             }
           />
         </div>
+        )}
 
-        {viewMode === 'list' && appliedSearchQuery && (
+        {appliedSearchQuery && (viewMode === 'list' || cardViewFolder !== null || selectedFolder === 'all') && (
           <div className="px-3 sm:px-4 py-2 sm:py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Search className="w-4 h-4 text-gray-500" />
@@ -3519,9 +3614,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
               </span>
             </div>
             <button
-              // One reset for the query and every filter — `onChange` returns
-              // to page 1.
-              onClick={search.reset}
+              // One reset for the query and every filter — Versions included,
+              // since it shows as a filter tag too. `onChange` returns to page 1.
+              onClick={() => { search.reset(); setVersionFilter('all'); setCurrentPage(1); }}
               className="text-sm text-red-600 hover:text-red-700 hover:underline"
             >
               Clear search
@@ -3590,7 +3685,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 </div>
               )}
 
-              <div className="relative">
+              <KeepHeight settled={!isPaginating && !loading} resetKey={`${itemsPerPage}-${totalItems}-${selectedFolder}`} className="relative">
                 {isPaginating && (
                   <div className="absolute inset-0 bg-white/50 z-10 flex items-center justify-center">
                     <Loader2 className="w-6 h-6 animate-spin text-brand-blue" />
@@ -3629,7 +3724,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                      resume, and now drops onto a row to place it. */
                   enableRowReorder
                   reorderScopeKey={selectedFolder || 'all'}
-                  onArchive={(resumeId) => handleArchiveResumes([resumeId])}
+                  onArchive={(resumeId, versions) => handleArchiveResumes([resumeId], versions)}
                   onArchiveDisabled={!canArchiveMyResumes}
                   onArchiveDisabledReason="You do not have permission to archive resumes"
                   onUnarchive={(resumeId) => handleUnarchiveResumes([resumeId])}
@@ -3651,7 +3746,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                       : renderNoResumesEmptyState(selectedFolder === 'all' ? undefined : selectedFolder)
                   }
                 />
-              </div>
+              </KeepHeight>
             </div>
           </div>
           {/* The Job Descriptions pager: its own card under the folder +
@@ -3688,8 +3783,13 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   : currentFolderData?.children || []; // Children of current folder
 
               // Get resumes for current folder (only direct resumes, not nested)
+              /* At the root a search or filter also lists the matching resumes
+                 (below the matching folders) — the root shows every folder,
+                 so `selectedFolder` is 'all' and `resumes` already holds the
+                 server's matches. */
+              const rootResumeSearch = cardViewFolder === null && selectedFolder === 'all' && listControlsActive;
               const folderResumes = cardViewFolder === null
-                ? [] // No resumes at root level view
+                ? (rootResumeSearch ? filteredResumes : []) // Root shows folders; resumes only for a search
                 : cardViewFolder === 'all'
                   ? filteredResumes // Show all resumes
                   : filteredResumes.filter(r => r.folderId === cardViewFolder);
@@ -3751,7 +3851,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 !hasVisibleRootFolders;
 
               const visibleFolderResumes = folderResumes;
-              const resumeControlsActive = !!searchQuery.trim() || activeResumeFilterCount > 0;
+              // A Versions choice narrows like a filter: with no match the grid
+              // says "No resumes match" instead of showing nothing.
+              const resumeControlsActive = !!searchQuery.trim() || activeResumeFilterCount > 0 || versionFilter !== 'all';
               /* `stretch` is for the fixtures row only, where the three cards
                  must match height. The user's own folder grids must NOT use it:
                  those cells grow when a card expands its subfolder list or
@@ -3887,7 +3989,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                         <p className="tf-body-muted">
                           {foldersToDisplay.length > 0 && `${foldersToDisplay.length} subfolder${foldersToDisplay.length !== 1 ? 's' : ''}`}
                           {foldersToDisplay.length > 0 && visibleFolderResumes.length > 0 && ' • '}
-                          {visibleFolderResumes.length > 0 && `${visibleFolderResumes.length} resume${visibleFolderResumes.length !== 1 ? 's' : ''}`}
+                          {visibleFolderResumes.length > 0 && `${totalItems} resume${totalItems !== 1 ? 's' : ''}`}
                           {foldersToDisplay.length === 0 && visibleFolderResumes.length === 0 && !resumeControlsActive && 'Empty folder'}
                           {folderResumes.length > 0 && visibleFolderResumes.length === 0 && resumeControlsActive && 'No matching resumes'}
                         </p>
@@ -3901,8 +4003,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                             title={!canUploadMyResumes ? 'You do not have permission to create folders' : undefined}
                             className={`inline-flex items-center justify-center gap-1 rounded-md border bg-white px-3 py-2 text-sm shadow-sm shadow-brand-blue/5 transition-colors sm:self-start ${
                               canUploadMyResumes
-                                ? 'border-brand-blue/20 text-blue-600 hover:border-brand-blue/40 hover:bg-brand-blue/5 hover:text-blue-700'
-                                : 'border-gray-200 text-gray-400 cursor-not-allowed opacity-60'
+                                ? 'border-brand-blue/20 text-brand-blue hover:border-brand-blue/40 hover:bg-brand-blue/5 hover:text-brand-blue-2'
+                                : 'border-gray-200 text-gray-500 cursor-not-allowed opacity-60'
                             }`}
                           >
                             <Plus className="w-4 h-4" />
@@ -3935,7 +4037,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                       </div>
                       <div className="min-w-0">
                         <h2 className="tf-section-title sm:text-lg">All Resumes</h2>
-                        <p className="tf-body-muted">{visibleFolderResumes.length} resume{visibleFolderResumes.length !== 1 ? 's' : ''}</p>
+                        {/* The whole list's total (as the pager below), not this page's rows. */}
+                        <p className="tf-body-muted">{totalItems} resume{totalItems !== 1 ? 's' : ''}</p>
                       </div>
                     </div>
                   )}
@@ -3949,7 +4052,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   {(cardViewFolder !== 'all' || foldersToDisplay.length > 0) && (
                     <div className="mb-4 sm:mb-6">
                       {cardViewFolder === null ? (
-                        showRootFolderNoMatches ? (
+                        showRootFolderNoMatches && !rootResumeSearch ? (
                           <NoFoldersMatchState />
                         ) : (
                           <>
@@ -4006,8 +4109,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                               title={!canUploadMyResumes ? 'You do not have permission to upload resumes' : undefined}
                               className={`text-sm flex items-center gap-1 ${
                                 canUploadMyResumes
-                                  ? 'text-blue-600 hover:text-blue-700 cursor-pointer'
-                                  : 'text-gray-400 cursor-not-allowed opacity-60'
+                                  ? 'text-brand-blue hover:text-brand-blue-2 cursor-pointer'
+                                  : 'text-gray-500 cursor-not-allowed opacity-60'
                               }`}
                             >
                               <Plus className="w-4 h-4" />
@@ -4104,11 +4207,13 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     </div>
                   )}
 
-                  {cardViewFolder !== null && (
+                  {(cardViewFolder !== null || rootResumeSearch) && (
                     <>
                       {visibleFolderResumes.length > 0 && (
                         <div>
-                          {foldersToDisplay.length > 0 && (
+                          {rootResumeSearch ? (
+                            <h3 className="tf-label mb-3">Matching resumes</h3>
+                          ) : foldersToDisplay.length > 0 && (
                             <h3 className="tf-label mb-3">Resumes in this folder</h3>
                           )}
                           {/* The list view's table, not a copy of it: one
@@ -4163,7 +4268,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                             highlightQuery={appliedSearchQuery}
                             enableRowReorder
                             reorderScopeKey={cardViewFolder || 'all'}
-                            onArchive={(resumeId) => handleArchiveResumes([resumeId])}
+                            onArchive={(resumeId, versions) => handleArchiveResumes([resumeId], versions)}
                             onArchiveDisabled={!canArchiveMyResumes}
                             onArchiveDisabledReason="You do not have permission to archive resumes"
                             onUnarchive={(resumeId) => handleUnarchiveResumes([resumeId])}
@@ -4178,7 +4283,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                             archivedFolderId={folders.find(f => f.name === 'Archived Resumes' && !f.parentId)?.id}
                             /* All Resumes aggregates every folder, so each row
                                names the one it lives in. */
-                            getFolderName={cardViewFolder === 'all' ? getResumeFolderName : undefined}
+                            getFolderName={cardViewFolder === 'all' || rootResumeSearch ? getResumeFolderName : undefined}
                           />
                           </div>
                         </div>
@@ -4434,6 +4539,24 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       )}
 
 
+      {unarchiveOne && (
+        <UnarchiveResumeDialog
+          name={unarchiveOne.name}
+          resumeId={unarchiveOne.id}
+          onCancel={() => setUnarchiveOne(null)}
+          onConfirm={(versions) => { const id = unarchiveOne.id; setUnarchiveOne(null); void handleUnarchiveVersions(id, versions); }}
+        />
+      )}
+
+      {archiveOne && (
+        <ArchiveResumeDialog
+          name={archiveOne.name}
+          resumeId={archiveOne.id}
+          onCancel={() => setArchiveOne(null)}
+          onConfirm={(versions) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResumes([id], versions); }}
+        />
+      )}
+
       <DeleteResumeDialog
         open={deleteResumeConfirm.isOpen}
         names={deleteResumeConfirm.names}
@@ -4442,219 +4565,13 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
         onConfirm={confirmDeleteResumes}
       />
 
-      <AlertDialog
-        open={deleteFolderConfirm.isOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteFolderConfirm({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false });
-          }
-        }}
-      >
-        <AlertDialogContent className="sm:max-w-lg" hideClose>
-          <AlertDialogHeader className="text-left">
-            <div className="flex items-start gap-4">
-              <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-red-100">
-                <Trash2 className="h-6 w-6 text-red-600" />
-              </div>
-              <AlertDialogTitle className="pt-1 text-2xl font-bold text-gray-900">
-                Delete Folder
-              </AlertDialogTitle>
-            </div>
-            <AlertDialogDescription asChild>
-              <div className="mt-2 space-y-4 text-left">
-                {deleteFolderConfirm.loading ? (
-                  <div className="space-y-3 py-2">
-                    <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-16 w-full rounded-lg" />
-                    <Skeleton className="h-4 w-1/2" />
-                  </div>
-                ) : (
-                  <>
-                    <p>
-                      Are you sure you want to delete &quot;{deleteFolderConfirm.folderName}&quot;?
-                    </p>
-
-                    {/* Subfolder warning banner */}
-                    {deleteFolderConfirm.hasSubfolders && (
-                      <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                        <div className="flex items-start gap-3">
-                          <AlertCircle className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" />
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-red-800">
-                              This folder contains {deleteFolderConfirm.subfolderCount} subfolder{deleteFolderConfirm.subfolderCount !== 1 ? 's' : ''}
-                            </p>
-                            <p className="text-sm text-red-700 mt-1">
-                              All subfolders will be permanently deleted:
-                            </p>
-                            <ul className="mt-2 space-y-1">
-                              {deleteFolderConfirm.subfolderDetails.map((sf) => (
-                                <li key={sf.id} className="flex items-center gap-2 text-sm text-red-700 min-w-0">
-                                  <Folder className="w-3.5 h-3.5 flex-shrink-0" />
-                                  <span className="font-medium truncate">{sf.name}</span>
-                                  {sf.resume_count > 0 && (
-                                    <span className="text-red-500 text-xs flex-shrink-0">({sf.resume_count} resume{sf.resume_count !== 1 ? 's' : ''})</span>
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {deleteFolderConfirm.totalResumeCount > 0 && (
-                      <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                        <div className="flex items-start gap-3">
-                          <AlertCircle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
-                          <div className="flex-1">
-                            <p className="text-sm font-medium text-amber-800">
-                              {deleteFolderConfirm.totalResumeCount} resume{deleteFolderConfirm.totalResumeCount !== 1 ? 's' : ''} will be affected
-                              {deleteFolderConfirm.hasSubfolders && deleteFolderConfirm.subfolderResumeCount > 0 && (
-                                <span className="font-normal text-amber-700"> ({deleteFolderConfirm.resumeCount} in this folder, {deleteFolderConfirm.subfolderResumeCount} in subfolders)</span>
-                              )}
-                            </p>
-                            <p className="text-sm text-amber-700 mt-1">
-                              Please choose what to do with the resumes:
-                            </p>
-
-                            <div className="mt-3 space-y-2">
-                              {(() => {
-                                const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId);
-                                const parentIsRoot = deleteFolderConfirm.parentFolderId === rootFolder?.id;
-
-                                return (
-                                  <>
-                                    <label
-                                      className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                                        deleteFolderConfirm.contentAction === 'move-parent'
-                                          ? 'border-brand-blue/50 bg-brand-blue/5 shadow-sm shadow-brand-blue/10'
-                                          : 'border-gray-200 hover:border-brand-blue/30 hover:bg-brand-blue/5 bg-white'
-                                      }`}
-                                    >
-                                      <input
-                                        type="radio"
-                                        name="contentAction"
-                                        value="move-parent"
-                                        checked={deleteFolderConfirm.contentAction === 'move-parent'}
-                                        onChange={() => setDeleteFolderConfirm(prev => ({ ...prev, contentAction: 'move-parent' }))}
-                                        className="tf-radio"
-                                      />
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <FolderOpen className="w-4 h-4 text-gray-600 flex-shrink-0" />
-                                          <span className="tf-row-name truncate">
-                                            Move to {parentIsRoot ? 'My Resumes (root)' : deleteFolderConfirm.parentFolderName}
-                                          </span>
-                                        </div>
-                                        <p className="tf-meta mt-0.5">
-                                          All resumes will be moved to {parentIsRoot ? 'the root folder' : 'the parent folder'}
-                                        </p>
-                                      </div>
-                                    </label>
-
-                                    {/* Option: Move to root (only when parent is NOT root) */}
-                                    {!parentIsRoot && (
-                                      <label
-                                        className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${
-                                          deleteFolderConfirm.contentAction === 'move-root'
-                                            ? 'border-brand-blue/50 bg-brand-blue/5 shadow-sm shadow-brand-blue/10'
-                                            : 'border-gray-200 hover:border-brand-blue/30 hover:bg-brand-blue/5 bg-white'
-                                        }`}
-                                      >
-                                        <input
-                                          type="radio"
-                                          name="contentAction"
-                                          value="move-root"
-                                          checked={deleteFolderConfirm.contentAction === 'move-root'}
-                                          onChange={() => setDeleteFolderConfirm(prev => ({ ...prev, contentAction: 'move-root' }))}
-                                          className="tf-radio"
-                                        />
-                                        <div className="flex-1">
-                                          <div className="flex items-center gap-2">
-                                            <Folder className="w-4 h-4 text-gray-600" />
-                                            <span className="tf-row-name">
-                                              Move to My Resumes (root)
-                                            </span>
-                                          </div>
-                                          <p className="tf-meta mt-0.5">
-                                            All resumes will be moved to the root folder
-                                          </p>
-                                        </div>
-                                      </label>
-                                    )}
-
-                                    {/* Option: Delete all resumes — account owner only, like
-                                        every resume delete (greyed with the reason otherwise). */}
-                                    <label
-                                      title={canDeleteMyResumes ? undefined : RESUME_DELETE_OWNER_ONLY_REASON}
-                                      className={`flex items-center gap-3 p-3 rounded-lg border-2 transition-all ${
-                                        !canDeleteMyResumes
-                                          ? 'border-gray-200 bg-white opacity-60 cursor-not-allowed'
-                                          : deleteFolderConfirm.contentAction === 'delete-all'
-                                          ? 'border-red-500 bg-red-50 cursor-pointer'
-                                          : 'border-gray-200 hover:border-gray-300 bg-white cursor-pointer'
-                                      }`}
-                                    >
-                                      <input
-                                        type="radio"
-                                        name="contentAction"
-                                        value="delete-all"
-                                        disabled={!canDeleteMyResumes}
-                                        checked={deleteFolderConfirm.contentAction === 'delete-all'}
-                                        onChange={() => setDeleteFolderConfirm(prev => ({ ...prev, contentAction: 'delete-all' }))}
-                                        className="tf-radio"
-                                      />
-                                      <div className="flex-1">
-                                        <div className="flex items-center gap-2">
-                                          <Trash2 className="w-4 h-4 text-red-600" />
-                                          <span className="text-sm font-medium text-red-700">
-                                            Delete all resumes permanently
-                                          </span>
-                                        </div>
-                                        <p className="text-xs text-red-500 mt-0.5">
-                                          All {deleteFolderConfirm.totalResumeCount} resume{deleteFolderConfirm.totalResumeCount !== 1 ? 's' : ''} will be permanently deleted
-                                        </p>
-                                      </div>
-                                    </label>
-                                  </>
-                                );
-                              })()}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => setDeleteFolderConfirm({ isOpen: false, folderId: null, folderName: '', resumeCount: 0, parentFolderId: null, parentFolderName: '', contentAction: null, hasSubfolders: false, subfolderCount: 0, subfolderDetails: [], totalResumeCount: 0, subfolderResumeCount: 0, loading: false })}
-            >
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmDeleteFolder}
-              disabled={deleteFolderConfirm.loading || (deleteFolderConfirm.totalResumeCount > 0 && !deleteFolderConfirm.contentAction)}
-              className={`text-white disabled:opacity-50 disabled:cursor-not-allowed ${
-                deleteFolderConfirm.contentAction === 'delete-all'
-                  ? 'bg-red-700 hover:bg-red-800 focus:ring-red-600'
-                  : 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
-              }`}
-            >
-              {deleteFolderConfirm.loading
-                ? 'Loading...'
-                : deleteFolderConfirm.contentAction === 'delete-all'
-                  ? 'Delete Everything'
-                  : deleteFolderConfirm.totalResumeCount > 0
-                    ? 'Move & Delete'
-                    : 'Delete'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteFolderDialog
+        target={deleteFolderTarget}
+        rootFolderId={folders.find(f => f.name.toLowerCase() === 'root' && !f.parentId)?.id ?? null}
+        canDeleteResumes={canDeleteMyResumes}
+        onClose={() => setDeleteFolderTarget(null)}
+        onDeleted={handleFolderDeleted}
+      />
       </div>
       </div>
     </main>

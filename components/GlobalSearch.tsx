@@ -1,7 +1,13 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback, useId, type ReactNode } from 'react';
-import { Search, Loader2, FileText, Briefcase, ClipboardList, Video, X, Folder as FolderIcon, History, ChevronUp } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback, useId, useMemo, type ReactNode } from 'react';
+import { Search, Loader2, FileText, Briefcase, ClipboardList, Video, X, Folder as FolderIcon, History, ChevronUp, LayoutGrid, AlertCircle, RotateCw } from 'lucide-react';
+import { useAuth } from '@/lib/hooks/useAuth';
+import { usePlanFeatures } from '@/lib/hooks/usePlanFeature';
+import { isRouteAuthorized } from '@/lib/navigation/routeAccess';
+import { buildMenuSections, filterMenuSections } from '@/lib/navigation/menuSections';
+import { MENU_EXIT_CLASS, useMenuPresence } from '@/lib/hooks/useMenuPresence';
+import type { Permission } from '@/lib/types/tenant';
 import { useRouter } from 'next/navigation';
 import { resumeService, folderService, Resume, Folder } from '@/lib/services/resumeService';
 import { jdService, JDResponse } from '@/lib/services/jdService';
@@ -40,6 +46,10 @@ const SHOW_STEP = 10;
 /** Page size for ID / phone-style queries: rows matched only by a hidden
  *  field are dropped, so a bigger page is fetched to keep enough visible. */
 const FILTERED_PAGE_SIZE = 25;
+/** Records (résumés, jobs, assessments, interviews) are searched on the
+ *  server from this many characters; one letter would match nearly every
+ *  résumé's full text. Pages and folders still match from the first one. */
+const MIN_SERVER_CHARS = 2;
 
 /** Last few searches, per browser (a convenience, not shared or synced). */
 const RECENT_KEY = 'tf-global-search-recent';
@@ -241,9 +251,19 @@ function StatusPill({ label, tone: toneKey = label }: { label: string; tone?: st
   );
 }
 
-type Kind = 'folder' | 'resume' | 'jd' | 'assessment' | 'interview';
-/** Categories searched on the server (folders are matched in the browser). */
-type ServerKind = Exclude<Kind, 'folder'>;
+type Kind = 'page' | 'folder' | 'resume' | 'jd' | 'assessment' | 'interview';
+/** Categories searched on the server (pages and folders are matched in the browser). */
+type ServerKind = Exclude<Kind, 'folder' | 'page'>;
+/** A category the user may search: its records open under this route, so a
+ *  user the route guard would bounce gets no rows (and no request) for it. */
+const KIND_ROUTE: Record<ServerKind | 'folder', string> = {
+  folder: '/recruitment/resume-database',
+  resume: '/recruitment/resume-view',
+  jd: '/recruitment/job-details',
+  assessment: '/recruitment/assessments',
+  interview: '/recruitment/ai-interviews',
+};
+const EMPTY_PAGE: PageResult<never> = { items: [], totalPages: 0, total: 0 };
 
 interface PageResult<T> {
   items: T[];
@@ -300,7 +320,7 @@ const FETCHERS = {
   },
 };
 
-const FIRST_SHOWN: Record<Kind, number> = { folder: SHOW_STEP, resume: SHOW_STEP, jd: SHOW_STEP, assessment: SHOW_STEP, interview: SHOW_STEP };
+const FIRST_SHOWN: Record<Kind, number> = { page: SHOW_STEP, folder: SHOW_STEP, resume: SHOW_STEP, jd: SHOW_STEP, assessment: SHOW_STEP, interview: SHOW_STEP };
 const NO_PAGES: Record<ServerKind, { page: number; totalPages: number; total: number | null }> = {
   resume: { page: 0, totalPages: 0, total: null }, jd: { page: 0, totalPages: 0, total: null },
   assessment: { page: 0, totalPages: 0, total: null }, interview: { page: 0, totalPages: 0, total: null },
@@ -332,6 +352,7 @@ interface ResultItem {
    tree), résumés green, jobs brand blue, assessments
    orange-deep and AI interviews cyan (the units dropdown's rows). */
 const SECTIONS: Record<Kind, { label: string; icon: typeof FileText; color: string }> = {
+  page: { label: 'Pages', icon: LayoutGrid, color: 'text-brand-blue dark:text-blue-300' },
   folder: { label: 'Folders', icon: FolderIcon, color: 'text-brand-orange' },
   resume: { label: 'Resumes', icon: FileText, color: 'text-green-600 dark:text-green-400' },
   jd: { label: 'Jobs', icon: Briefcase, color: 'text-brand-blue dark:text-blue-300' },
@@ -341,8 +362,10 @@ const SECTIONS: Record<Kind, { label: string; icon: typeof FileText; color: stri
 
 /* Section order: an ID-style query is looking for a job (and its assessment /
    interview) first; any other query for a candidate first. */
-const ORDER_ID: Kind[] = ['jd', 'assessment', 'interview', 'resume', 'folder'];
-const ORDER_TEXT: Kind[] = ['resume', 'jd', 'assessment', 'interview', 'folder'];
+const ORDER_ID: Kind[] = ['jd', 'assessment', 'interview', 'resume', 'folder', 'page'];
+/* Pages first for text: "assess" / "billing" is often a page the user
+   wants to jump to, and there are only a few of them. */
+const ORDER_TEXT: Kind[] = ['page', 'resume', 'jd', 'assessment', 'interview', 'folder'];
 
 function readRecent(): string[] {
   try {
@@ -380,11 +403,47 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
   /** Last server page loaded per category, and how many there are. */
   const [pages, setPages] = useState(NO_PAGES);
   const [loadingMore, setLoadingMore] = useState<Kind | null>(null);
+  /** Categories whose request failed in the last search (shown with Retry). */
+  const [failed, setFailed] = useState<Kind[]>([]);
+  const { isTenantAdmin, hasPermission } = useAuth();
+  const { hasPlanFeature, loading: planFeaturesLoading } = usePlanFeatures();
+  /** Categories this user may open — the same rule the route guard applies. */
+  const allowed = useMemo(() => {
+    const ctx = { isTenantAdmin, hasPermission };
+    const can = (path: string) => isRouteAuthorized(path, ctx);
+    return {
+      folder: can(KIND_ROUTE.folder), resume: can(KIND_ROUTE.resume), jd: can(KIND_ROUTE.jd),
+      assessment: can(KIND_ROUTE.assessment), interview: can(KIND_ROUTE.interview),
+    };
+  }, [isTenantAdmin, hasPermission]);
+  /** Sidebar pages the user can open now (permission + plan), for "Pages". */
+  const navPages = useMemo(() => {
+    const has = (k: string) => hasPermission(k as keyof Permission);
+    return filterMenuSections(buildMenuSections(isTenantAdmin), {
+      isTenantAdmin,
+      hasPermission: has,
+      hasAnyPermission: (keys) => keys.some(has),
+      hasPlanFeature,
+      planFeaturesLoading,
+    }).flatMap((section) =>
+      section.items
+        .filter((item) => !!item.href && !item.disabled && !item.pending)
+        .map((item) => ({
+          id: item.id,
+          href: item.href as string,
+          label: item.label,
+          // "RECRUITMENT" → "Recruitment"
+          section: section.label.charAt(0) + section.label.slice(1).toLowerCase(),
+        })),
+    );
+  }, [isTenantAdmin, hasPermission, hasPlanFeature, planFeaturesLoading]);
   // Read once on the client; only shown after the user opens the search.
   const [recent, setRecent] = useState<string[]>(() => (typeof window === 'undefined' ? [] : readRecent()));
   const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  /** 'icon' variant: the header button — focus goes back to it on Escape. */
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
   /** Only the newest request may write results: a slow answer for "6" must
    *  not replace the answer for "65" that arrived before it. */
@@ -402,6 +461,7 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     setShown(FIRST_SHOWN);
     setPages(NO_PAGES);
     setLoadingMore(null);
+    setFailed([]);
   }, []);
 
   const flattenFolders = useCallback((items: Folder[], query: string) => {
@@ -430,13 +490,18 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     }
 
     setIsLoading(true);
+    // Only categories the user may open, and records only from 2 characters.
+    const server = searchQuery.trim().length >= MIN_SERVER_CHARS;
+    const ask = <T,>(kind: ServerKind, run: () => Promise<PageResult<T>>): Promise<PageResult<T>> =>
+      server && allowed[kind] ? run() : Promise.resolve(EMPTY_PAGE);
     try {
       const [resumeRes, folderRes, jdRes, assessmentRes, aiInterviewRes] = await Promise.allSettled([
-        FETCHERS.resume(searchQuery, 1),
-        folderService.list(),
-        FETCHERS.jd(searchQuery, 1),
-        FETCHERS.assessment(searchQuery, 1),
-        FETCHERS.interview(searchQuery, 1),
+        ask('resume', () => FETCHERS.resume(searchQuery, 1)),
+        // The folder tree rarely changes while typing: reuse a recent read.
+        allowed.folder ? folderService.list(undefined, { reuseMs: 60_000 }) : Promise.resolve([] as Folder[]),
+        ask('jd', () => FETCHERS.jd(searchQuery, 1)),
+        ask('assessment', () => FETCHERS.assessment(searchQuery, 1)),
+        ask('interview', () => FETCHERS.interview(searchQuery, 1)),
       ]);
       if (seq !== requestSeq.current) return; // a newer search has started
       setActiveIndex(-1);
@@ -454,11 +519,15 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
       setJds(jdRes.status === 'fulfilled' ? jdRes.value.items : []);
       setAssessments(assessmentRes.status === 'fulfilled' ? assessmentRes.value.items : []);
       setAiInterviews(aiInterviewRes.status === 'fulfilled' ? aiInterviewRes.value.items : []);
+      const outcomes: [Kind, PromiseSettledResult<unknown>][] = [
+        ['resume', resumeRes], ['folder', folderRes], ['jd', jdRes], ['assessment', assessmentRes], ['interview', aiInterviewRes],
+      ];
+      setFailed(outcomes.filter(([, r]) => r.status === 'rejected').map(([k]) => k));
     } catch {
     } finally {
       if (seq === requestSeq.current) setIsLoading(false);
     }
-  }, [flattenFolders, resetResults]);
+  }, [flattenFolders, resetResults, allowed]);
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -500,11 +569,13 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
       if (e.key === 'Escape') {
         closePanel();
         inputRef.current?.blur();
+        // The phone / tablet panel closes back to its header button.
+        if (panelOpen) triggerRef.current?.focus();
       }
     }
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [closePanel]);
+  }, [closePanel, panelOpen]);
 
   // Ctrl+K (Cmd+K on Mac) focuses the search from anywhere — listed in the
   // Keyboard Shortcuts help. Skipped while the bar is hidden (below lg), so the
@@ -557,7 +628,7 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
    *  category's next server page. */
   function loadMore(kind: Kind) {
     if (loadingMore) return;
-    if (byKind[kind].length > shown[kind] || kind === 'folder') {
+    if (byKind[kind].length > shown[kind] || kind === 'folder' || kind === 'page') {
       setShown((s) => ({ ...s, [kind]: s[kind] + SHOW_STEP }));
       return;
     }
@@ -568,7 +639,7 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
      An ID / phone-style page can filter down to nothing, so up to five pages
      are read until something visible turns up. */
   useEffect(() => {
-    if (!loadingMore || loadingMore === 'folder') return;
+    if (!loadingMore || loadingMore === 'folder' || loadingMore === 'page') return;
     const kind = loadingMore;
     const seq = requestSeq.current;
     const search = query;
@@ -612,6 +683,14 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
   const { idQuery } = classifyQuery(trimmed);
 
   const byKind: Record<Kind, ResultItem[]> = {
+    page: (trimmed ? navPages.filter((p) => textMatches([p.label, p.section], trimmed)) : []).map((p) => ({
+      key: `page-${p.id}`,
+      kind: 'page',
+      href: p.href,
+      title: p.label,
+      meta: p.section,
+      rankFields: [p.label],
+    })),
     folder: folders.map(({ folder, path }) => ({
       key: `folder-${folder.id}`,
       kind: 'folder',
@@ -654,7 +733,7 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
       leadId: jd.job_id || undefined,
       extra: (
         <span className="flex items-center gap-1">
-          <SmallVersionBadge version={(jd as any).version_number ?? 1} />
+          <SmallVersionBadge version={jd.version_number ?? 1} />
           {jd.status && <JDStatusPill status={jd.status} />}
         </span>
       ),
@@ -684,7 +763,11 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
     interview: aiInterviews.map((interview) => ({
       key: `interview-${interview.id}`,
       kind: 'interview',
-      href: `/recruitment/ai-interviews/${interview.id}`,
+      // A candidate's session (config_id set) opens its result; a config row
+      // opens the interview's details page.
+      href: interview.config_id
+        ? `/recruitment/ai-interviews/${interview.config_id}/results/details?session_id=${interview.id}`
+        : `/recruitment/ai-interviews/${interview.id}`,
       /* Same layout as a JD row: JD ID badge · title · version · status, then
          the details below. The JD ID is the one the AI Interviews table shows
          — the interview's own AI-xxx isn't shown in the app. */
@@ -711,7 +794,7 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
       // Closest match first: exact, then starts-with, then contains.
       const sorted = [...byKind[kind]].sort((a, b) => matchRank(a.rankFields, trimmed) - matchRank(b.rankFields, trimmed));
       const hasMore =
-        sorted.length > shown[kind] || (kind !== 'folder' && pages[kind].page < pages[kind].totalPages);
+        sorted.length > shown[kind] || (kind !== 'folder' && kind !== 'page' && pages[kind].page < pages[kind].totalPages);
       return { kind, items: sorted.slice(0, shown[kind]), hasMore };
     })
     .filter((s) => s.items.length > 0);
@@ -728,10 +811,23 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
   /** What ↑ ↓ Enter move through: results, or recent searches when empty. */
   const optionCount = showRecent ? recent.length : flatOptions.length;
   const dropdownVisible = (variant === 'icon' ? panelOpen : isOpen) && (!!trimmed || showRecent);
+  /** Kept mounted for the header menus' close animation. */
+  const barMenu = useMenuPresence(variant === 'bar' && dropdownVisible);
+  const panelMenu = useMenuPresence(variant === 'icon' && panelOpen);
+  /** "Jobs, AI Interviews" — the categories that failed to load. */
+  const failedLabels = failed.map((k) => SECTIONS[k].label).join(', ');
+  const tooShort = trimmed.length > 0 && trimmed.length < MIN_SERVER_CHARS;
+  const resultCount = sections.reduce((n, s) => n + s.items.length, 0);
+  /** Read out by screen readers once a search settles. */
+  const liveMessage = !trimmed || isLoading || !dropdownVisible ? ''
+    : resultCount > 0 ? `${resultCount} result${resultCount === 1 ? '' : 's'} shown`
+    : failed.length > 0 ? 'Search could not load results'
+    : 'No results';
+  const retry = () => { void performSearch(query); };
 
   /** A category head's count: the total available, not just the rows shown. */
   const totalFor = (kind: Kind, shownCount: number, hasMore: boolean): string => {
-    if (kind === 'folder') return String(byKind.folder.length);
+    if (kind === 'folder' || kind === 'page') return String(byKind[kind].length);
     const { total, page, totalPages } = pages[kind];
     if (total != null) return total.toLocaleString();
     // Filtered search: exact once every page is in, else what's loaded + "+".
@@ -896,16 +992,59 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
         </div>
       );
     }
+    if (!trimmed) return null; // closing after a pick: nothing to redraw
+    // Announced through the live region below, so no role="status" here.
+    if (!hasResults && failed.length > 0 && !tooShort) {
+      return (
+        <div className="px-4 py-5 text-center">
+          <AlertCircle className="mx-auto mb-1.5 h-5 w-5 text-red-500" aria-hidden />
+          <p className="tf-body-muted !text-xs">Search couldn&rsquo;t load results.</p>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={retry}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-brand-blue hover:bg-brand-blue/5 dark:text-blue-300"
+          >
+            <RotateCw className="h-3.5 w-3.5" aria-hidden />
+            Retry
+          </button>
+        </div>
+      );
+    }
     if (!hasResults) {
       return (
-        <div className="px-4 py-5 text-center" role="status">
-          <p className="tf-body-muted !text-xs">No results found for &ldquo;{query}&rdquo;</p>
-          <p className="tf-meta !text-[0.6875rem] mt-1">Try a name, an email, a job title, or a Job ID like JD-650.</p>
+        <div className="px-4 py-5 text-center">
+          {tooShort ? (
+            <p className="tf-body-muted !text-xs">Type at least {MIN_SERVER_CHARS} characters to search candidates, jobs, assessments and interviews.</p>
+          ) : (
+            <>
+              <p className="tf-body-muted !text-xs">No results found for &ldquo;{query}&rdquo;</p>
+              <p className="tf-meta !text-[0.6875rem] mt-1">Try a name, an email, a job title, or a Job ID like JD-650.</p>
+            </>
+          )}
         </div>
       );
     }
     let index = -1;
     return (
+      <>
+        {failed.length > 0 && (
+          // Some categories failed: say which, with a Retry, above what did
+          // load (outside the listbox — a button isn't an option).
+          <div className="flex items-center gap-1.5 px-3 py-1.5 text-2xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-500/10 border-b border-red-100 dark:border-red-500/20">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate" title={`Couldn't load ${failedLabels}`}>Couldn&rsquo;t load {failedLabels}.</span>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={retry}
+              className="shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-brand-blue hover:bg-brand-blue/5 dark:text-blue-300"
+            >
+              <RotateCw className="h-3 w-3" aria-hidden />
+              Retry
+            </button>
+          </div>
+        )}
       <div role="listbox" id={listboxId} aria-label="Search results">
         {sections.map(({ kind, items, hasMore }) => {
           const { label, icon: Icon, color } = SECTIONS[kind];
@@ -935,6 +1074,9 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
                     className={optionClass(i)}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
+                      {item.kind === 'page' && (
+                        <span className="tf-badge !px-1.5 !py-0 bg-brand-blue/10 text-2xs text-brand-blue ring-1 ring-brand-blue/15 shrink-0">Page</span>
+                      )}
                       {item.kind === 'folder' && (
                         <span className="tf-badge !px-1.5 !py-0 bg-brand-blue/10 text-2xs text-brand-blue ring-1 ring-brand-blue/15 shrink-0">Folder</span>
                       )}
@@ -1005,14 +1147,21 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
           );
         })}
       </div>
+      </>
     );
   };
+
+  /** Result count for screen readers (the list itself isn't a live region). */
+  const liveRegion = (
+    <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{liveMessage}</div>
+  );
 
   if (variant === 'icon') {
     return (
       <div ref={containerRef} className={className}>
         <Tooltip content="Search" position="bottom">
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => { setPanelOpen((o) => !o); setIsOpen(true); }}
             data-active={panelOpen || undefined}
@@ -1023,10 +1172,11 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
             <Search className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
         </Tooltip>
-        {panelOpen && (
+        {liveRegion}
+        {panelMenu.mounted && (
           <>
-            <div className="fixed inset-0 z-[80]" onClick={closePanel} aria-hidden />
-            <div className={`${REVEAL} origin-top fixed left-3 right-3 top-[4.25rem] z-[85] mx-auto max-w-xl overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl shadow-slate-900/10 dark:border-gray-700 dark:bg-gray-800`}>
+            {!panelMenu.closing && <div className="fixed inset-0 z-[80]" onClick={closePanel} aria-hidden />}
+            <div inert={panelMenu.closing} className={`${panelMenu.closing ? `${MENU_EXIT_CLASS} motion-reduce:animate-none` : REVEAL} origin-top fixed left-3 right-3 top-[4.25rem] z-[85] mx-auto max-w-xl overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl shadow-slate-900/10 dark:border-gray-700 dark:bg-gray-800`}>
               <div className="p-2.5 border-b border-gray-100 dark:border-gray-700">{renderInput(true)}</div>
               {(trimmed || showRecent) && (
                 <div className="max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain">{renderResults()}</div>
@@ -1041,9 +1191,10 @@ export default function GlobalSearch({ className, variant = 'bar' }: GlobalSearc
   return (
     <div ref={containerRef} className={`relative ${className || ''}`}>
       {renderInput(false)}
+      {liveRegion}
 
-      {dropdownVisible && (
-        <div className={`${REVEAL} origin-top absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-50 max-h-[420px] overflow-y-auto`}>
+      {barMenu.mounted && (
+        <div inert={barMenu.closing} className={`${barMenu.closing ? `${MENU_EXIT_CLASS} motion-reduce:animate-none` : REVEAL} origin-top absolute top-full left-0 right-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-50 max-h-[420px] overflow-y-auto`}>
           {renderResults()}
         </div>
       )}

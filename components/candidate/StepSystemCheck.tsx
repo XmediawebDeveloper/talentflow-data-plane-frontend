@@ -2063,6 +2063,16 @@ export default function StepSystemCheck({
   }, [stopActiveChecks]);
 
   const allSystemPassed = systemChecks.length > 0 && systemChecks.every((c) => c.status === 'pass');
+  // What the rows SHOW. Multiple People passes at 0 faces ("no other
+  // people"), so with the lens covered or nobody in frame it read "Working"
+  // next to a failed Face Detection. It can only be judged once a face is
+  // seen. Display only: gating above still uses the real statuses.
+  const faceRowPassed = systemChecks.find((c) => c.id === 'face')?.status === 'pass';
+  const displayChecks = systemChecks.map((c) => (
+    c.id === 'multiple' && c.status === 'pass' && !faceRowPassed
+      ? { ...c, status: 'pending' as const, detail: 'Waiting for your face — fix Face Detection first' }
+      : c
+  ));
   const allSystemDone = systemChecks.length > 0 && systemChecks.every((c) => c.status === 'pass' || c.status === 'fail');
   const isAnyChecking = systemChecks.some((c) => c.status === 'checking' || c.status === 'pending');
   // The mic must be accessible before the candidate can record their voice.
@@ -2200,6 +2210,15 @@ export default function StepSystemCheck({
           updateSystemCheck('multiple', { status: 'fail', detail: `${_faces} people detected — ensure you are alone before continuing` });
           setIsProceedLoading(false);
           runFaceMultiple();  // restart the live poll so they can fix it and retry
+          return;
+        }
+        // Face Detection stays green through one missed tick (FACE_MISS_STREAK),
+        // so someone who just left the frame could still continue. 0 = a
+        // detector ran and saw nobody; -1 (all unavailable) still fails open.
+        if (_faces === 0) {
+          updateSystemCheck('face', { status: 'fail', detail: 'Your face is not visible — face the camera, then click Continue again' });
+          setIsProceedLoading(false);
+          runFaceMultiple();  // restart the live poll so the row turns green once the face is back
           return;
         }
       }
@@ -2756,12 +2775,23 @@ export default function StepSystemCheck({
                 {voiceEnrollStatus === 'idle' && micAcquireFailed && (
                   <VoiceNotice>Couldn&apos;t access your microphone. Check your browser&apos;s site permissions, or pick a different device in Device Settings, then retry.</VoiceNotice>
                 )}
+                {voiceEnrollStatus === 'failed' && (
+                  <VoiceNotice>We didn&apos;t hear any speech. Please speak clearly for a few seconds, then record again.</VoiceNotice>
+                )}
                 {/* Device Settings stays hidden until the voice sample is in, so
                     with 2+ mics the pick happens here; it writes the same
-                    selection the Device Settings picker shows later. */}
-                {((voiceEnrollStatus === 'idle' && !selectedMicId) || voiceEnrollStatus === 'disconnected') && !micAcquireFailed && micDevices.length > 1 && (
+                    selection the Device Settings picker shows later. It also stays
+                    after "didn't hear any speech" (and once a mic was just picked):
+                    the usual cause is speaking into a different device than the
+                    one selected, so it can be changed right here. */}
+                {(voiceEnrollStatus === 'idle' || voiceEnrollStatus === 'failed' || voiceEnrollStatus === 'disconnected') && !micAcquireFailed && micDevices.length > 1 && (
                   <div className="space-y-2">
-                    <VoiceNotice>More than one microphone is connected. Choose the one you&apos;ll speak into, then click Start recording.</VoiceNotice>
+                    {((voiceEnrollStatus === 'idle' && !selectedMicId) || voiceEnrollStatus === 'disconnected') && (
+                      <VoiceNotice>More than one microphone is connected. Choose the one you&apos;ll speak into, then click Start recording.</VoiceNotice>
+                    )}
+                    {voiceEnrollStatus === 'failed' && (
+                      <p className="tf-meta">Speaking into a different microphone? Choose it below, then record again.</p>
+                    )}
                     <div className="flex items-center gap-2 max-w-md">
                       <Mic className="w-4 h-4 text-brand-blue flex-shrink-0" />
                       <label htmlFor="tf-voice-mic-select" className="sr-only">Microphone</label>
@@ -2776,9 +2806,6 @@ export default function StepSystemCheck({
                       />
                     </div>
                   </div>
-                )}
-                {voiceEnrollStatus === 'failed' && (
-                  <VoiceNotice>We didn&apos;t hear any speech. Please speak clearly for a few seconds, then record again.</VoiceNotice>
                 )}
                 {voiceEnrollStatus === 'disconnected' && (
                   <VoiceNotice>
@@ -2993,7 +3020,7 @@ export default function StepSystemCheck({
                     rows on lg); a row wraps its status/Retry under the label
                     when it runs out of room. */}
                 <div ref={checksListRef} className="flex flex-col gap-2 min-w-0 lg:col-start-2 lg:row-start-1">
-                  {systemChecks.map((check) => (
+                  {displayChecks.map((check) => (
                     <div
                       key={check.id}
                       data-check-status={check.status}

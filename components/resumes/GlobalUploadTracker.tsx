@@ -30,6 +30,8 @@ export default function GlobalUploadTracker() {
     if (!batchIds.length) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Polls in a row where a batch was still not listed (or the call failed).
+    let misses = 0;
     const load = async () => {
       try {
         const res = await resumeService.listUploadBatches(50);
@@ -47,10 +49,15 @@ export default function GlobalUploadTracker() {
           }));
         setSummaries(next);
         const running = next.some(s => s.processing || s.pending > 0);
-        // Batches not listed yet (just created) count as running.
-        if (running || next.length < batchIds.length) timer = setTimeout(load, POLL_MS);
+        // Batches not listed yet (just created) count as running — but give up
+        // after 20 polls, so a batch that never shows up (dropped out of the
+        // latest 50, or cleared) doesn't keep this polling forever.
+        const unlisted = next.length < batchIds.length;
+        misses = unlisted && !running ? misses + 1 : 0;
+        if (running || (unlisted && misses < 20)) timer = setTimeout(load, POLL_MS);
       } catch {
-        if (!cancelled) timer = setTimeout(load, POLL_MS * 2);
+        misses += 1;
+        if (!cancelled && misses < 20) timer = setTimeout(load, POLL_MS * 2);
       }
     };
     void load();

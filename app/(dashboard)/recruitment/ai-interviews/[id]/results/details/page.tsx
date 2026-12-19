@@ -73,6 +73,10 @@ function DetailsContent() {
 
   const configId = params.id as string;
   const sessionId = searchParams.get('session_id');
+  // ?attempt=N shows an earlier attempt of a re-shared candidate (read-only).
+  const attemptRaw = searchParams.get('attempt');
+  const attemptIndex = attemptRaw !== null && /^\d+$/.test(attemptRaw) ? Number(attemptRaw) : null;
+  const attemptInvalid = attemptRaw !== null && attemptIndex === null;
   // Opened from the AI Interviews list's Candidate Results tab, which spans
   // every interview. Drives Back and the Prev/Next origin so both return to the
   // list they actually came from — the trail names the interview either way.
@@ -96,6 +100,11 @@ function DetailsContent() {
   const resumeTrail = useResumeActivityTrail(searchParams);
 
   const [session, setSession] = useState<AIInterviewResponse | null>(null);
+  /* Which session / attempt `session` holds. Switching attempts changes the URL one render
+     before the load starts; until the new attempt arrives the skeleton shows, never the
+     other attempt's data. */
+  const requestKey = `${sessionId}|${attemptIndex ?? 'latest'}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -103,20 +112,29 @@ function DetailsContent() {
   // sessionStorage when the user opens the details view, so recruiters can step
   // through candidates without returning to the list each time.
   /** `configId` is set when the list spans interviews (Candidate Results). */
-  const [navList, setNavList] = useState<{ id: string; configId?: string }[]>([]);
+  /** `attempt` (0-based) is set on a list row that stands for an EARLIER attempt. */
+  const [navList, setNavList] = useState<{ id: string; configId?: string; attempt?: number | null }[]>([]);
   useEffect(() => {
     try {
       const stored = sessionStorage.getItem('aiInterviewResultNavList');
       if (stored) setNavList(JSON.parse(stored));
     } catch { /* ignore */ }
   }, []);
-  const navIndex = navList.findIndex(n => n.id === sessionId);
+  // The lists hold the latest attempt only; an earlier attempt pages from its candidate's entry.
+  const exactNavIndex = navList.findIndex(n => n.id === sessionId && (n.attempt ?? null) === attemptIndex);
+  const navIndex = exactNavIndex >= 0 ? exactNavIndex : navList.findIndex(n => n.id === sessionId && n.attempt == null);
   const prevSession = navIndex > 0 ? navList[navIndex - 1] : null;
   const nextSession = navIndex >= 0 && navIndex < navList.length - 1 ? navList[navIndex + 1] : null;
   // Carries the origin across Prev/Next — without it, paging to the next
   // candidate would silently re-add the Results crumb mid-session.
-  const buildNavUrl = (entry: { id: string; configId?: string }) =>
+  const latestHref = (() => {
+    const sp = new URLSearchParams(searchParams.toString());
+    sp.delete('attempt');
+    return `/recruitment/ai-interviews/${configId}/results/details?${sp.toString()}`;
+  })();
+  const buildNavUrl = (entry: { id: string; configId?: string; attempt?: number | null }) =>
     `/recruitment/ai-interviews/${entry.configId || configId}/results/details?session_id=${entry.id}` +
+    (entry.attempt != null ? `&attempt=${entry.attempt}` : '') +
     (fromCandidateResults ? '&from=candidate-results' : fromInvitationStatus ? '&from=invitation-status'
       : jobResultsRoot ? `&from=job-results&root=${encodeURIComponent(jobResultsRoot)}` : '');
 
@@ -126,22 +144,39 @@ function DetailsContent() {
       setIsLoading(false);
       return;
     }
+    if (attemptInvalid) {
+      setError('This earlier attempt was not found.');
+      setIsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setIsLoading(true);
+    setError(null);
     const fetchSession = async () => {
       try {
-        const response = await aiInterviewService.get(sessionId);
+        const response = attemptIndex !== null
+          ? await aiInterviewService.getPreviousAttemptDetail(sessionId, attemptIndex)
+          : await aiInterviewService.get(sessionId);
+        if (cancelled) return;
         if (response) {
           setSession(response);
+          setLoadedKey(`${sessionId}|${attemptIndex ?? 'latest'}`);
         } else {
           setError('Session not found');
         }
       } catch (err: any) {
-        setError(err.message || 'Failed to load session');
+        if (cancelled) return;
+        const detail = err?.response?.data?.detail;
+        setError(attemptIndex !== null && err?.response?.status === 404
+          ? (typeof detail === 'string' && detail ? detail : 'This earlier attempt was not found.')
+          : err.message || 'Failed to load session');
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
     fetchSession();
-  }, [sessionId]);
+    return () => { cancelled = true; };
+  }, [sessionId, attemptIndex, attemptInvalid]);
 
   const handleBack = () => {
     router.push(resumeTrail.backHref ?? originTabHref ?? resultsHref);
@@ -164,15 +199,20 @@ function DetailsContent() {
     );
   }
 
-  if (isLoading) {
+  if (isLoading || (!error && loadedKey !== requestKey)) {
     return <CandidateResultsSkeleton />;
   }
 
   if (error || !session) {
     return (
       <div className="w-full max-w-[1400px] mx-auto py-4 md:py-8">
-        <div className="flex flex-col items-center justify-center h-64 space-y-3">
+        <div className="flex flex-col items-center justify-center h-64 space-y-3 px-4 text-center">
           <div className="text-red-500 text-base">{error || 'Session not found'}</div>
+          {attemptRaw !== null && (
+            <button onClick={() => router.push(latestHref)} className="tf-btn tf-btn-primary px-4 py-2 bg-brand-blue hover:bg-brand-blue-2 text-sm shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal gap-0 font-normal">
+              View latest result
+            </button>
+          )}
           <button onClick={handleBack} className="tf-btn tf-btn-primary px-4 py-2 bg-brand-blue hover:bg-brand-blue-2 text-sm shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal gap-0 font-normal">
             {backLabel}
           </button>
@@ -190,6 +230,7 @@ function DetailsContent() {
   // already applies.
   return (
     <CandidateResultsView
+      key={attemptIndex ?? 'latest'}
       interview={session}
       onBack={handleBack}
       // Always the full chain: Dashboard › AI Interviews › <interview> ›

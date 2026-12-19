@@ -2,6 +2,7 @@
 
 import type { LucideIcon } from 'lucide-react';
 import { ListFilter, FilterX } from 'lucide-react';
+import { CountUp } from '@/components/ui/count-up';
 
 /**
  * The stat row that sits at the top of every invite tracker — and the tracker's
@@ -105,7 +106,7 @@ export default function InviteStatCards({
                   <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
                   <span className="min-w-0 truncate" title={label}>{label}</span>
                 </div>
-                <p className={`text-sm sm:text-2xl font-bold tabular-nums truncate ${tone}`}>{value}</p>
+                <p className={`text-sm sm:text-2xl font-bold tabular-nums truncate ${tone}`}>{typeof value === 'number' ? <CountUp value={value} /> : value}</p>
               </div>
             );
           }
@@ -141,7 +142,7 @@ export default function InviteStatCards({
                 <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
                 <span className="min-w-0 truncate">{label}</span>
               </div>
-              <p className={`text-sm sm:text-2xl font-bold tabular-nums truncate ${tone}`}>{value}</p>
+              <p className={`text-sm sm:text-2xl font-bold tabular-nums truncate ${tone}`}>{typeof value === 'number' ? <CountUp value={value} /> : value}</p>
             </button>
           );
         })}

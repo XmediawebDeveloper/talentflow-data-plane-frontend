@@ -3,29 +3,13 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AIInterviewResults, { type ResultsJobScopeEntry } from '@/components/ai-interview/AIInterviewResults';
-import { aiInterviewService, jdActionLockReason, type AIInterviewResponse } from '@/lib/services/aiInterviewService';
-import { interviewVersionOrdinal } from '@/lib/utils/aiInterviewVersion';
+import { aiInterviewService, jdActionLockReason } from '@/lib/services/aiInterviewService';
+import { loadJobScope } from '@/lib/services/aiInterviewJobScope';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { UserPlus } from 'lucide-react';
 
-/* Every interview of `own`'s job, any status, each with its job and interview
-   version — the set the AI Interviews job row groups (by Job ID, else job
-   version id) and its Track popup reads. There is no list-by-job endpoint, so
-   every config is fetched and bucketed, as AIInterviewResults' own lookup does. */
-async function loadJobScope(own: AIInterviewResponse): Promise<ResultsJobScopeEntry[]> {
-  const lineageKey = (c: AIInterviewResponse) => c.jd_short_id || c.jd_id || `__unlinked__:${c.id}`;
-  const { live, archived } = await aiInterviewService.listAllConfigsSplit();
-  const all = [...live, ...archived];
-  const lineage = all.filter((c) => lineageKey(c) === lineageKey(own));
-  if (!lineage.some((c) => c.id === own.id)) lineage.push(own);
-  return lineage.map((c) => ({
-    configId: c.id,
-    jobVersion: c.jd_version ?? 1,
-    interviewVersion: interviewVersionOrdinal(c, all),
-  }));
-}
 import type { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import { Skeleton } from '@/components/ui/skeleton';
 

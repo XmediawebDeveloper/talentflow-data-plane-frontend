@@ -158,8 +158,9 @@ export interface BulkInviteJob {
   completed_at: string | null;
   /** Only on the start response: rows the worker will actually send. */
   queued?: number;
-  /** 'resend': a fresh link to existing invites (bulk Resend). */
-  mode?: 'invite' | 'resend';
+  /** 'resend': a fresh link to existing invites (bulk Resend).
+   *  'reshare': a fresh attempt for candidates who started / finished (bulk Re-share). */
+  mode?: 'invite' | 'resend' | 'reshare';
   /** Names kept on the send (any browser can show them). */
   jd_code?: string | null;
   jd_title?: string | null;
@@ -363,6 +364,23 @@ export const bulkInviteService = {
       const response = await api.post<{ items: BulkInviteJob[] }>('/bulk-invites/resend', {
         kind,
         invitation_ids: invitationIds,
+        base_url: typeof window !== 'undefined' ? window.location.origin : undefined,
+      });
+      return response.data.items || [];
+    } catch (error) {
+      throw apiError(error);
+    }
+  },
+
+  /** Bulk Re-share: one background send per version; shows in My Activities.
+   *  `expiryDays` undefined = each candidate keeps their earlier link validity. */
+  async reshare(kind: BulkInviteKind, invitationIds: string[], reason: string, expiryDays?: number): Promise<BulkInviteJob[]> {
+    try {
+      const response = await api.post<{ items: BulkInviteJob[] }>('/bulk-invites/reshare', {
+        kind,
+        invitation_ids: invitationIds,
+        reason,
+        ...(expiryDays ? { expiry_days: expiryDays } : {}),
         base_url: typeof window !== 'undefined' ? window.location.origin : undefined,
       });
       return response.data.items || [];

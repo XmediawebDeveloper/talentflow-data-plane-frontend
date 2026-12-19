@@ -200,18 +200,65 @@ export async function extractLocalResumeText(blob: Blob): Promise<string> {
     throw new Error('Malformed document.xml');
   }
 
-  // Paragraphs come back in document order, including the ones inside table
-  // cells, so a résumé laid out as a table still reads top to bottom.
-  const paragraphs = parsed.getElementsByTagNameNS(W_NS, 'p');
+  const text = partText(parsed);
+  if (text) return text;
 
+  /* Nothing in the body: a résumé laid out entirely in the page header /
+     footer (name, contacts, sometimes everything). Read those instead. Only
+     as a fallback — with a body, header lines would be extra lines the
+     stored copy's server extraction may not have, and a comparison would
+     flag them as differences that aren't there. Each distinct header /
+     footer once (first-page, even and default ones often repeat). */
+  const extra: string[] = [];
+  const names = Object.keys(zip.files).filter((n) => /^word\/(header|footer)\d*\.xml$/.test(n)).sort();
+  for (const name of names) {
+    const xml = new DOMParser().parseFromString(await zip.file(name)!.async('string'), 'application/xml');
+    if (xml.getElementsByTagName('parsererror').length > 0) continue;
+    const part = partText(xml);
+    if (part && !extra.includes(part)) extra.push(part);
+  }
+  const fallback = collapseBlankLines(extra.join('\n\n'));
+  if (!fallback) {
+    throw new Error('Document contained no text');
+  }
+  return fallback;
+}
+
+/** A Word part's text, one line per paragraph. Paragraphs come back in
+ *  document order, including the ones inside table cells, so a résumé laid
+ *  out as a table still reads top to bottom. */
+function partText(xml: Document): string {
+  const paragraphs = xml.getElementsByTagNameNS(W_NS, 'p');
   const lines: string[] = [];
   for (let i = 0; i < paragraphs.length; i++) {
     lines.push(paragraphText(paragraphs[i]));
   }
+  return collapseBlankLines(lines.join('\n'));
+}
 
-  const text = collapseBlankLines(lines.join('\n'));
-  if (!text) {
-    throw new Error('Document contained no text');
+/**
+ * Why extractLocalResumeText could not read `file`, in words a recruiter can
+ * act on — and whether trying again could help (the PDF reader failing to
+ * load is the one passing cause; a scan or a .doc will fail the same way
+ * every time).
+ */
+export function describeResumeTextFailure(file: File, error: unknown): { message: string; retry: boolean } {
+  const name = file.name.toLowerCase();
+  const detail = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  if (/\.doc$/.test(name)) {
+    return { message: 'Older Word files (.doc) can\'t be read in the browser, so this file can\'t be compared here. Preview it to check it, or save it as .docx or PDF and upload that.', retry: false };
   }
-  return text;
+  if (/no extractable text/i.test(detail)) {
+    return { message: 'This PDF has no text to read — it is most likely a scanned image — so there is nothing to compare here. Preview it to check it.', retry: false };
+  }
+  if (/password/i.test(detail)) {
+    return { message: 'This PDF is password-protected, so its text can\'t be read here. Preview it to check it.', retry: false };
+  }
+  if (/contained no text/i.test(detail)) {
+    return { message: 'This Word file has no readable text (it may be made of images or text boxes only). Preview it to check it.', retry: false };
+  }
+  if (name.endsWith('.pdf') || /pdf|worker/i.test(detail)) {
+    return { message: 'The PDF reader couldn\'t open this file just now. Try again — if it keeps failing, the file may be damaged. You can still preview it.', retry: true };
+  }
+  return { message: 'This file\'s text couldn\'t be read here. Preview it to check it.', retry: false };
 }

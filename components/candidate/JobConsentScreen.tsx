@@ -9,6 +9,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Award,
+  CalendarClock,
   BarChart3,
   Building2,
   Check,
@@ -40,6 +41,7 @@ import CandidateHeader from './CandidateHeader';
 import CandidateStepper from './CandidateStepper';
 import { AssessmentInfo } from '@/lib/services/candidateService';
 import { IS_PRODUCTION_ENV } from '@/lib/utils/env';
+import { parseIST } from '@/lib/utils/dateUtils';
 import {
   CANDIDATE_PAGE,
   RECRUITER_SHELL,
@@ -50,6 +52,7 @@ import {
 } from '@/lib/constants/candidateLayout';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 /**
  * Step 1 of the candidate assessment flow — "Job & Consent".
@@ -150,6 +153,10 @@ const asLabel = (value?: string | null) =>
 
 /** "Before You Begin" — what the candidate needs ready, as the AI
  *  interview's consent step lists it. */
+/* The one rule that costs the attempt — shown on the page itself, not only
+   inside the terms popup a candidate may tick without opening. */
+const STAY_ON_TAB_RULE = KEY_RULES.find((rule) => rule.title === 'Stay on this tab')!;
+
 const BEFORE_YOU_BEGIN = [
   { icon: Video, text: 'Camera and microphone access are required' },
   { icon: Wifi, text: 'Ensure you have a stable internet connection throughout the assessment.' },
@@ -298,6 +305,8 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
   const [agreed, setAgreed] = useState(consentAccepted);
   const [showTerms, setShowTerms] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // When the page opened: the deadline pill hides once the invite has expired.
+  const [openedAt] = useState(() => Date.now());
   const [jdDescriptionExpanded, setJdDescriptionExpanded] = useState(false);
 
   useEffect(() => {
@@ -361,6 +370,12 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
     /* One entry per state, as "State: City, City" - every saved location, not just the first city. */
     ...formatLocationGroups(assessmentInfo.jd_locations, assessmentInfo.jd_location).map((label) => ({ label, Icon: MapPin })),
   ].filter(present);
+  /* The invite's deadline (naive IST from the backend), in the candidate's
+     own time zone. Left out when missing or already past. */
+  const expiresAt = assessmentInfo.expires_at ? parseIST(assessmentInfo.expires_at) : null;
+  const deadlineLabel = expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() > openedAt
+    ? `Complete by ${expiresAt.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`
+    : null;
   /* The pills: the rest of the role, then this assessment's own facts. */
   /* In three groups, split by a small divider: the role (type, mode,
      level), the assessment's length, then its rounds. An empty group is
@@ -371,7 +386,10 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
       { label: asLabel(assessmentInfo.jd_remote_type), Icon: Globe },
       { label: asLabel(assessmentInfo.jd_job_level), Icon: TrendingUp },
     ].filter(present),
-    [{ label: `${formatDuration(assessmentInfo.duration_minutes)} assessment`, Icon: Timer }],
+    [
+      { label: `${formatDuration(assessmentInfo.duration_minutes)} assessment`, Icon: Timer },
+      { label: deadlineLabel, Icon: CalendarClock, iconClass: 'text-warning' },
+    ].filter(present),
     rounds.map((round) => ({ label: round.name, Icon: round.icon, iconClass: round.iconClass })),
   ].filter((group) => group.length > 0);
   /* A long description reads behind "Read more" so the rest is not pushed off the page. */
@@ -447,8 +465,9 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                   <div className="mt-4 pt-3.5 border-t border-dashed border-gray-200 flex flex-wrap items-center gap-1.5">
                     {briefPillGroups.map((group, groupIndex) => (
                       <Fragment key={group[0].label}>
+                        {/* Off on phones, where the pills wrap and a divider could end a line. */}
                         {groupIndex > 0 && (
-                          <span aria-hidden className="mx-1 h-4 w-px bg-gray-300" />
+                          <span aria-hidden className="mx-1 h-4 w-px bg-gray-300 max-sm:hidden" />
                         )}
                         {group.map(({ label, Icon, iconClass }) => (
                           <span
@@ -463,6 +482,18 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                     ))}
                   </div>
                 </section>
+
+                {/* The rule that ends the attempt, on the page and not only in
+                    the terms popup. In this column (not the consent panel) so
+                    Continue stays on screen on a 768px-tall laptop. */}
+                <div className="rounded-2xl border border-destructive-line bg-destructive-subtle p-3 sm:p-4 flex items-start gap-3 min-w-0">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-destructive shrink-0">
+                    <STAY_ON_TAB_RULE.icon className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <p className="tf-body-secondary !text-destructive-strong leading-snug min-w-0 pt-1">
+                    <span className="font-semibold">{STAY_ON_TAB_RULE.title}.</span> {STAY_ON_TAB_RULE.text}
+                  </p>
+                </div>
 
                 {/* About the role — the JD's own text and notes. */}
                 {hasJd && (
@@ -482,7 +513,7 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                               id="candidate-jd-description"
                               className={`prose prose-sm max-w-none min-w-0 break-words text-gray-700 leading-relaxed prose-headings:font-semibold prose-headings:text-gray-900 prose-strong:text-gray-900 prose-p:my-1.5 prose-li:my-0.5 prose-a:text-brand-blue prose-pre:overflow-x-auto ${jdDescriptionLong && !jdDescriptionExpanded ? 'max-h-96 overflow-hidden' : ''}`}
                             >
-                              <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{jdDescription}</ReactMarkdown>
+                              <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{jdDescription}</ReactMarkdown>
                             </div>
                             {jdDescriptionLong && !jdDescriptionExpanded && (
                               <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-50 to-transparent" />
@@ -505,7 +536,7 @@ export function JobConsentScreen({ assessmentInfo, consentAccepted, onContinue, 
                       {jdAdditionalDetails && (
                         <div className="rounded-xl bg-white ring-1 ring-gray-200 p-4">
                           <h3 className={`${T_EYEBROW} mb-2`}>Additional Details</h3>
-                          <p className={`${T_BODY} whitespace-pre-wrap break-words`}>{jdAdditionalDetails}</p>
+                          <p className={`${T_BODY} whitespace-pre-wrap break-words`}><LinkifiedText text={jdAdditionalDetails} /></p>
                         </div>
                       )}
                     </div>

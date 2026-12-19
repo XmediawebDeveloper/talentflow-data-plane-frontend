@@ -23,6 +23,7 @@ import PlanChangeSuspendedBlock from '@/components/plan-change/PlanChangeSuspend
 import { AdminAssignedPlanProvider } from '@/components/providers/AdminAssignedPlanProvider';
 import { InviteDialogProvider } from '@/components/talent-match-invite/InviteDialogProvider';
 import RouteGuard from '@/components/RouteGuard';
+import { syncListModule } from '@/lib/navigation/listStateScope';
 import { masterDataService } from '@/lib/services';
 import { setConfiguredExperienceLevels } from '@/lib/utils/jobExperience';
 import { takeBootstrapPart } from '@/lib/services/shellBootstrap';
@@ -47,6 +48,7 @@ const PlanChangeReviewModal = dynamic(() => import('@/components/plan-change/Pla
 const AdminAssignedPlanBanner = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanBanner'), { ssr: false });
 const AdminAssignedPlanModal = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanModal'), { ssr: false });
 import { useOptionalActivityFeed } from '@/contexts/ActivityFeedContext';
+import { BackToTop } from '@/components/BackToTop';
 const GlobalScoringProgressIndicator = dynamic(() => import('@/components/GlobalScoringProgressIndicator'), { ssr: false });
 const BulkInviteProgressIndicator = dynamic(() => import('@/components/bulk-invite/BulkInviteProgressIndicator'), { ssr: false });
 /* Keeps resume uploads in the Background tasks dock after the screen that
@@ -233,6 +235,10 @@ export default function DashboardLayout({
   // Sideways tab / pill strips (scrollbar hidden): the mouse wheel scrolls them
   // left-right, so a laptop / tablet with a mouse can reach every tab.
   useEffect(() => installStripWheelScroll(), []);
+
+  // Saved list filters last only while the user stays in one module (see
+  // listStateScope). Pages that save none (Dashboard) still count as a module.
+  useEffect(() => { syncListModule(pathname); }, [pathname]);
 
   useEffect(() => {
     const handleSessionExpired = () => setSessionExpiredVisible(true);
@@ -479,6 +485,7 @@ export default function DashboardLayout({
                   globals.css locks it while a modal overlay is open. */}
               <div id="main-content" tabIndex={-1} className="tf-page-scroll flex-1 overflow-y-auto flex flex-col">
                 <RouteGuard><InviteDialogProvider>{children}</InviteDialogProvider></RouteGuard>
+                <BackToTop />
               </div>
             </div>
 

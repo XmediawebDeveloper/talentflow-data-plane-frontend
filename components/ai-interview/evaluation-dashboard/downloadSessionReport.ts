@@ -42,8 +42,18 @@ export class NoReportError extends Error {
   constructor() { super('No evaluation report for this session yet'); this.name = 'NoReportError'; }
 }
 
-export async function downloadSessionReport(sessionId: string, save = true) {
-  const session: any = await aiInterviewService.get(sessionId);
+/** The session a list row stands for, and — for an earlier-attempt row — which attempt (0-based index). */
+export const reportTargetOf = (
+  row: { id: string; session_id?: string; is_previous_attempt?: boolean; attempt_index?: number },
+): { sessionId: string; attemptIndex: number | null } =>
+  row?.is_previous_attempt
+    ? { sessionId: row.session_id ?? String(row.id).split(':')[0], attemptIndex: row.attempt_index ?? 0 }
+    : { sessionId: row.id, attemptIndex: null };
+
+export async function downloadSessionReport(sessionId: string, save = true, attemptIndex: number | null = null) {
+  const session: any = attemptIndex != null
+    ? await aiInterviewService.getPreviousAttemptDetail(sessionId, attemptIndex)
+    : await aiInterviewService.get(sessionId);
   if (!hasEvaluationReport(session)) throw new NoReportError();
   // Session first; the parent config when the session didn't inherit its
   // clusters — the same resolution the result page uses.
@@ -86,6 +96,7 @@ export async function downloadSessionReport(sessionId: string, save = true) {
   return exportEvalReportPDF(data, {
     evaluationId: session.display_id || null,
     sessionId: session.id,
+    attemptNo: attemptIndex != null ? attemptIndex + 1 : null,
     save,
     details: {
       candidateCid: session.candidate_cid || null,
@@ -97,7 +108,7 @@ export async function downloadSessionReport(sessionId: string, save = true) {
       photoDataUrl,
       violations: session.proctoring_violations ?? [],
       resultUrl: session.config_id && typeof window !== 'undefined'
-        ? `${window.location.origin}/recruitment/ai-interviews/${session.config_id}/results/details?session_id=${session.id}`
+        ? `${window.location.origin}/recruitment/ai-interviews/${session.config_id}/results/details?session_id=${session.id}${attemptIndex != null ? `&attempt=${attemptIndex}` : ''}`
         : null,
     },
   });
@@ -130,7 +141,8 @@ export async function downloadSessionReports(
   if (withReport.length === 1) {
     onProgress?.(0, 1);
     try {
-      await downloadSessionReport(withReport[0].id);
+      const t = reportTargetOf(withReport[0]);
+      await downloadSessionReport(t.sessionId, true, t.attemptIndex);
     } catch (err) {
       if (err instanceof NoReportError) return { downloaded: 0, skipped: skipped + 1, failed: 0 };
       throw err;
@@ -147,7 +159,8 @@ export async function downloadSessionReports(
   for (let i = 0; i < withReport.length; i += 1) {
     onProgress?.(i, withReport.length);
     try {
-      const { blob, fileName } = await downloadSessionReport(withReport[i].id, false);
+      const t = reportTargetOf(withReport[i]);
+      const { blob, fileName } = await downloadSessionReport(t.sessionId, false, t.attemptIndex);
       // Two candidates can share a name (and so a file name) — keep both.
       let name = fileName;
       for (let n = 2; used.has(name); n += 1) name = fileName.replace(/\.pdf$/, `_${n}.pdf`);

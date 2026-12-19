@@ -23,11 +23,13 @@ export const MORE_EMOJIS = ['😂', '😊', '😍', '🙏', '🔥', '💯', '�
 /** When this list opened — messages after it are "new" and flash once. */
 const openedNow = () => Date.now();
 
-/** @Mentions (and a search match) inside a message. Names are matched whole
-    (full name first; a first name alone only when it is unambiguous) and with a
-    Unicode-aware boundary, so accented and non-Latin names work. */
-function renderText(text: string, meId: string, find: string): ReactNode {
-  const people = allPeople();
+/* The name map and mention pattern, built once per people list (not per message part):
+   reused while the same array is registered, and while its ids/names are unchanged. */
+let mentionCache: { people: Person[]; key: string; byName: Map<string, Person>; re: RegExp | null } | null = null;
+function mentionsFor(people: Person[]) {
+  if (mentionCache?.people === people) return mentionCache;
+  const key = people.map(p => `${p.id}\u0000${p.name}`).join('\u0001');
+  if (mentionCache?.key === key) { mentionCache = { ...mentionCache, people }; return mentionCache; }
   const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const byName = new Map<string, Person>();
   people.forEach(p => { const n = p.name.trim().toLowerCase(); if (n && !byName.has(n)) byName.set(n, p); });
@@ -36,8 +38,17 @@ function renderText(text: string, meId: string, find: string): ReactNode {
   people.forEach(p => { const f = firstOf(p); if (f) firstCount.set(f, (firstCount.get(f) ?? 0) + 1); });
   people.forEach(p => { const f = firstOf(p); if (f && firstCount.get(f) === 1 && !byName.has(f)) byName.set(f, p); });
   const names = [...byName.keys()].map(esc).sort((x, y) => y.length - x.length);
-  if (!names.length) return text;
-  const re = new RegExp(`((?<![\\p{L}\\p{N}_])@(?:${names.join('|')})(?![\\p{L}\\p{N}_]))`, 'giu');
+  const re = names.length ? new RegExp(`((?<![\\p{L}\\p{N}_])@(?:${names.join('|')})(?![\\p{L}\\p{N}_]))`, 'giu') : null;
+  mentionCache = { people, key, byName, re };
+  return mentionCache;
+}
+
+/** @Mentions (and a search match) inside a message. Names are matched whole
+    (full name first; a first name alone only when it is unambiguous) and with a
+    Unicode-aware boundary, so accented and non-Latin names work. */
+function renderText(text: string, meId: string, find: string): ReactNode {
+  const { byName, re } = mentionsFor(allPeople());
+  if (!re) return text;
   // split() with one capture group: odd entries are the mentions.
   return text.split(re).map((part, i) => {
     if (i % 2 === 1) {
@@ -190,7 +201,7 @@ const MessageList = forwardRef<HTMLDivElement, {
     <div ref={ref} data-msg-scroll onScroll={e => { const el = e.currentTarget; onScroll(el.scrollHeight - el.scrollTop - el.clientHeight < 80); if (el.scrollTop < 80) onLoadOlder?.(); }}
       className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 @min-[768px]:px-5">
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
-      <style>{'@keyframes chat-fresh{0%{background-color:color-mix(in srgb,var(--brand-blue) 16%,transparent)}100%{background-color:transparent}}'}</style>
+      <style>{'@keyframes chat-fresh{0%{background-color:color-mix(in srgb,var(--brand-blue) 16%,transparent)}100%{background-color:transparent}}.chat-fresh{animation:chat-fresh 3.5s ease-out 1}@media (prefers-reduced-motion: reduce){.chat-fresh{animation:none}}'}</style>
       {messages.length === 0 && (
         <div className="flex h-full flex-col items-center justify-center gap-2 py-10 text-center">
           <span className="text-3xl">💬</span>
@@ -287,7 +298,7 @@ const MessageList = forwardRef<HTMLDivElement, {
                 if (longPressed.current) { longPressed.current = false; return; }
                 if (selecting && !m.deleted && !pending) actions.onToggleSelect(m);
               }}
-              className={`group relative flex gap-2.5 rounded-lg px-1 outline-none transition-colors pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]${!mine && m.at > openedAt ? '[animation:chat-fresh_3.5s_ease-out_1]' : ''} ${first ? 'mt-3' : 'mt-0.5'} ${mine ? 'flex-row-reverse' : ''} ${selecting && !m.deleted ? 'cursor-pointer' : ''} ${sel ? 'bg-brand-blue/[0.06]' : ''} ${highlightId === m.id ? 'bg-amber-100/70 dark:bg-amber-500/15' : ''}`}
+              className={`group relative flex gap-2.5 rounded-lg px-1 outline-none transition-colors pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${!mine && m.at > openedAt ? 'chat-fresh' : ''} ${first ? 'mt-3' : 'mt-0.5'} ${mine ? 'flex-row-reverse' : ''} ${selecting && !m.deleted ? 'cursor-pointer' : ''} ${sel ? 'bg-brand-blue/[0.06]' : ''} ${highlightId === m.id ? 'bg-amber-100/70 dark:bg-amber-500/15' : ''}`}
             >
               {selecting && (
                 <span className={`mt-2 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${sel ? 'border-brand-blue bg-brand-blue text-white' : 'border-gray-300 bg-white dark:border-slate-600 dark:bg-slate-900'}`}>{sel && <Check className="h-3 w-3" />}</span>
@@ -351,7 +362,7 @@ const MessageList = forwardRef<HTMLDivElement, {
                           {can.forward() && <DropdownMenuItem onSelect={() => actions.onForward(m)}><Forward className="h-4 w-4" />Forward</DropdownMenuItem>}
                           {can.edit(me, m) && !c.archived && m.text && <DropdownMenuItem onSelect={() => actions.onEdit(m)}><Pencil className="h-4 w-4" />Edit</DropdownMenuItem>}
                           {m.text && <DropdownMenuItem onSelect={() => actions.onCopy(m)}>{copiedId === m.id ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}{copiedId === m.id ? 'Copied' : 'Copy text'}</DropdownMenuItem>}
-                          {can.pin() && <DropdownMenuItem onSelect={() => actions.onPin(m, !m.pinned)}>{m.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}{m.pinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
+                          {can.pin(me, c) && <DropdownMenuItem onSelect={() => actions.onPin(m, !m.pinned)}>{m.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}{m.pinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
                           <DropdownMenuItem onSelect={() => actions.onToggleSelect(m)}><SquareCheck className="h-4 w-4" />Select</DropdownMenuItem>
                           {deletable(m) && (
                             <>
@@ -431,7 +442,7 @@ const MessageList = forwardRef<HTMLDivElement, {
           <div className="mt-3 flex items-center gap-2.5 px-1">
             <span className="w-8 shrink-0"><Avatar person={who} size="sm" /></span>
             <span className="inline-flex items-center gap-1 rounded-2xl border border-gray-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900">
-              {[0, 150, 300].map(d => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: `${d}ms` }} />)}
+              {[0, 150, 300].map(d => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400 motion-reduce:animate-none" style={{ animationDelay: `${d}ms` }} />)}
             </span>
             <span className="text-xs text-gray-500 dark:text-slate-400">{who.name.split(' ')[0]} is typing…</span>
           </div>

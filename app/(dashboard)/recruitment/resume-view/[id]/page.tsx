@@ -15,9 +15,10 @@ import {
   ArrowLeft, Download, Mail, Phone, MapPin, Briefcase, Calendar, Award,
   Languages, Star, Edit2, Trash2, Send, Building2, GraduationCap, Code,
   ChevronRight, ExternalLink, Globe, FileText, Clock, History,
-  User, File, HardDrive, Loader2, Share2, Copy, Check, ChevronDown, ChevronUp,
+  User, File, HardDrive, Loader2, Share2, ChevronDown, ChevronUp,
   AlignLeft, Hash, X, Eye, Sparkles, Paperclip, ClipboardList, Video, Archive, UserX, RefreshCw
 } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { Skeleton } from '@/components/ui/skeleton';
 
 function FullResumeContent({ text }: { text: string }) {
@@ -81,7 +82,7 @@ function FullResumeContent({ text }: { text: string }) {
   const handleCopy = async () => {
     await navigator.clipboard.writeText(text);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   const maxHeight = isExpanded ? 'max-h-[2000px]' : 'max-h-96';
@@ -132,7 +133,7 @@ function FullResumeContent({ text }: { text: string }) {
             onClick={handleCopy}
             className="flex items-center gap-1 px-3 py-1.5 text-xs bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg transition-colors"
           >
-            {copied ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3" />}
+            <CopyIcon copied={copied} className="w-3 h-3" checkClassName="text-green-600" />
             {copied ? 'Copied!' : 'Copy'}
           </button>
         </div>
@@ -216,12 +217,16 @@ import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogPr
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import CandidateActivityCard from '@/components/resumes/CandidateActivityCard';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
-import PageBreadcrumb from '@/components/PageBreadcrumb';
+import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
+import {
+  RESUME_VIEW_FROM_UPLOAD_HISTORY, readUploadHistoryHandoff, uploadHistoryReturnUrl,
+} from '@/lib/utils/uploadHistoryHandoff';
 import { formatCandidateExperience } from '@/lib/utils/resumeExperience';
 import NameAvatar from '@/components/ui/name-avatar';
 import {
@@ -234,17 +239,20 @@ import {
 } from '@/lib/constants/resumePools';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { IconButton } from '@/components/ui/icon-button';
 import { ResumeScoringIcon } from '@/components/icons/nav-icons';
+import { useUrlTab } from '@/lib/hooks/useUrlTab';
 
 /** Create / Send button when the user lacks the permission: shown, greyed, hover explains. */
 const PERMISSION_LOCKED_BUTTON_CLASS =
   'flex items-center gap-2 px-4 py-2 rounded-lg transition-colors text-sm font-medium whitespace-nowrap bg-gray-50 border border-gray-200 text-gray-400 cursor-not-allowed opacity-60';
 
+const DETAILS_TABS = ['resume', 'activity'] as const;
+
 export default function ResumeViewPage() {
   const params = useParams();
   const router = useRouter();
-  const dialog = useGlobalDialog();
   const { isTenantAdmin, hasPermission, hasPermissionCode, user } = useAuth();
   const { isPlanLocked } = usePlanLock();
   const resumeId = params.id as string;
@@ -290,10 +298,23 @@ export default function ResumeViewPage() {
      opened from search, an upload or a scoring screen. Null = not opened from
      a pool (or opened from another module, below). */
   const [crumbPool, setCrumbPool] = useState<ResumeTab | null>(null);
+  /* Opened from Upload History's View Resume (`?source=upload-history`): the
+     page the popup was on, as its breadcrumb read, then "Upload History",
+     which goes back there and reopens the popup as it was. */
+  const [uploadHistoryCrumbs, setUploadHistoryCrumbs] = useState<BreadcrumbCrumb[] | null>(null);
   useEffect(() => {
     try {
       const pool = new URLSearchParams(window.location.search).get(RESUME_VIEW_SOURCE_PARAM);
       setCrumbPool(pool === 'my-resumes' || pool === 'internal-db' ? pool : null);
+      const handoff = pool === RESUME_VIEW_FROM_UPLOAD_HISTORY ? readUploadHistoryHandoff() : null;
+      if (handoff) {
+        // This page draws Dashboard itself; the page crumb (last, no link) leads back to it.
+        const pageCrumbs = handoff.crumbs.filter((c) => c.href !== '/dashboard' && c.label !== 'Dashboard');
+        setUploadHistoryCrumbs([
+          ...pageCrumbs.map((c, i) => (i === pageCrumbs.length - 1 && !c.href ? { ...c, href: handoff.returnUrl } : c)),
+          { label: 'Upload History', href: uploadHistoryReturnUrl(handoff) },
+        ]);
+      }
 
       const s = sessionStorage.getItem('resumeNavSource');
       if (s === 'my-resumes' || s === 'resume-database' || s === 'ai-talent-match' || s === 'job-details') {
@@ -328,6 +349,8 @@ export default function ResumeViewPage() {
     : viewSource === 'ai-talent-match' ? aiMatchJobId
     : null;
   const [crumbJob, setCrumbJob] = useState<{ id: string; title: string; version: number | null } | null>(null);
+  // View JD: the job this resume was matched against on AI Talent Match.
+  const [showMatchJD, setShowMatchJD] = useState(false);
   useEffect(() => {
     if (crumbPool || !crumbJobId) return;
     let cancelled = false;
@@ -355,7 +378,8 @@ export default function ResumeViewPage() {
     (pool === 'my-resumes' ? MY_RESUMES_PERMISSIONS : INTERNAL_DB_PERMISSIONS).some((k) => hasPermission(k));
   const resumeDatabaseCrumb = { label: 'Resume Database', href: '/recruitment/resume-database' };
   const sourceCrumbs =
-    crumbPool ? [
+    uploadHistoryCrumbs ? uploadHistoryCrumbs
+    : crumbPool ? [
       canSeePool(crumbPool)
         ? { ...resumeDatabaseCrumb, href: resumeDatabaseTabHref(crumbPool) }
         : resumeDatabaseCrumb,
@@ -383,7 +407,8 @@ export default function ResumeViewPage() {
   /* Keeps `?source=` on links back to this page and on to its neighbours, so
      the trail does not fall back to the page alone after Prev / Next or a
      return from Candidate Activity. */
-  const sourceQuery = crumbPool ? `?${RESUME_VIEW_SOURCE_PARAM}=${crumbPool}` : '';
+  const sourceQuery = crumbPool ? `?${RESUME_VIEW_SOURCE_PARAM}=${crumbPool}`
+    : uploadHistoryCrumbs ? `?${RESUME_VIEW_SOURCE_PARAM}=${RESUME_VIEW_FROM_UPLOAD_HISTORY}` : '';
 
   const [isApplyToJobModalOpen, setIsApplyToJobModalOpen] = useState(false);
   const [publishedJobs, setPublishedJobs] = useState<Job[]>([]);
@@ -398,6 +423,9 @@ export default function ResumeViewPage() {
   const [selectedVersionForApply, setSelectedVersionForApply] = useState<string | null>(null);
 
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  /* Archive / Delete: the Resume Database's own popups (row ⋮ menu). */
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
   const [shareMessage, setShareMessage] = useState('');
@@ -514,7 +542,8 @@ export default function ResumeViewPage() {
     !isTenantUserEmailResume &&
     !contextJobLock &&
     (isTenantAdmin || (
-      hasPermission('canCreateAssessments') && hasPermissionCode(
+      // Invite Candidates (what the send needs), as AI Interview below uses its Invite.
+      hasPermissionCode('assessments:invite') && hasPermissionCode(
         fromAiMatch ? 'ai_match:invite_assessment' : viewSource === 'resume-database' ? 'internal_db:assessment' : 'my_resumes:assessment'
       )
     ));
@@ -537,8 +566,10 @@ export default function ResumeViewPage() {
   const aiInterviewPlanLocked = isPlanLocked('ai_interview');
 
   const [showFileProperties, setShowFileProperties] = useState(false);
-  /* Resume Details (the resume's sections) | Candidate Activity. */
-  const [detailsTab, setDetailsTab] = useState<'resume' | 'activity'>('resume');
+  /* Resume Details (the resume's sections) | Candidate Activity. On the URL
+     (`?tab=activity`), so coming back from a result opened in Candidate
+     Activity — its breadcrumb or the browser's Back — lands on that tab. */
+  const [detailsTab, setDetailsTab] = useUrlTab('tab', DETAILS_TABS, 'resume');
   /* Candidate Activity's record count, for its tab title ("Candidate Activity (3)"). */
   const [activityTotal, setActivityTotal] = useState<number | null>(null);
   useEffect(() => {
@@ -592,6 +623,8 @@ export default function ResumeViewPage() {
         : viewSource === 'resume-database' ? 'internal-db'
         : undefined,
       openOn: viewSource === 'ai-talent-match' ? 'talent-match' : undefined,
+      // No job here: "+ Create new" over the existing list (pick a job, create).
+      offerCreate: !inviteJobId,
     });
   };
 
@@ -831,6 +864,8 @@ export default function ResumeViewPage() {
       location: v.location,
       professionalSummary: v.professional_summary,
       extractedText: v.extracted_text || '',
+      // Archived on its own, or the whole resume is archived (its latest row is).
+      isArchived: !!v.is_archived || versionsData.some((o: { is_latest_version?: boolean; is_archived?: boolean }) => o.is_latest_version && o.is_archived),
     })),
     versionCount: r.version_count || versionsData.length || 1,
     extractedText: r.extracted_text,
@@ -921,35 +956,45 @@ Best regards`);
     }
   };
 
-  const handleDelete = async () => {
-    if (await dialog.confirm({
-      title: 'Delete Resume',
-      message: 'Are you sure you want to delete this resume?\nThis action cannot be undone.',
-      variant: 'delete',
-      confirmText: 'Delete Resume',
-      item: { label: 'RESUME', name: getCandidateName() },
-      warningNote: "Deleting this resume will permanently remove it and cannot be restored. Its Resume Scoring and AI Talent Match results are deleted too (only the candidate's name and email stay there). Assessments and AI Interviews are kept.",
-    })) {
-      try {
-        await resumeService.delete(resumeId);
-        toast.success('Resume deleted');
-        router.push('/recruitment/resume-database?tab=my-resumes');
-      } catch (err) {
-        showErrorToast(err, "Couldn't delete the resume");
+  const handleDelete = () => setDeleteOpen(true);
+  /* No version: the resume (every version) goes, and the page with it. One
+     version: if it is the one on screen the page goes back to the list; else
+     the page re-reads, with that version gone from its history. */
+  const confirmDelete = async (versions?: DeleteResumeVersionTarget[]) => {
+    setDeleteOpen(false);
+    try {
+      if (versions?.length) {
+        await deleteResumeVersions(versions);
+        toast.success(`${versionsLabel(versions)} deleted`);
+        if (versions.some((v) => v.id === resumeId)) router.push('/recruitment/resume-database?tab=my-resumes');
+        else void fetchResume();
+        return;
       }
+      await resumeService.delete(resumeId);
+      toast.success('Resume deleted');
+      router.push('/recruitment/resume-database?tab=my-resumes');
+    } catch (err) {
+      showErrorToast(err, versions?.length ? `Couldn't delete ${versionsLabel(versions).toLowerCase()}` : "Couldn't delete the resume");
     }
   };
 
   // Same archive / unarchive as My Resumes: filed into Archived Resumes, and
   // put back in the folder it came from (else Root) on unarchive.
-  const handleArchive = async () => {
-    if (!resume || !await dialog.confirm({
-      title: 'Archive Resume',
-      message: 'Are you sure you want to archive this resume?\nIt moves to Archived Resumes and can be unarchived later.',
-      confirmText: 'Archive',
-      item: { label: 'RESUME', name: getCandidateName() },
-    })) return;
+  const handleArchive = () => { if (resume) setArchiveOpen(true); };
+  /* One version (the popup's version picker), as Delete does it: if it is the
+     one on screen the page shows it archived; else the page re-reads, the
+     version on screen staying active. */
+  const confirmArchive = async (versions?: ArchiveResumeVersionTarget[]) => {
+    setArchiveOpen(false);
+    if (!resume) return;
     try {
+      if (versions?.length) {
+        const folderId = await archiveResumeVersions(versions, resume.folderId || null);
+        toast.success(`${versionsLabel(versions)} archived`);
+        if (versions.some((v) => v.id === resumeId)) setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
+        else void fetchResume();
+        return;
+      }
       const folderId = await archiveResumeToArchivedFolder(resumeId, resume.folderId || null);
       setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
       toast.success('Resume archived');
@@ -1174,8 +1219,9 @@ Best regards`);
       }
     }
     setAiMatchScoringJob(null);
-    // If resume has multiple versions, show version selection first
-    if (resume && resume.versions && resume.versions.length > 1) {
+    // If resume has other versions not archived, show version selection first
+    // (archived versions can't be applied to a job).
+    if (resume && resume.versions && resume.versions.some(v => v.id !== resumeId && !v.isArchived)) {
       setSelectedVersionForApply(resumeId); // Default to current version
       setShowVersionSelectModal(true);
     } else {
@@ -1509,7 +1555,16 @@ Best regards`);
                               an eye, right of the name — the candidate page's
                               version badge. */}
                           <VersionEyeBadge
-                            label={`Version ${Math.max(resume.versionCount || 1, ...(resume.versions ?? []).map(v => v.version || 1))}`}
+                            label={`Version ${(() => {
+                              /* The version this page shows (the latest active one when
+                                 opened from the list) — not the highest number, which
+                                 may be an archived version. */
+                              const vs = resume.versions ?? [];
+                              const own = vs.find(v => v.id === resumeId)?.version;
+                              if (own) return own;
+                              const active = vs.filter(v => !v.isArchived);
+                              return vs.length ? Math.max(...(active.length ? active : vs).map(v => v.version || 1)) : (resume.versionCount || 1);
+                            })()}`}
                             onView={() => handleVersionPreview(resumeId, resume?.name || 'Resume')}
                             size="md"
                           />
@@ -1665,6 +1720,20 @@ Best regards`);
                       >
                         <Share2 className="w-4 h-4" />
                         Share
+                      </button>
+                    )}
+                    {/* Opened from one job's AI Talent Match results: read that job's JD
+                        here, in the JD view dialog. */}
+                    {viewSource === 'ai-talent-match' && aiMatchJobId && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMatchJD(true)}
+                        aria-haspopup="dialog"
+                        title="Read the job description this resume was matched against"
+                        className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-lg transition-colors text-sm text-gray-700 hover:bg-brand-blue/5 hover:border-brand-blue/30 hover:text-brand-blue"
+                      >
+                        <Eye className="w-4 h-4" />
+                        View JD
                       </button>
                     )}
                     {/* From a job's AI Talent Match Result: the Invite menu's two
@@ -2674,11 +2743,6 @@ Best regards`);
                   <p className="tf-body-secondary">Choose which version to apply for the job</p>
                 </div>
               </div>
-              <IconButton bare label="Close"
-                onClick={() => setShowVersionSelectModal(false)}
-                className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-                <X className="w-5 h-5 text-gray-500" />
-              </IconButton>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
@@ -2703,7 +2767,16 @@ Best regards`);
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <File className="w-4 h-4 text-gray-500" />
-                        <span className="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere]">{resume.fileName || 'Current Version'}</span>
+                        {/* The active version's number, like the rows below; the
+                            file name alone when the number isn't known. */}
+                        {resume.versions.find(v => v.id === resumeId)?.version ? (
+                          <>
+                            <span className="whitespace-nowrap font-medium text-gray-900">Version {resume.versions.find(v => v.id === resumeId)?.version}</span>
+                            {resume.fileName && <span className="min-w-0 tf-meta [overflow-wrap:anywhere]">({resume.fileName})</span>}
+                          </>
+                        ) : (
+                          <span className="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere]">{resume.fileName || 'Current Version'}</span>
+                        )}
                         <span className="tf-badge bg-green-100 text-green-700">Current</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-meta mt-1">
@@ -2726,7 +2799,7 @@ Best regards`);
                   </div>
                 </label>
 
-                {resume.versions.filter(v => v.id !== resumeId).map((version, index) => (
+                {resume.versions.filter(v => v.id !== resumeId && !v.isArchived).map((version, index) => (
                   <label
                     key={version.id}
                     className={`block p-4 rounded-lg border-2 cursor-pointer transition-all ${
@@ -2772,11 +2845,18 @@ Best regards`);
               </div>
             </div>
 
-            <div className="flex-shrink-0 flex items-center justify-end gap-3 p-4 sm:p-6 border-t border-gray-100 bg-slate-50">
+            <div className="flex-shrink-0 flex items-center justify-end gap-3 p-4 sm:p-6 border-t border-gray-100 bg-slate-50 max-sm:flex-col-reverse max-sm:items-stretch">
+              <button
+                type="button"
+                onClick={() => setShowVersionSelectModal(false)}
+                className="tf-btn tf-btn-secondary px-4 py-2 text-sm max-sm:w-full"
+              >
+                Cancel
+              </button>
               <button
                 onClick={() => selectedVersionForApply && handleVersionSelectForApply(selectedVersionForApply)}
                 disabled={!selectedVersionForApply}
-                className="tf-btn tf-btn-primary px-4 py-2 text-sm bg-brand-blue hover:bg-brand-blue-2 flex shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal justify-start font-normal"
+                className="tf-btn tf-btn-primary px-4 py-2 text-sm bg-brand-blue hover:bg-brand-blue-2 flex shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal justify-start font-normal max-sm:w-full max-sm:justify-center"
               >
                 <Send className="w-4 h-4" />
                 Continue to Score Resume
@@ -2891,6 +2971,17 @@ Best regards`);
           }}
         />
       )}
+
+      {archiveOpen && (
+        <ArchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setArchiveOpen(false)} onConfirm={(versions) => void confirmArchive(versions)} />
+      )}
+      <DeleteResumeDialog
+        open={deleteOpen}
+        names={[getCandidateName()]}
+        resumeId={resumeId}
+        onCancel={() => setDeleteOpen(false)}
+        onConfirm={(versions) => void confirmDelete(versions)}
+      />
 
       {isShareModalOpen && (
         <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 max-sm:items-end max-sm:p-0">
@@ -3016,6 +3107,14 @@ Best regards`);
             </div>
           </div>
         </div></ModalA11y>
+      )}
+
+      {showMatchJD && viewSource === 'ai-talent-match' && aiMatchJobId && (
+        <JDFullViewModal
+          jdId={aiMatchJobId}
+          jdTitle={(crumbJob && crumbJob.id === aiMatchJobId ? crumbJob.title : aiMatchJobTitle) || undefined}
+          onClose={() => setShowMatchJD(false)}
+        />
       )}
 
       {/* The attachment, read in place. Rendered after the share dialog so it

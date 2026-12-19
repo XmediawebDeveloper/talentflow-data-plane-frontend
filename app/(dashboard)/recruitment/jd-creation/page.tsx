@@ -16,8 +16,6 @@ import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
 import InsufficientUnitsDialog from '@/components/usage/InsufficientUnitsDialog';
 import { withBillingOrigin } from '@/lib/navigation/billingOrigin';
 
-const AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY = 'ai_interviews_open_list_view';
-
 /** Modules that can send a recruiter into JD creation mid-flow. */
 type JDFlowOrigin = 'assessment' | 'ai-interview' | 'resume-scoring' | 'ai-talent-match';
 const JD_FLOW_ORIGINS: JDFlowOrigin[] = ['assessment', 'ai-interview', 'resume-scoring', 'ai-talent-match'];
@@ -357,7 +355,9 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
   }
 
   return (
-    <div className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
+    // data-own-scroll, as on JDCreation: the room for My Activities goes in
+    // here, or a strip flashes under the skeleton until the page swaps in.
+    <div data-own-scroll="" className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
       <div className="mx-auto w-full max-w-[1400px] space-y-4 md:space-y-5">
         <div className="tf-page-sheet">
           <div className="mb-4 sm:mb-5 h-4 w-64 max-w-full rounded bg-gray-200 animate-pulse" />
@@ -675,9 +675,11 @@ function JDCreationContent() {
    */
   const ASSESSMENT_CREATE_HREF =
     flowReturnUrl?.startsWith('/recruitment/assessments') ? flowReturnUrl : '/recruitment/assessments/create';
-  /** Same idea for Resume Scoring: its JD picker, not the JD list. */
+  /** Same idea for Resume Scoring: its Score Resumes (configure) view —
+   *  `?mode=new` opens it — not the JD list, and not the older stand-alone
+   *  job picker page (/resume-scoring/jd-selection), which back used to land on. */
   const RESUME_SCORING_JD_SELECTION_HREF =
-    flowReturnUrl?.startsWith('/recruitment/resume-scoring') ? flowReturnUrl : '/recruitment/resume-scoring/jd-selection';
+    flowReturnUrl?.startsWith('/recruitment/resume-scoring') ? flowReturnUrl : '/recruitment/resume-scoring?mode=new';
   /** AI Talent Match's job picker (its in-page "new" view, opened by `?view=new`). */
   const AI_TALENT_MATCH_JD_SELECTION_HREF =
     flowReturnUrl?.startsWith('/recruitment/ai-talent-match') ? flowReturnUrl : '/recruitment/ai-talent-match?view=new';
@@ -784,7 +786,8 @@ function JDCreationContent() {
         ? [
             { label: 'Dashboard', href: '/dashboard' },
             { label: 'Resume Scoring', href: '/recruitment/resume-scoring' },
-            { label: 'Select Job', href: RESUME_SCORING_JD_SELECTION_HREF },
+            // Named as that page names itself.
+            { label: 'Score Resumes', href: RESUME_SCORING_JD_SELECTION_HREF },
             ...jdLeafCrumbs,
           ]
         : fromAiTalentMatch
@@ -801,34 +804,36 @@ function JDCreationContent() {
           ];
 
   // Handle successful JD publish. Each entry point returns to the flow it
-  // interrupted: AI Interview to its list, Create Assessment and Resume Scoring
-  // to their JD pickers — where the JD just published is now selectable, which
-  // is the whole reason those flows send people here. (This reverses an earlier
-  // decision to leave assessment-initiated publishes on the JD success screen.)
+  // interrupted: AI Interview, Create Assessment, Resume Scoring and AI Talent
+  // Match to their Select Job pages — where the JD just published is now
+  // selectable, which is the whole reason those flows send people here. (AI
+  // Interview used to land on its list, a page the recruiter never left from;
+  // this reverses an earlier decision to leave assessment-initiated publishes
+  // on the JD success screen.)
   //
   // The remembered origin is dropped either way: the flow is over, so it must
   // not colour the next JD the recruiter creates.
-  const handleJDPublish = () => {
-    if (typeof window !== 'undefined') {
-      if (fromAiInterview) {
-        sessionStorage.setItem(AI_INTERVIEWS_LIST_VIEW_REDIRECT_KEY, 'pending');
-      }
-    }
-
+  const handleJDPublish = (job?: { id: string }) => {
+    // `created` opens the picker on page 1 with the new job highlighted
+    // (useCreatedJobHighlight).
+    const withCreated = (href: string) => {
+      if (!job?.id) return href;
+      return `${href}${href.includes('?') ? '&' : '?'}created=${encodeURIComponent(job.id)}`;
+    };
     if (fromAiInterview) {
-      router.push('/recruitment/ai-interviews');
+      router.push(withCreated('/recruitment/ai-interviews/jd-selection'));
       return;
     }
     if (fromAssessment) {
-      router.push(ASSESSMENT_CREATE_HREF);
+      router.push(withCreated(ASSESSMENT_CREATE_HREF));
       return;
     }
     if (fromResumeScoring) {
-      router.push(RESUME_SCORING_JD_SELECTION_HREF);
+      router.push(withCreated(RESUME_SCORING_JD_SELECTION_HREF));
       return;
     }
     if (fromAiTalentMatch) {
-      router.push(AI_TALENT_MATCH_JD_SELECTION_HREF);
+      router.push(withCreated(AI_TALENT_MATCH_JD_SELECTION_HREF));
     }
   };
 

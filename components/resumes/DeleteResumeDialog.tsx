@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 
 /** A single version picked in the version picker. Absent → every version. */
 export interface DeleteResumeVersionTarget {
@@ -21,11 +22,28 @@ export interface DeleteResumeVersionTarget {
   version: number;
 }
 
+/** "Version 3", "Versions 3 and 2", "Versions 4, 3 and 2" (newest first). */
+export function versionsLabel(versions: DeleteResumeVersionTarget[]): string {
+  const n = [...versions].sort((a, b) => b.version - a.version).map((v) => String(v.version));
+  if (n.length <= 1) return `Version ${n[0] ?? ''}`;
+  return `Versions ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+
+/** Deletes the picked versions one at a time (each with onlyThisVersion, so
+ *  the versions not picked stay and the newest of them becomes the latest).
+ *  One after another, not in parallel: each delete may hand "latest" on. */
+export async function deleteResumeVersions(versions: DeleteResumeVersionTarget[]): Promise<void> {
+  for (const v of versions) {
+    await resumeService.delete(v.id, { onlyThisVersion: true });
+  }
+}
+
 interface VersionRow {
   id: string;
   version: number;
   created_at?: string | null;
   file_name?: string | null;
+  is_latest_version?: boolean;
 }
 
 interface DeleteResumeDialogProps {
@@ -33,12 +51,12 @@ interface DeleteResumeDialogProps {
   /** Display names of the resumes being deleted — one entry per resume. */
   names: string[];
   /** The resume being deleted, when it is one. Its versions are loaded and,
-   *  if there are two or more, the user picks which one to delete. */
+   *  if there are two or more, the user picks which ones to delete. */
   resumeId?: string;
   onCancel: () => void;
-  /** No argument: delete the resume (every version). A target: delete only
-   *  that version (resumeService.delete(id, { onlyThisVersion: true })). */
-  onConfirm: (version?: DeleteResumeVersionTarget) => void;
+  /** No argument: delete the resume (every version). Targets: delete only
+   *  those versions (deleteResumeVersions). */
+  onConfirm: (versions?: DeleteResumeVersionTarget[]) => void;
 }
 
 const uploadedOn = (iso?: string | null) => {
@@ -61,17 +79,20 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
      opens; the picker shows only when there are two or more. */
   const pickFor = open && single && resumeId ? resumeId : null;
   const [versions, setVersions] = useState<{ for: string; rows: VersionRow[] } | null>(null);
-  const [choice, setChoice] = useState<'all' | string>('all');
+  /* Ticked versions. None ticked = "All versions". */
+  const [chosen, setChosen] = useState<string[]>([]);
+  /* The version shown in the preview popup (View). */
+  const [preview, setPreview] = useState<{ id: string; title: string; fileName?: string } | null>(null);
   useEffect(() => {
     if (!pickFor) return;
     let alive = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setChoice('all');
+    setChosen([]);
     resumeService.getVersions(pickFor)
       .then((data: VersionRow[]) => {
         if (!alive) return;
         const rows = (Array.isArray(data) ? data : [])
-          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name }))
+          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_latest_version: !!v.is_latest_version }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: pickFor, rows });
       })
@@ -81,11 +102,24 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
   const rows = versions && versions.for === pickFor ? versions.rows : null;
   const loadingVersions = !!pickFor && rows === null;
   const multi = !!rows && rows.length > 1;
-  const picked = multi && choice !== 'all' ? rows.find((r) => r.id === choice) ?? null : null;
-  const pickedLabel = picked ? `Version ${picked.version}` : null;
+  const pickedRows = multi ? rows.filter((r) => chosen.includes(r.id)) : [];
+  const picked = pickedRows.length ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
+  const pickedLabel = picked ? versionsLabel(picked) : null;
+  /* Ticking a version leaves "All versions"; the ticks stay exactly as set
+     (unticking the last one goes back to "All versions"). */
+  const toggle = (id: string) => {
+    if (id === 'all') { setChosen([]); return; }
+    setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  };
+  /* "Latest" is the row the lists show (is_latest_version) — after a version
+     is archived on its own that is not the highest number. */
+  const hasLatestFlag = !!rows?.some((r) => r.is_latest_version);
+  const isLatest = (r: VersionRow, i: number) => (hasLatestFlag ? !!r.is_latest_version : i === 0);
+  const isOn = (id: string) => (id === 'all' ? chosen.length === 0 : chosen.includes(id));
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
+    <>
+    <AlertDialog open={open && !preview} onOpenChange={(next) => { if (!next) onCancel(); }}>
       <AlertDialogContent className="sm:max-w-lg" hideClose>
         <AlertDialogHeader className="text-left">
           <div className="flex items-start gap-4">
@@ -141,46 +175,44 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
                 <fieldset className="space-y-2">
                   <legend className="mb-2 flex items-center gap-2 tf-row-title">
                     <Layers className="h-4 w-4 text-brand-blue" />
-                    This resume has {rows.length} versions — which one do you want to delete?
+                    This resume has {rows.length} versions — which ones do you want to delete?
                   </legend>
                   {[{ id: 'all', title: `All versions (${rows.length})`, sub: 'Removes the whole resume' },
                     ...rows.map((r, i) => ({
                       id: r.id,
-                      title: `Version ${r.version}${i === 0 ? ' · Latest' : ''}`,
+                      title: `Version ${r.version}${isLatest(r, i) ? ' · Latest' : ''}`,
                       sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.file_name].filter(Boolean).join(' · ')
-                        + (i === 0 ? ' — the previous version becomes the latest' : ''),
+                        + (isLatest(r, i) ? ' — the newest version you keep becomes the latest' : ''),
                     }))].map((o) => (
                     <label
                       key={o.id}
-                      className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2 transition-colors ${choice === o.id
+                      className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2 transition-colors ${isOn(o.id)
                         ? 'border-red-300 bg-red-50/60'
                         : 'border-gray-200 hover:bg-gray-50'}`}
                     >
                       <input
-                        type="radio"
+                        type="checkbox"
                         name="delete-resume-version"
                         value={o.id}
-                        checked={choice === o.id}
-                        onChange={() => setChoice(o.id)}
+                        checked={isOn(o.id)}
+                        onChange={() => toggle(o.id)}
                         className="mt-1 accent-red-600"
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium text-gray-900">{o.title}</span>
                         {o.sub && <span className="block text-xs text-gray-500 [overflow-wrap:anywhere]">{o.sub}</span>}
                       </span>
-                      {/* Look at this version before deciding — new tab, so
-                          this dialog (and the pick) stays as it is. */}
+                      {/* Look at this version before deciding — in the resume preview
+                          popup; closing it comes back here with the ticks kept. */}
                       {o.id !== 'all' && (
-                        <a
-                          href={`/recruitment/resume-view/${encodeURIComponent(o.id)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          title="View this version in a new tab"
+                        <button
+                          type="button"
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); const r = rows?.find((x) => x.id === o.id); setPreview({ id: o.id, title: o.title, fileName: r?.file_name ?? undefined }); }}
+                          title="View this version"
                           className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 self-center rounded-md border border-gray-200 bg-white px-2 text-xs font-medium text-brand-blue hover:bg-brand-blue/5"
                         >
                           <Eye className="h-3.5 w-3.5" /> View
-                        </a>
+                        </button>
                       )}
                     </label>
                   ))}
@@ -216,15 +248,24 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction
-            onClick={() => onConfirm(picked ? { id: picked.id, version: picked.version } : undefined)}
+            onClick={() => onConfirm(picked ?? undefined)}
             disabled={loadingVersions}
             className="gap-2 bg-red-600 text-white hover:bg-red-700"
           >
             <Trash2 className="h-4 w-4" />
-            {picked ? `Delete ${pickedLabel}` : single ? 'Delete Resume' : 'Delete Resumes'}
+            {picked ? (picked.length === 1 ? `Delete ${pickedLabel}` : `Delete ${picked.length} Versions`) : single ? 'Delete Resume' : 'Delete Resumes'}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    {open && preview && (
+      <ResumeTextPreviewModal
+        resumeId={preview.id}
+        title={preview.title}
+        subtitle={preview.fileName}
+        onClose={() => setPreview(null)}
+      />
+    )}
+    </>
   );
 }

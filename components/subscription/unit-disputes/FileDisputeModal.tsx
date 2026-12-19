@@ -11,36 +11,39 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Copy, Search, Shield, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Search, Shield, X } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import { toast } from 'sonner';
 import AppModal from '@/components/ui/app-modal';
 import { Skeleton } from '@/components/ui/skeleton';
-import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
+import api from '@/lib/services/api';
+import { isAxiosError } from 'axios';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { formatIST } from '@/lib/utils/dateUtils';
 import {
   DisputeRecordSummary,
   ErrorOriginBadge,
+  ItemLine,
   JobLine,
   RefundOutlookNotice,
   UnitTypeIcon,
   defaultReasonFor,
-  ownTitle,
   reasonOptionsFor,
   shortRef,
   type DisputeRecord,
 } from './disputeRecord';
 import { IconButton } from '@/components/ui/icon-button';
+import { IllustratedEmptyState, FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
 import { useAuth } from '@/lib/hooks/useAuth';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 const PAGE_SIZE = 8;
 
 // `short`: the phone label, so all five fit one row of the segmented tab bar.
 const TYPE_FILTERS = [
   { value: '', label: 'All', short: 'All' },
   { value: 'AIU', label: 'AI Interviews', short: 'Interviews' },
-  { value: 'AS', label: 'Assessments', short: 'Assessments' },
+  { value: 'AS', label: 'AI Assessments', short: 'Assessments' },
   { value: 'RS', label: 'Resume Scoring', short: 'Scoring' },
   { value: 'RU', label: 'Resume Storage', short: 'Storage' },
 ];
@@ -144,11 +147,8 @@ export const AI_UNIT_USED_STATUSES = new Set(['in_progress', 'completed', 'termi
 const SCAN_PAGES = 10;
 const SCAN_PAGE_SIZE = 50;
 const NO_DISPUTES: DisputeStateByRecord = new Map();
-
-const authHeaders = () => {
-  const token = typeof window !== 'undefined' ? getAccessToken() : null;
-  return token ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } : null;
-};
+const NO_FILE_PERMISSION = "You don't have permission to file disputes.";
+const isForbidden = (err: unknown) => isAxiosError(err) && err.response?.status === 403;
 
 /** Why a row can't be picked, in words (the list used to say it only on hover). */
 const blockedReasonText = (r: DisputeRecord, state: 'PENDING_REVIEW' | 'APPROVED' | undefined) =>
@@ -175,6 +175,7 @@ export default function FileDisputeModal({
   const [step, setStep] = useState<1 | 2 | 'sent'>(1);
   /** The sent dispute's id (for its reference), when the API returned one. */
   const [sentId, setSentId] = useState<string | null>(null);
+  const [refCopied, flashRef] = useCopiedFlag();
   /* Search: the API has no search, so a query scans the latest charges
      (SCAN_PAGES × SCAN_PAGE_SIZE of the chosen type) and filters them here.
      `searchResults` null = no search; the list pages as usual. */
@@ -206,23 +207,16 @@ export default function FileDisputeModal({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const load = useCallback(async (nextPage: number, unitType: string) => {
-    const headers = authHeaders();
-    if (!headers) return;
     setLoading(true);
     setLoadError(null);
     try {
-      const qs = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(nextPage * PAGE_SIZE) });
-      if (unitType) qs.set('unit_type', unitType);
-      const res = await fetch(`${API_URL}/disputes/records?${qs}`, { headers });
-      if (res.status === 401) { handleUnauthorized(); return; }
-      if (res.status === 403) { setLoadError("You don't have permission to file disputes."); return; }
-      if (!res.ok) throw new Error('load failed');
-      const body = await res.json();
+      const params = { limit: PAGE_SIZE, offset: nextPage * PAGE_SIZE, ...(unitType ? { unit_type: unitType } : {}) };
+      const body = (await api.get('/disputes/records', { params })).data;
       setRecords(body.data?.items || []);
       setTotal(body.data?.total || 0);
       setPage(nextPage);
-    } catch {
-      setLoadError("We couldn't load your usage. Please try again.");
+    } catch (err) {
+      setLoadError(isForbidden(err) ? NO_FILE_PERMISSION : "We couldn't load your usage. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -232,8 +226,6 @@ export default function FileDisputeModal({
      the consumption log id turns up, collecting the candidate's charges on
      the way. Bounded (SCAN_PAGES) — older charges fall back to the list. */
   const findTarget = useCallback(async (t: DisputeTarget) => {
-    const headers = authHeaders();
-    if (!headers) return;
     setLoading(true);
     setLoadError(null);
     setTypeFilter(t.unitType);
@@ -241,12 +233,8 @@ export default function FileDisputeModal({
     const matches: DisputeRecord[] = [];
     try {
       for (let p = 0; p < SCAN_PAGES; p++) {
-        const qs = new URLSearchParams({ limit: String(SCAN_PAGE_SIZE), offset: String(p * SCAN_PAGE_SIZE), unit_type: t.unitType });
-        const res = await fetch(`${API_URL}/disputes/records?${qs}`, { headers });
-        if (res.status === 401) { handleUnauthorized(); return; }
-        if (res.status === 403) { setLoadError("You don't have permission to file disputes."); return; }
-        if (!res.ok) throw new Error('load failed');
-        const body = await res.json();
+        const params = { limit: SCAN_PAGE_SIZE, offset: p * SCAN_PAGE_SIZE, unit_type: t.unitType };
+        const body = (await api.get('/disputes/records', { params })).data;
         const items: DisputeRecord[] = body.data?.items || [];
         const exact = items.find((r) => (t.recordId && r.id === t.recordId) || (t.sessionId && r.session_id === t.sessionId));
         if (exact) { matches.splice(0, matches.length, exact); break; }
@@ -254,8 +242,8 @@ export default function FileDisputeModal({
         const total = body.data?.total || 0;
         if (items.length < SCAN_PAGE_SIZE || (p + 1) * SCAN_PAGE_SIZE >= total) break;
       }
-    } catch {
-      setLoadError("We couldn't load your usage. Please try again.");
+    } catch (err) {
+      setLoadError(isForbidden(err) ? NO_FILE_PERMISSION : "We couldn't load your usage. Please try again.");
       setLoading(false);
       return;
     }
@@ -292,6 +280,7 @@ export default function FileDisputeModal({
   }, [load, disputeStateByRecord]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load once on open
     if (!open) { setLoading(true); return; }
     setStep(1);
     setSelected(null);
@@ -309,8 +298,6 @@ export default function FileDisputeModal({
 
   /** Scan the latest charges of `unitType` for `q` (see the search state). */
   const runSearch = useCallback(async (q: string, unitType: string) => {
-    const headers = authHeaders();
-    if (!headers) return;
     const seq = ++searchSeq.current;
     setSearching(true);
     setLoadError(null);
@@ -318,12 +305,8 @@ export default function FileDisputeModal({
     const found: DisputeRecord[] = [];
     try {
       for (let p = 0; p < SCAN_PAGES; p++) {
-        const qs = new URLSearchParams({ limit: String(SCAN_PAGE_SIZE), offset: String(p * SCAN_PAGE_SIZE) });
-        if (unitType) qs.set('unit_type', unitType);
-        const res = await fetch(`${API_URL}/disputes/records?${qs}`, { headers });
-        if (res.status === 401) { handleUnauthorized(); return; }
-        if (!res.ok) throw new Error('search failed');
-        const body = await res.json();
+        const params = { limit: SCAN_PAGE_SIZE, offset: p * SCAN_PAGE_SIZE, ...(unitType ? { unit_type: unitType } : {}) };
+        const body = (await api.get('/disputes/records', { params })).data;
         const items: DisputeRecord[] = body.data?.items || [];
         found.push(...items.filter(r => recordMatches(r, needle)));
         const total = body.data?.total || 0;
@@ -413,46 +396,35 @@ export default function FileDisputeModal({
 
   const submit = async () => {
     if (!selected || !canSubmit) return;
-    const headers = authHeaders();
-    if (!headers) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`${API_URL}/disputes/request-refund`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          consumption_log_id: selected.id,
-          unit_type: selected.unit_type,
-          units_to_refund: multiUnit ? unitsNum : selected.units_consumed,
-          reason,
-          description: description.trim(),
-        }),
+      const res = await api.post('/disputes/request-refund', {
+        consumption_log_id: selected.id,
+        unit_type: selected.unit_type,
+        units_to_refund: multiUnit ? unitsNum : selected.units_consumed,
+        reason,
+        description: description.trim(),
       });
-      if (res.status === 401) { handleUnauthorized(); return; }
-      if (res.status === 403) { toast.error("You don't have permission to file disputes."); return; }
-      if (!res.ok) {
-        const err = await res.json().catch(() => null);
-        const raw = err?.detail;
-        const detail: string = Array.isArray(raw)
-          ? raw.map((d: { msg?: string }) => d?.msg).filter(Boolean).join('; ')
-          : typeof raw === 'string' ? raw : '';
-        if (/already exists|duplicate/i.test(detail)) {
-          toast.error('A dispute is already open for this. You can follow it in the list.');
-          reset();
-          onSubmitted?.();
-          onClose();
-          return;
-        }
-        throw new Error(detail || 'submit failed');
-      }
       // The decision (and any units back) comes only from the Control Plane —
       // the sent screen says what happens next; the list shows its status.
-      const body = await res.json().catch(() => null);
+      const body = res.data;
       const id = body?.data?.id ?? body?.data?.dispute?.id ?? body?.id ?? null;
       setSentId(typeof id === 'string' ? id : null);
       setStep('sent');
       onSubmitted?.();
     } catch (e) {
+      if (isForbidden(e)) { toast.error(NO_FILE_PERMISSION); return; }
+      const raw = isAxiosError(e) ? (e.response?.data as { detail?: unknown } | undefined)?.detail : undefined;
+      const detail: string = Array.isArray(raw)
+        ? raw.map((d: { msg?: string }) => d?.msg).filter(Boolean).join('; ')
+        : typeof raw === 'string' ? raw : '';
+      if (/already exists|duplicate/i.test(detail)) {
+        toast.error('A dispute is already open for this. You can follow it in the list.');
+        reset();
+        onSubmitted?.();
+        onClose();
+        return;
+      }
       showErrorToast(e, "Couldn't send the dispute");
     } finally {
       setSubmitting(false);
@@ -540,14 +512,12 @@ export default function FileDisputeModal({
       )}
 
       {!loading && !searching && !loadError && (searchResults ?? records).length === 0 && (
-        <div className="rounded-2xl border border-dashed border-gray-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 px-4 py-10 text-center">
-          <Shield className="mx-auto mb-2 h-8 w-8 text-muted-foreground dark:text-gray-300" />
-          <p className="tf-body-muted">
-            {searchResults
-              ? `No charges match “${query.trim()}” in your latest ${SCAN_PAGES * SCAN_PAGE_SIZE}.`
-              : "Nothing to dispute here yet. Units show up after they're used."}
-          </p>
-        </div>
+        <IllustratedEmptyState
+          illustration={<FolderIconIllustration icon={Shield} badge={searchResults ? 'search' : undefined} />}
+          description={searchResults
+            ? `No charges match “${query.trim()}” in your latest ${SCAN_PAGES * SCAN_PAGE_SIZE}.`
+            : "Nothing to dispute here yet. Units show up after they're used."}
+        />
       )}
 
       {!loading && !searching && !loadError && (searchResults ?? records).length > 0 && (
@@ -562,7 +532,7 @@ export default function FileDisputeModal({
                   type="button"
                   onClick={() => !blockedText && choose(r)}
                   aria-disabled={!!blockedText}
-                  className={`group flex w-full gap-3 rounded-xl border p-3 text-left transition-colors ${
+                  className={`group flex w-full gap-3 max-sm:flex-wrap max-sm:gap-y-1.5 rounded-xl border p-3 text-left transition-colors ${
                     blockedText
                       ? 'cursor-not-allowed border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800/50'
                       : 'border-gray-200 bg-white hover:border-brand-blue/30 hover:bg-brand-blue/[0.03] dark:border-slate-700 dark:bg-slate-900'
@@ -582,7 +552,7 @@ export default function FileDisputeModal({
                         {[r.candidate_email, r.candidate_cid].filter(Boolean).join(' · ')}
                       </span>
                     )}
-                    {ownTitle(r) && <span className="block truncate tf-meta">{ownTitle(r)}</span>}
+                    <ItemLine record={r} className="mt-0.5" />
                     <span className="mt-1 flex flex-wrap items-center gap-2">
                       <span className="tf-body-secondary">{r.outcome}</span>
                       <ErrorOriginBadge origin={r.error_origin} />
@@ -596,7 +566,7 @@ export default function FileDisputeModal({
                     )}
                   </span>
                   {blockedText ? (
-                    <span className="self-center whitespace-nowrap tf-meta font-medium">{blockedText}</span>
+                    <span className="self-center whitespace-nowrap tf-meta font-medium max-sm:basis-full max-sm:self-start max-sm:pl-12">{blockedText}</span>
                   ) : (
                     <ChevronRight className="h-4 w-4 self-center text-gray-500 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-blue motion-reduce:transition-none" />
                   )}
@@ -712,9 +682,13 @@ export default function FileDisputeModal({
           <span className="tf-meta">Reference</span>
           <span className="font-mono text-sm font-semibold text-gray-900 dark:text-slate-100">{shortRef(sentId)}</span>
           <IconButton bare label="Copy reference" type="button"
-            onClick={() => { navigator.clipboard.writeText(shortRef(sentId)).then(() => toast.success('Reference copied')); }}
+            onClick={() => {
+              navigator.clipboard.writeText(shortRef(sentId))
+                .then(() => { flashRef(); toast.success('Reference copied'); })
+                .catch(err => showErrorToast(err, "Couldn't copy the reference"));
+            }}
             className="inline-flex h-6 w-6 items-center justify-center rounded-md text-gray-500 hover:text-brand-blue">
-            <Copy className="h-3.5 w-3.5" />
+            <CopyIcon copied={refCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
           </IconButton>
         </div>
       )}

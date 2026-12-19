@@ -2,10 +2,10 @@
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import {
-  Loader2, AlertTriangle, RefreshCw, CheckCircle, XCircle, Maximize2, Monitor, Clock, KeyRound, Mail, Ban, X, Lock, User,
+  Loader2, AlertTriangle, RefreshCw, XCircle, Maximize2, Monitor, Clock, KeyRound, Mail, Ban, X, Lock, User,
   ShieldCheck, Shield, Webcam, Mic, Eye, Focus, AppWindow, Minimize2, Keyboard, MousePointerClick, Wifi, Info, Check, ArrowRight, Scan, Video,
   Headphones, Smartphone, Watch, Crop, Bot, Sparkles, CircleCheck, PanelTopClose,
-  EyeOff, MonitorCheck, Pointer, Search, Folder, CircleAlert,
+  MonitorCheck, Pointer, Search, Folder, CircleAlert,
 } from 'lucide-react';
 import { requestFullscreen, isFullscreen, getFullscreenChangeEvent, exitFullscreen } from '@/lib/utils/browserCompat';
 import { toast } from 'sonner';
@@ -40,7 +40,11 @@ import StepIntroVideo from '@/components/candidate/StepIntroVideo';
 import StepLanguageSelect from '@/components/candidate/StepLanguageSelect';
 import { SingleInterviewTabGuard } from '@/components/candidate/SingleInterviewTabGuard';
 import InterviewFeedbackModal from '@/components/candidate/InterviewFeedbackModal';
+import { ProctorIllustration } from '@/components/candidate/ProctorIllustration';
+import { EyeOffAnimatedIcon } from '@/components/candidate/ShareBarGateScreen';
 import CandidateHeader from '@/components/candidate/CandidateHeader';
+import { LoadingScreen } from '@/components/candidate/LoadingScreen';
+import { ErrorScreen } from '@/components/candidate/ErrorScreen';
 import { CloseWindowPill } from '@/components/candidate/CloseWindowPill';
 import {
   readInterviewStep,
@@ -108,6 +112,18 @@ const isChromiumBrowser = (): boolean => {
   // Chrome/Edge/Brave all contain "Chrome/"; Safari does not. Exclude Firefox.
   return /Chrome\//.test(ua) && !/Firefox|FxiOS/i.test(ua);
 };
+
+/** "Final setup · n of N" on the dark screens between Practice and the
+ *  interview (fullscreen & screen share, rules, hide the sharing bar), which
+ *  the stepper counts as one "Final setup" step. N is 2 where there is no
+ *  sharing bar to hide (Safari / Firefox — see isChromiumBrowser). */
+function FinalSetupBadge({ n, className = '' }: { n: number; className?: string }) {
+  return (
+    <span className={`tf-badge text-brand-blue bg-brand-blue/10 ${className}`}>
+      Final setup · {n} of {isChromiumBrowser() ? 3 : 2}
+    </span>
+  );
+}
 
 // Strict tab-switch/minimize proctoring is enforced only in PRODUCTION so that
 // developers testing on staging aren't paused/terminated. Frontend reads the
@@ -323,8 +339,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // interacting normally. Shrinking the browser zoom to minimum makes an in-page
   // recorder/extension widget tiny enough to evade the vision check, so at the
   // Hide step we refuse to verify while zoomed OUT relative to this baseline (or
-  // below an absolute floor) and ask the candidate to reset to 100%. Tracks the
-  // MAX DPR seen so zooming in then out can't lower the baseline.
+  // below an absolute floor) and ask the candidate to reset to 100%.
   const baselineDprRef = useRef<number>(1);
   // Pre-interview single-active-session lease: true when another browser/device
   // already holds this interview link (blocks the second person from system
@@ -338,6 +353,9 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // screen. Dismissed (submitted OR skipped) is remembered per interview token
   // so a refresh or a revisit of the finished link doesn't nag the candidate.
   const [showFeedback, setShowFeedback] = useState(false);
+  // When the candidate finished the interview in THIS session — shown as
+  // "Submitted" on the completed screen. Null when a finished link is reopened.
+  const [submittedAt, setSubmittedAt] = useState<number | null>(null);
   const [screenShareDeclined, setScreenShareDeclined] = useState(false);
   const [screenShareDeclinedReason, setScreenShareDeclinedReason] = useState('');
   // True when the pre-start check found the camera/mic already in use by another
@@ -357,6 +375,10 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
 
   const [availableLanguages, setAvailableLanguages] = useState<string[]>(['English']);
   const [selectedLanguage, setSelectedLanguage] = useState<string>('English');
+  // True once the candidate picks a language in this visit (Intro Video or
+  // Language step). Keeps "Language" in the stepper after the pick, so the
+  // step count doesn't drop from 8 to 7 mid-flow.
+  const [languagePickedHere, setLanguagePickedHere] = useState(false);
 
   // Fullscreen state — tracked during interview for exit-detection overlay
   const [isFullscreenActive, setIsFullscreenActive] = useState(false);
@@ -1628,6 +1650,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     }
     // Update local state so hasLanguageSelect recalculates to false, keeping goBack correct
     setInterview(prev => prev ? { ...prev, selected_language: selectedLanguage } : prev);
+    setLanguagePickedHere(true);
     setStep('sample_practice');
   };
 
@@ -1650,6 +1673,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     }
     // Update local state so hasLanguageSelect recalculates to false, keeping goBack correct
     setInterview(prev => prev ? { ...prev, selected_language: selectedLanguage } : prev);
+    setLanguagePickedHere(true);
     setStep('sample_practice');
   };
 
@@ -1996,15 +2020,17 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     setStartSubmitting(false);
   }, [startSubmitting, token, requestEntireScreenShare]);
 
-  // Track the highest browser zoom (devicePixelRatio) seen — used as the "not
-  // zoomed out" baseline for the Hide-step zoom guard. Zooming OUT only lowers
-  // DPR, so the max seen approximates the candidate's normal (≈100%) zoom.
+  // Zoom-guard baseline: DPR at load, re-taken only when the window moves to another monitor.
   useEffect(() => {
+    let screenKey = `${window.screen.width}x${window.screen.height}`;
+    baselineDprRef.current = window.devicePixelRatio || 1;
     const sync = () => {
-      const dpr = window.devicePixelRatio || 1;
-      if (dpr > baselineDprRef.current) baselineDprRef.current = dpr;
+      const key = `${window.screen.width}x${window.screen.height}`;
+      if (key !== screenKey) {
+        screenKey = key;
+        baselineDprRef.current = window.devicePixelRatio || 1;
+      }
     };
-    sync();
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
   }, []);
@@ -2098,6 +2124,12 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       const restores = hideEls.map((el) => {
         el.style.visibility = 'hidden';
         return () => { el.style.visibility = ''; };
+      });
+      // No scrollbars in the frame: the vision check reads a page scrollbar as a docked app strip.
+      [document.documentElement, document.body, shareBarPageRef.current].forEach((el) => {
+        if (!el) return;
+        el.style.overflow = 'hidden';
+        restores.push(() => { el.style.overflow = ''; });
       });
       // The outer page wrapper — its background is swapped to WHITE for the
       // capture (see shareBarPageRef declaration). Restored to its normal
@@ -2254,7 +2286,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     // an in-page recorder/extension widget shrinks small enough to slip past the
     // vision check. We ALLOW down to 75% zoom (some candidates prefer a slightly
     // smaller page) and only block BELOW that. Blocked when DPR dropped >25%
-    // below the max seen (zoomed out since load), or below an absolute floor
+    // below the load-time baseline (zoomed out since load), or below an absolute floor
     // (covers loading already deeply zoomed out).
     {
       const dpr = window.devicePixelRatio || 1;
@@ -2432,7 +2464,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       if (!isFullscreen()) {
         setFinalConsentFsExited(true);
         toast.error(
-          'The interview must run in fullscreen. Please click "Yes, I understand — Start Interview" again.',
+          `The interview must run in fullscreen. Please click "Yes, I understand — ${isChromiumBrowser() ? 'Continue' : 'Start Interview'}" again.`,
           { duration: 6000 },
         );
         return;
@@ -2847,14 +2879,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   }
 
   if (step === 'loading') {
-    return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50 px-4">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 text-gray-600 animate-spin" />
-          <p className="tf-body-muted">Loading interview...</p>
-        </div>
-      </div>
-    );
+    // The assessment flow's loading screen, so both candidate flows load alike.
+    return <LoadingScreen message="Loading interview..." />;
   }
 
   if (step === 'completed') {
@@ -2862,18 +2888,46 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       // A simple full page (not a floating card): the candidate header, then a
       // centred thank-you. Reached only after the recording upload + saving
       // finished, so closing the window is safe now.
-      <div className="min-h-[100dvh] flex flex-col bg-gray-50">
+      <div className="tf-pre-motion min-h-[100dvh] flex flex-col bg-gray-50">
         <CandidateHeader />
         <main className="flex-1 flex items-center justify-center px-4 py-12">
-          <div className="max-w-lg w-full text-center">
+          <div className="tf-pre-rise max-w-lg w-full text-center">
             <div className="relative mx-auto mb-7 w-20 h-20">
               <span className="absolute inset-0 rounded-full bg-success/10 ring-8 ring-success/5" aria-hidden="true" />
               <span className="relative flex w-20 h-20 items-center justify-center">
-                <CheckCircle className="w-10 h-10 text-success" />
+                {/* The circle-check icon, drawn on arrival (tf-draw-stroke) —
+                    as on the assessment's completed screen. */}
+                <svg viewBox="0 0 24 24" className="w-10 h-10 text-success" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" pathLength={1} className="tf-draw-stroke" />
+                  <path d="m9 12 2 2 4-4" pathLength={1} className="tf-draw-stroke tf-draw-stroke-late" />
+                </svg>
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Thank you for attending the interview</h1>
             <p className="mt-3 text-base text-gray-600">Your responses have been submitted successfully.</p>
+            {(() => {
+              /* What was submitted: the job, and when (only right after
+                 finishing — not when a finished link is reopened). */
+              const job = interview?.jd_title || interview?.position;
+              const rows = [
+                job ? { label: 'Job', value: job } : null,
+                submittedAt !== null ? {
+                  label: 'Submitted',
+                  value: new Date(submittedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
+                } : null,
+              ].filter((r): r is { label: string; value: string } => r !== null);
+              if (rows.length === 0) return null;
+              return (
+                <dl className="mt-6 mx-auto max-w-sm rounded-xl border border-gray-100 bg-white p-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-left text-sm animate-in fade-in slide-in-from-bottom-2 duration-300 [animation-delay:500ms] fill-mode-both motion-reduce:animate-none">
+                  {rows.map((r) => (
+                    <div key={r.label} className="contents">
+                      <dt className="text-gray-500">{r.label}</dt>
+                      <dd className="font-medium text-gray-900 truncate" title={r.value}>{r.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              );
+            })()}
             <CloseWindowPill className="mt-6" />
           </div>
         </main>
@@ -2887,41 +2941,18 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   }
 
   if (step === 'error') {
+    // The shared candidate error screen (logo bar + "Need help?"), as in the
+    // assessment flow. A revoked link is shown as expired, as before.
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-gray-50 px-4">
-        <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-8 text-center">
-          <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-6 ${(isExpiredError || isRevokedError) ? 'bg-warning-subtle' : 'bg-destructive-subtle'}`}>
-            {isExpiredError
-              ? <Clock className="w-8 h-8 text-warning" />
-              : isRevokedError
-              ? <Ban className="w-8 h-8 text-warning" />
-              : <AlertTriangle className="w-8 h-8 text-destructive" />
-            }
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-3">
-            {isRevokedError
-              ? 'Your interview link has expired.'
-              : isExpiredError ? 'Interview Link Expired' : 'Unable to Load Interview'}
-          </h1>
-          <p className="text-gray-600 mb-6">
-            {isRevokedError
-              ? 'Please reach out to the interviewer for further assistance.'
-              : errorMessage || (isExpiredError ? 'This interview link has expired and is no longer available.' : "We couldn't load your interview. Check your internet connection and try again. If it keeps happening, contact the recruiter who sent you the link.")}
-          </p>
-          {!isExpiredError && !isRevokedError && (
-            <button
-              onClick={loadInterview}
-              className="inline-flex items-center gap-2 mx-auto px-6 py-2.5 text-sm font-medium bg-gray-900 text-white rounded-lg hover:bg-gray-800 transition-all shadow-sm"
-            >
-              <RefreshCw className="w-4 h-4" />
-              Retry
-            </button>
-          )}
-          {isExpiredError && (
-            <p className="tf-body-muted">Please contact the recruiter.</p>
-          )}
-        </div>
-      </div>
+      <ErrorScreen
+        variant={isExpiredError || isRevokedError ? 'expired' : 'error'}
+        message={isRevokedError
+          ? 'This interview link is no longer active. Please reach out to the recruiter who sent it for further assistance.'
+          : errorMessage || (isExpiredError
+            ? 'This interview link has expired and is no longer available. Please contact the recruiter who sent it.'
+            : "We couldn't load your interview. Check your internet connection and try again. If it keeps happening, contact the recruiter who sent you the link.")}
+        onRetry={isExpiredError || isRevokedError ? undefined : loadInterview}
+      />
     );
   }
 
@@ -3132,11 +3163,11 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
 
   if (step === 'fullscreen_prompt') {
     return (
-      <div className="min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
+      <div className="tf-pre-motion min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
         {/* overflow-clip (not overflow-hidden) still rounds the corners but
             doesn't make the card a scroll box, so the consent bar below can
             stick to the bottom of the window. */}
-        <div className={`bg-white rounded-2xl shadow-2xl w-full my-auto ${screenShareDeclined ? 'max-w-2xl p-6 md:p-8' : 'max-w-6xl overflow-clip'}`}>
+        <div className={`tf-pre-rise bg-white rounded-2xl shadow-2xl w-full my-auto ${screenShareDeclined ? 'max-w-2xl p-6 md:p-8' : 'max-w-6xl overflow-clip'}`}>
 
           {screenShareDeclined ? (
             <>
@@ -3188,30 +3219,36 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                     <span className="tf-badge text-brand-blue bg-white/80 dark:bg-slate-900/80">
                       Secure &amp; Proctored
                     </span>
+                    <FinalSetupBadge n={1} className="!bg-white/80 dark:!bg-slate-900/80" />
                   </div>
 
                   {/* Illustration — monitor with the fullscreen mark, flanked
                       by the camera, microphone and proctoring badges. */}
-                  <div aria-hidden className="relative mx-auto my-4 w-full max-w-[220px] aspect-[4/3]">
-                    <div className="absolute inset-[4%] rounded-full bg-brand-blue/[0.07]" />
-                    <div className="absolute inset-[16%] rounded-full bg-brand-blue/[0.07]" />
-                    <div className="absolute left-[16%] right-[16%] top-[18%] h-[50%] rounded-lg border-[5px] border-brand-blue/70 bg-white shadow-md flex items-center justify-center">
-                      <span className="w-10 h-10 rounded-lg bg-brand-blue text-white flex items-center justify-center shadow-lg shadow-brand-blue/30">
-                        <Scan className="w-5 h-5" />
-                      </span>
-                    </div>
-                    <div className="absolute left-1/2 -translate-x-1/2 top-[68%] w-4 h-[9%] bg-brand-blue/60" />
-                    <div className="absolute left-1/2 -translate-x-1/2 top-[76%] w-20 h-1.5 rounded-full bg-brand-blue/70" />
-                    <span className="absolute left-[2%] top-[6%] w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
-                      <Webcam className="w-5 h-5" />
-                    </span>
-                    <span className="absolute right-[2%] top-[6%] w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
-                      <Mic className="w-5 h-5" />
-                    </span>
-                    <span className="absolute right-[6%] top-[52%] w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-success">
-                      <ShieldCheck className="w-5 h-5" />
-                    </span>
-                  </div>
+                  <ProctorIllustration
+                    className="mx-auto my-4 w-full max-w-[220px] aspect-[4/3]"
+                    fallback={(
+                      <div aria-hidden className="relative mx-auto my-4 w-full max-w-[220px] aspect-[4/3]">
+                        <div className="absolute inset-[4%] rounded-full bg-brand-blue/[0.07]" />
+                        <div className="absolute inset-[16%] rounded-full bg-brand-blue/[0.07]" />
+                        <div className="absolute left-[16%] right-[16%] top-[18%] h-[50%] rounded-lg border-[5px] border-brand-blue/70 bg-white shadow-md flex items-center justify-center">
+                          <span className="w-10 h-10 rounded-lg bg-brand-blue text-white flex items-center justify-center shadow-lg shadow-brand-blue/30">
+                            <Scan className="w-5 h-5" />
+                          </span>
+                        </div>
+                        <div className="absolute left-1/2 -translate-x-1/2 top-[68%] w-4 h-[9%] bg-brand-blue/60" />
+                        <div className="absolute left-1/2 -translate-x-1/2 top-[76%] w-20 h-1.5 rounded-full bg-brand-blue/70" />
+                        <span className="absolute left-[2%] top-[6%] w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
+                          <Webcam className="w-5 h-5" />
+                        </span>
+                        <span className="absolute right-[2%] top-[6%] w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-brand-blue">
+                          <Mic className="w-5 h-5" />
+                        </span>
+                        <span className="absolute right-[6%] top-[52%] w-10 h-10 rounded-full bg-white shadow-md flex items-center justify-center text-success">
+                          <ShieldCheck className="w-5 h-5" />
+                        </span>
+                      </div>
+                    )}
+                  />
 
                   <h1 className="text-xl md:text-2xl font-bold text-gray-900 text-center">Enter Fullscreen Mode</h1>
                   <p className="mt-1.5 tf-body-secondary text-center leading-relaxed">
@@ -3376,12 +3413,22 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                   }}
                   disabled={startSubmitting || !rulesConsent}
                   title={!rulesConsent ? 'Please accept the consent above to continue' : undefined}
-                  className="tf-btn tf-btn-primary w-full md:w-auto flex-shrink-0 flex bg-brand-blue hover:bg-brand-blue-2 font-semibold py-2.5 px-5 text-sm disabled:opacity-60 shadow-md shadow-brand-blue/20 whitespace-normal"
+                  className="group relative overflow-hidden tf-btn tf-btn-primary w-full md:w-auto flex-shrink-0 flex bg-brand-blue hover:bg-brand-blue-2 font-semibold py-2.5 px-5 text-sm disabled:opacity-60 shadow-md shadow-brand-blue/20 whitespace-normal"
                 >
                   {startSubmitting ? (
                     <><Loader2 className="w-4 h-4 animate-spin" />Starting Interview...</>
                   ) : (
-                    <><Scan className="w-4 h-4" />Share Entire Screen &amp; Continue<ArrowRight className="w-4 h-4" /></>
+                    <>
+                      {/* The label stays in place (the button never changes size). On hover it lifts
+                          away and the icon rises in over the middle, so only the inside animates. */}
+                      <span className="inline-flex items-center gap-2 transition-all duration-300 ease-out group-hover:opacity-0 group-hover:-translate-y-2 group-disabled:opacity-100 group-disabled:translate-y-0 motion-reduce:transition-none">
+                        <Scan className="w-4 h-4" />Share Entire Screen &amp; Continue<ArrowRight className="w-4 h-4" />
+                      </span>
+                      <Scan
+                        className="absolute inset-0 m-auto w-5 h-5 opacity-0 translate-y-4 scale-75 transition-all duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:opacity-100 group-hover:translate-y-0 group-hover:scale-125 group-disabled:opacity-0 motion-reduce:transition-none"
+                        aria-hidden="true"
+                      />
+                    </>
                   )}
                 </button>
                 {/* Why it's disabled — a title tooltip never shows on touch. */}
@@ -3405,8 +3452,9 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     // and then continues — one click, no separate fullscreen button.
     const finalConsentNotFs = finalConsentFsExited;
     return (
-      <div className="min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
-        <div className="bg-white rounded-2xl shadow-2xl max-w-[1400px] w-full my-auto px-5 py-4 md:px-7 md:py-5">
+      <div className="tf-pre-motion min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="tf-pre-rise bg-white rounded-2xl shadow-2xl max-w-[1400px] w-full my-auto px-5 py-4 md:px-7 md:py-5">
+          <div className="flex justify-center mb-2"><FinalSetupBadge n={2} /></div>
           <div className="w-11 h-11 bg-brand-blue/10 rounded-full flex items-center justify-center mx-auto mb-2">
             <AlertTriangle className="w-6 h-6 text-brand-blue" />
           </div>
@@ -3415,8 +3463,12 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           </h1>
           <p className="tf-body-secondary mb-3 text-center max-w-4xl mx-auto">
             {finalConsentNotFs
-              ? 'Screen sharing is active. Please confirm that you understand the actions that are not allowed. The interview opens in fullscreen and starts as soon as you accept.'
-              : 'You are now in fullscreen with screen sharing active. Please confirm that you understand the actions that are not allowed. Your interview will start as soon as you accept.'}
+              ? isChromiumBrowser()
+                ? 'Screen sharing is active. Please confirm that you understand the actions that are not allowed. The interview opens in fullscreen when you accept; then you\'ll hide the sharing bar and it starts.'
+                : 'Screen sharing is active. Please confirm that you understand the actions that are not allowed. The interview opens in fullscreen and starts as soon as you accept.'
+              : isChromiumBrowser()
+                ? 'You are now in fullscreen with screen sharing active. Please confirm that you understand the actions that are not allowed. Next, you\'ll hide the sharing bar and the interview starts.'
+                : 'You are now in fullscreen with screen sharing active. Please confirm that you understand the actions that are not allowed. Your interview will start as soon as you accept.'}
           </p>
           {/* Do-not-refresh warning: reloading here drops fullscreen + screen
               sharing and sends the candidate back to re-share. */}
@@ -3472,12 +3524,12 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             <button
               onClick={() => { handleFinalConsentAccept(); }}
               disabled={startSubmitting}
-              className="w-full sm:w-auto flex-shrink-0 flex items-center justify-center gap-2 bg-gradient-to-r from-brand-blue to-brand-blue-2 hover:from-brand-blue-2 hover:to-brand-blue-2 text-white font-semibold py-2.5 px-5 rounded-lg transition-all text-sm disabled:opacity-70 disabled:cursor-not-allowed shadow-md shadow-brand-blue/20"
+              className="group w-full sm:w-auto flex-shrink-0 flex items-center justify-center gap-2 bg-gradient-to-r from-brand-blue to-brand-blue-2 hover:from-brand-blue-2 hover:to-brand-blue-2 text-white font-semibold py-2.5 px-5 rounded-lg transition-all text-sm disabled:opacity-70 disabled:cursor-not-allowed shadow-md shadow-brand-blue/20"
             >
               {startSubmitting ? (
                 <><Loader2 className="w-4 h-4 animate-spin" />Starting Interview...</>
               ) : (
-                <><CircleCheck className="w-4 h-4" />Yes, I understand — Start Interview<ArrowRight className="w-4 h-4" /></>
+                <><CircleCheck className="w-4 h-4" />Yes, I understand — {isChromiumBrowser() ? 'Continue' : 'Start Interview'}<ArrowRight className="w-4 h-4 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 group-hover:animate-[tf-arrow-nudge_1.2s_ease-in-out_0.3s_infinite] group-disabled:animate-none motion-reduce:transition-none motion-reduce:animate-none" /></>
               )}
             </button>
           </div>
@@ -3488,8 +3540,9 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
 
   if (step === 'hide_share_bar') {
     return (
-      <div ref={shareBarPageRef} className="min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
+      <div ref={shareBarPageRef} className="tf-pre-motion min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
         <div ref={shareBarCardRef} className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full my-auto px-4 py-4 md:px-6 md:py-5">
+          <div data-capture-decor className="flex justify-center mb-1.5"><FinalSetupBadge n={3} /></div>
           <div data-capture-decor className="w-10 h-10 bg-brand-blue/10 rounded-full flex items-center justify-center mx-auto mb-1.5">
             <Monitor className="w-5 h-5 text-brand-blue" />
           </div>
@@ -3546,7 +3599,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             <div className="flex flex-col gap-1.5 min-w-0">
               {([
                 { icon: Eye, title: 'Look at the bottom of your screen', text: <>You&apos;ll see a bar that says <b>&ldquo;…is sharing your screen&rdquo;</b>.</> },
-                { icon: EyeOff, title: 'Click the Hide button', text: <>This hides the bar so it doesn&apos;t cover the interview — click <b>Hide</b>, not Stop sharing.</> },
+                { icon: EyeOffAnimatedIcon, title: 'Click the Hide button', text: <>This hides the bar so it doesn&apos;t cover the interview — click <b>Hide</b>, not Stop sharing.</> },
                 { icon: MonitorCheck, title: 'Keep screen sharing ON', text: <>Hiding the bar only collapses it. Screen sharing will continue.</> },
                 { icon: ShieldCheck, title: 'Click Continue', text: <>We&apos;ll verify it and then start the interview.</> },
               ]).map(({ icon: StepIcon, title, text }, i) => (
@@ -3633,14 +3686,14 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             <button
               onClick={() => { handleVerifyShareBarAndStart(); }}
               disabled={shareBarChecking || startSubmitting}
-              className="w-full sm:w-auto flex-shrink-0 flex items-center justify-center gap-2 bg-gradient-to-r from-brand-blue to-brand-blue-2 hover:from-brand-blue-2 hover:to-brand-blue-2 text-white font-semibold py-2.5 px-5 rounded-lg transition-all text-sm disabled:opacity-70 disabled:cursor-not-allowed shadow-md shadow-brand-blue/20"
+              className="group w-full sm:w-auto flex-shrink-0 flex items-center justify-center gap-2 bg-gradient-to-r from-brand-blue to-brand-blue-2 hover:from-brand-blue-2 hover:to-brand-blue-2 text-white font-semibold py-2.5 px-5 rounded-lg transition-all text-sm disabled:opacity-70 disabled:cursor-not-allowed shadow-md shadow-brand-blue/20"
             >
               {startSubmitting ? (
                 <><Loader2 data-capture-decor className="w-4 h-4 animate-spin" />Starting Interview...</>
               ) : shareBarChecking ? (
                 <><Loader2 data-capture-decor className="w-4 h-4 animate-spin" />Checking…</>
               ) : (
-                <><CircleCheck data-capture-decor className="w-4 h-4" />I&apos;ve hidden it — Continue<ArrowRight data-capture-decor className="w-4 h-4" /></>
+                <><CircleCheck data-capture-decor className="w-4 h-4" />I&apos;ve hidden it — Start Interview<ArrowRight data-capture-decor className="w-4 h-4 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 group-hover:animate-[tf-arrow-nudge_1.2s_ease-in-out_0.3s_infinite] group-disabled:animate-none motion-reduce:transition-none motion-reduce:animate-none" /></>
               )}
             </button>
           </div>
@@ -3756,6 +3809,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           onInterviewComplete={() => {
             stopAndUploadScreenRecording();
             if (isFullscreen()) exitFullscreen().catch(() => {});
+            setSubmittedAt(Date.now());
             setStep('completed');
           }}
           onInterviewClosing={() => { interviewClosingRef.current = true; }}
@@ -3873,35 +3927,35 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   // Prominent RED terminal page. Sticky across reloads (see loadInterview) so
   // reopening the link keeps showing this — the candidate cannot restart.
   if (step === 'terminated') {
+    // Laid out like the assessment's terminated screen: candidate header, one
+    // card, the reason, the job, then what it means.
+    const job = interview?.jd_title || interview?.position;
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-destructive-subtle px-4">
-        <div className="bg-white rounded-2xl shadow-2xl border-2 border-destructive-line max-w-md w-full p-8 text-center">
-          <div className="w-20 h-20 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-6">
-            <AlertTriangle className="w-10 h-10 text-destructive" />
-          </div>
-          <h1 className="text-2xl font-bold text-destructive mb-3">Interview Terminated</h1>
-          <p className="text-gray-700 mb-3">
-            Your interview has been <span className="font-semibold text-destructive">ended</span> because you left
-            the interview screen (switching tabs, minimizing, pressing a shortcut key,
-            or exiting fullscreen is not allowed).
-          </p>
-          {interviewTerminatedReason && (
-            <div className="rounded-xl bg-destructive-subtle border border-destructive-line px-4 py-2.5 mb-3">
-              <p className="text-sm text-destructive">
-                Detected action: <span className="font-semibold">{terminationMessage(interviewTerminatedReason)}</span>
-              </p>
+      <div className="tf-pre-motion min-h-[100dvh] flex flex-col bg-gray-50">
+        <CandidateHeader />
+        <main className="flex-1 flex items-center justify-center p-4">
+          <div role="alert" className="max-w-xl w-full bg-white rounded-2xl shadow-sm border border-destructive/30 p-6 sm:p-8 text-center">
+            <div className="w-16 h-16 rounded-full bg-destructive-subtle flex items-center justify-center mx-auto mb-5">
+              <AlertTriangle className="w-8 h-8 text-destructive" aria-hidden="true" />
             </div>
-          )}
-          <p className="tf-body-secondary mb-4">
-            As required by the proctoring policy, you must remain on the interview page in
-            fullscreen for the entire session. This session has been recorded and flagged for review.
-          </p>
-          <div className="rounded-xl bg-destructive-subtle border border-destructive-line px-4 py-3">
-            <p className="text-sm font-semibold text-destructive">
-              The interview cannot be resumed or restarted.
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">Interview terminated</h1>
+            <p className="text-gray-600 mb-4">Your interview was ended because you left the interview screen.</p>
+            {interviewTerminatedReason && (
+              <p className="text-sm text-destructive font-medium mb-6">Reason: {terminationMessage(interviewTerminatedReason)}</p>
+            )}
+            {job && (
+              <dl className="mb-6 mx-auto max-w-sm rounded-xl border border-gray-100 p-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-left text-sm">
+                <dt className="text-gray-500">Job</dt>
+                <dd className="font-medium text-gray-900 truncate" title={job}>{job}</dd>
+              </dl>
+            )}
+            <p className="tf-body-muted">
+              Switching tabs, minimising, pressing a shortcut key or leaving fullscreen isn&apos;t allowed during the interview.
+              This session was recorded and flagged for review, and it can&apos;t be resumed or restarted.
+              Please contact the recruiter if you believe this was a mistake.
             </p>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
@@ -3910,6 +3964,9 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   const hasIntroVideo = !!interview?.introduction_video_url;
   // language_select is only shown when there are multiple languages AND none has been confirmed yet
   const hasLanguageSelect = availableLanguages.length > 1 && !interview?.selected_language;
+  // The stepper keeps the Language step once picked in this visit; navigation
+  // (PRE_STEPS / goBack) still skips it, so Back from Practice doesn't land on it.
+  const showLanguageStep = hasLanguageSelect || (availableLanguages.length > 1 && languagePickedHere);
 
   const PRE_STEPS: Step[] = [
     'consent', 'identity', 'system_check',
@@ -3922,12 +3979,18 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
   const stepLabels = [
     'Job Details & Consent', 'Identity', 'System Check',
     ...(hasIntroVideo ? ['Intro Video'] : []),
-    ...(hasLanguageSelect ? ['Language'] : []),
-    'Practice', 'Interview',
+    ...(showLanguageStep ? ['Language'] : []),
+    'Practice', 'Final setup', 'Interview',
   ];
 
   const totalSteps = stepLabels.length;
-  const currentStepNumber = (PRE_STEPS.indexOf(step as Step) + 1) || 1;
+  const STEPPER_STEPS: Step[] = [
+    'consent', 'identity', 'system_check',
+    ...(hasIntroVideo ? ['intro_video' as Step] : []),
+    ...(showLanguageStep ? ['language_select' as Step] : []),
+    'sample_practice',
+  ];
+  const currentStepNumber = (STEPPER_STEPS.indexOf(step as Step) + 1) || 1;
 
   // Navigation helpers (used by PreInterviewLayout back/next buttons when shown)
   const goBack = () => {
@@ -3971,6 +4034,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           jdExperienceMin={interview.jd_experience_min}
           jdExperienceMax={interview.jd_experience_max}
           duration={interview.duration_minutes}
+          expiresAt={interview.expires_at}
           interviewType={interview.interview_type}
           interviewMode={interview.interview_mode}
           totalQuestions={interview.total_questions}
@@ -4104,7 +4168,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
 
   if (step === 'sample_practice' && interview) {
     return (
-      <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false}>
+      <PreInterviewLayout {...layoutProps} showNext={false} showFooter={false} motion={false}>
         <StepSamplePractice
           token={token}
           onStartInterview={handleStartInterview}

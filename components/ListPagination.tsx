@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import FilterSelect from '@/components/ui/filter-select';
 import { IconButton } from '@/components/ui/icon-button';
 
@@ -86,6 +86,62 @@ function scrollContainerToList(container: HTMLElement) {
   container.scrollTo({ top: Math.max(0, anchorOffset - pinnedHeight), behavior: 'smooth' });
 }
 
+/** The nearest ancestor that actually scrolls (the dashboard's #main-content), else the page. */
+function scrollParentOf(el: HTMLElement): HTMLElement {
+  let p = el.parentElement;
+  while (p) {
+    const oy = window.getComputedStyle(p).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+    p = p.parentElement;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+}
+
+/**
+ * A page change keeps the reader where they are. While the next page loads the
+ * list is swapped for a shorter placeholder, which clamps the scroller upward
+ * and left the reader near the top. For a moment the bar is held at the same
+ * place on screen instead — so the new rows land under it — and the hold ends
+ * the moment the reader scrolls, touches or presses a key.
+ */
+function holdBarPosition(bar: HTMLElement) {
+  const scroller = scrollParentOf(bar);
+  const host = scroller === document.documentElement || scroller === document.scrollingElement ? document.body : scroller;
+  const savedTop = bar.getBoundingClientRect().top;
+  const originalHeight = scroller.scrollHeight;
+  const savedScroll = scroller.scrollTop;
+  // While the new page loads the list is shorter and the scroller could not stay
+  // this far down at all (the browser clamps it). An empty spacer at the end keeps
+  // the scrollable height until the rows are back.
+  const spacer = document.createElement('div');
+  spacer.setAttribute('aria-hidden', 'true');
+  spacer.style.cssText = 'flex:none;height:0;pointer-events:none';
+  host.appendChild(spacer);
+  const started = performance.now();
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+  events.forEach((e) => window.addEventListener(e, stop, { passive: true, capture: true }));
+  const finish = () => {
+    events.forEach((e) => window.removeEventListener(e, stop, { capture: true }));
+    spacer.remove();
+  };
+  const tick = () => {
+    if (stopped || !spacer.isConnected || performance.now() - started > 3000) { finish(); return; }
+    const natural = scroller.scrollHeight - spacer.offsetHeight;
+    spacer.style.height = `${Math.max(0, originalHeight - natural)}px`;
+    if (bar.isConnected) {
+      const drift = bar.getBoundingClientRect().top - savedTop;
+      if (Math.abs(drift) > 1) scroller.scrollTop += drift;
+    } else if (scroller.scrollTop < savedScroll - 1) {
+      // Some pages swap the whole list, bar included, for a loading state.
+      scroller.scrollTop = savedScroll;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 export default function ListPagination({
   currentPage,
   itemsPerPage,
@@ -102,6 +158,7 @@ export default function ListPagination({
 }: ListPaginationProps) {
   const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
   const safePage = Math.min(currentPage, totalPages);
+  const barRef = useRef<HTMLDivElement>(null);
 
   /* The clamp above is display-only — the parent still holds the old page.
      After the last row of the last page is deleted (or a filter shrinks the
@@ -145,8 +202,8 @@ export default function ListPagination({
     if (container) {
       // After the new page has rendered, so the measurement is of it.
       requestAnimationFrame(() => scrollContainerToList(container));
-    } else if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (barRef.current) {
+      holdBarPosition(barRef.current);
     }
   };
 
@@ -160,7 +217,7 @@ export default function ListPagination({
   };
 
   return (
-    <div className={shellClass}>
+    <div ref={barRef} className={shellClass}>
       <div className={`flex ${minimalOnMobile ? 'flex-row items-center justify-between' : 'flex-col sm:flex-row sm:items-center sm:justify-between'} ${compact ? 'gap-2' : 'gap-3'}`}>
         {/* On phones the bar stacks into rows, and the lower one (Go to /
             ‹ page ›) is centred — so the upper ones (Show / Showing) are centred

@@ -19,6 +19,7 @@ import { useEmbeddedWizard, useWizardRouter, useWizardSearchParams, WizardLayer 
 import {
   aiInterviewService,
   isJdDisabled,
+  isJdArchived,
   JD_DISABLED_ACTION_MESSAGE,
   isLiveConfigForJd,
   AINotConfiguredError,
@@ -39,7 +40,7 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/components/providers/AuthProvider';
 import PermissionLockedOverlay from '@/components/shared/PermissionLockedOverlay';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import AppModal from '@/components/ui/app-modal';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import FilterSelect from '@/components/ui/filter-select';
 import { getPriorityLabel } from '@/lib/constants/aiInterviewPriority';
@@ -62,6 +63,8 @@ import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { publishedJdToJob } from '@/lib/utils/publishedJdToJob';
 import { useJdLocations } from '@/hooks/useJdLocations';
 import { formatEmploymentType, formatIndustryType } from '@/lib/utils/jobOpeningDisplay';
+import JobVersionSwitcher, { type JobVersionOption } from '@/components/jobs/JobVersionSwitcher';
+import { useJobCandidateCountsFor } from '@/lib/hooks/useJobCandidateCounts';
 import {
   closestDuplicate,
   findInvalidSkillPunctuation,
@@ -730,9 +733,10 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
           /* Own right-aligned line below sm: beside the title the Weight label
              crowded into the subtitle column on a phone. */
           <div className="flex flex-wrap items-center justify-end gap-1.5 flex-shrink-0 w-full sm:w-auto">
-            <label className="tf-meta">Weight</label>
+            <label htmlFor={`${category}-skills-weight`} className="tf-meta">Weight</label>
             <div className="flex items-center">
               <input
+                id={`${category}-skills-weight`}
                 type="number"
                 min={10}
                 max={100}
@@ -761,6 +765,15 @@ function SkillSection({ title, subtitle, category, config, jdSkillNames, mode, q
       </div>
 
       <div className="p-4 space-y-4">
+
+        {/* What the Skill / Command type on each row means — said once, on the
+            first (Must-Have) section, from the rule below: a Command alone
+            can't be assessed as a competency. */}
+        {category === 'mth' && config.skills.length > 0 && (
+          <p className="tf-hint">
+            Type: <strong className="font-medium">Skill</strong> = an ability the AI assesses as a competency · <strong className="font-medium">Command</strong> = a specific command or tool, e.g. git rebase (not assessed on its own).
+          </p>
+        )}
 
         {/* Inline warning when all entries are Command — the
             interview needs at least one type "Skill" to assess as a competency. */}
@@ -1085,15 +1098,15 @@ function HRSection({
         <SectionHeader
           icon={Users}
           title="HR Round"
-          subtitle="Non-technical questions Bina asks alongside the technical rounds."
+          subtitle="Non-technical questions"
           leading={
             /* The switch's knob is positioned against this label, so the label
                itself carries no padding — an offset here moved the knob out of
                its own track. Vertical alignment lives on the wrapper. */
             <span className="flex items-center h-10 flex-shrink-0">
               <label className="relative inline-flex items-center cursor-pointer">
-                <input type="checkbox" checked={enabled} onChange={onToggle} className="sr-only peer" />
-                <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:bg-gradient-to-r peer-checked:from-brand-blue peer-checked:to-brand-blue-2 peer-checked:shadow-sm peer-checked:shadow-brand-blue/25 after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full" />
+                <input type="checkbox" checked={enabled} onChange={onToggle} aria-label="Include HR round" className="sr-only peer" />
+                <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-focus-visible:ring-2 peer-focus-visible:ring-brand-blue/40 peer-checked:bg-gradient-to-r peer-checked:from-brand-blue peer-checked:to-brand-blue-2 peer-checked:shadow-sm peer-checked:shadow-brand-blue/25 after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all motion-reduce:after:transition-none peer-checked:after:translate-x-full" />
               </label>
             </span>
           }
@@ -1117,9 +1130,10 @@ function HRSection({
         />
         {enabled && mode === 'flexible' && (
           <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
-            <label className="tf-meta">Weight</label>
+            <label htmlFor="hr-round-weight" className="tf-meta">Weight</label>
             <div className="flex items-center">
               <input
+                id="hr-round-weight"
                 type="number"
                 min={10}
                 max={100}
@@ -1418,13 +1432,24 @@ function HRSection({
 }
 
 
+/* Keyed by the job version: switching it in place (the JD card's Version
+   switch) loads that version fresh — rounds, skills and topics from its JD —
+   exactly as picking it in Select Job does. */
 export default function AIInterviewConfig() {
+  const jdId = useWizardSearchParams().get('jd_id');
+  return <AIInterviewConfigStep key={jdId ?? ''} />;
+}
+
+function AIInterviewConfigStep() {
   const router = useWizardRouter();
   const searchParams = useWizardSearchParams();
   /* Run inside the Create / Send AI Interview popup (AIInterviewWizardDialog). */
   const wizardNav = useEmbeddedWizard();
   const embedded = !!wizardNav;
   const jdId = searchParams.get('jd_id');
+  /* The JD card's assessed / interviewed badges — the counts Select Job's
+     card for this job shows. */
+  const jdCandidateCounts = useJobCandidateCountsFor(jdId ? [jdId] : []);
   const configId = searchParams.get('config_id'); // set when editing an existing config (any status)
   // Set when the flow was entered from a JD's Job Details page. Keeps the
   // breadcrumb anchored to that job instead of resetting to the AI Interviews
@@ -1444,6 +1469,8 @@ export default function AIInterviewConfig() {
   const inviteOriginQuery = inviteOrigin?.query ?? '';
 
   const [selectedJd, setSelectedJd] = useState<PublishedJD | null>(null);
+  /* The other versions of this job, for the JD card's Version switch. */
+  const [jobVersions, setJobVersions] = useState<JobVersionOption[]>([]);
   /* By the URL's id, not selectedJd's: the JD record's read starts with the
      page's first wave instead of after the JD list lands (selectedJd is only
      ever this same id). */
@@ -1809,6 +1836,36 @@ export default function AIInterviewConfig() {
         }
 
         setSelectedJd(jd);
+
+        /* This job's versions from the JD list in hand, on Select Job's
+           version-row rules: published only (the list holds no drafts;
+           Disabled / Archived are refused), and one AI interview per job
+           version — a version with one (draft included) is listed, disabled,
+           with the reason. An archived interview counts too: the guard above
+           would turn that version away. */
+        const withInterview = new Set(
+          [...(allConfigs?.live ?? []), ...(allConfigs?.archived ?? [])].map((c) => c.jd_id),
+        );
+        setJobVersions(
+          jdResult.items
+            .filter((v) => (v.job_id || v.id) === (jd.job_id || jd.id))
+            .map((v) => {
+              const versionNumber = v.version_number ?? v.current_version ?? 1;
+              const status = v.status ?? 'published';
+              return {
+                id: v.id,
+                versionNumber,
+                status,
+                /* Short, as the Assessment switch words them: the status is
+                   already beside the number ("v4 · Disabled"). */
+                disabledReason: isJdDisabled(status) || isJdArchived(status)
+                  ? 'not published'
+                  : v.has_config || v.has_published_config || withInterview.has(v.id)
+                    ? 'already has an AI interview'
+                    : null,
+              };
+            }),
+        );
 
         // Look for an existing config: specific config_id takes priority, then search drafts by jd_id
         let existingDraft: AIInterviewResponse | null = specificConfig;
@@ -2469,7 +2526,7 @@ export default function AIInterviewConfig() {
   const continueDisabledReason = (() => {
     if (savingDraft) return 'Saving draft…';
     if (mode === 'flexible' && !pctValid) return `Scoring weights must total 100% (currently ${totalPct}%).`;
-    if (hrPctInvalid) return 'HR weight must be at least 10% in Flexible mode.';
+    if (hrPctInvalid) return 'HR weight must be at least 10% in Conversational mode.';
     if (hrEnabled && hrSelectedIds.length === 0) {
       return 'HR round is enabled — please select HR questions to continue.';
     }
@@ -2480,7 +2537,7 @@ export default function AIInterviewConfig() {
       return `Please select exactly ${hrRequiredCount} HR question${hrRequiredCount !== 1 ? 's' : ''} (${hrSelectedIds.length} selected).`;
     }
     if (mth.skills.length === 0) {
-      return 'At least one Must-Have skill is required before generating clusters.';
+      return 'Add at least one Must-Have skill before continuing to Clusters.';
     }
     if (!mth.skills.some(s => (s.type ?? 'Skill') === 'Skill')) {
       return 'Must-Have must include at least one entry of type "Skill" (not just Commands).';
@@ -2502,7 +2559,7 @@ export default function AIInterviewConfig() {
     { includeLevel: true },
   ) || '';
   const clusterMaxCountSummary = [
-    `Must-to-Have: ${timedAllocation.mthMaxClusters}`,
+    `Must-Have Skills: ${timedAllocation.mthMaxClusters}`,
     ...(nth.enabled ? [`Nice-to-Have: ${timedAllocation.nthMaxClusters}`] : []),
   ].join(' | ');
 
@@ -3300,6 +3357,34 @@ export default function AIInterviewConfig() {
     return () => wizardNav.setCancelHandler(null);
   }, [wizardNav]);
 
+  /* ── Switching the job version in place (the JD card's Version switch) ──
+     Create only: once this step has a stored config (reopened, duplicated or
+     saved this visit) it stays on its version. The new version loads fresh
+     (the step is keyed by jd_id), so the form's edits go — the switch asks
+     first when there are any. */
+  const versionLockedReason = configId || loadedConfig || editingDuplicatedDraft
+    ? 'An existing AI interview stays on its version — create a new one for another version'
+    : undefined;
+  const formChanged = editBaselineRef.current !== null && editBaselineRef.current !== editSnapshot;
+  const switchJobVersion = (versionId: string) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('jd_id', versionId);
+    const href = `/recruitment/ai-interviews/jd-selection/ai-interview-config?${params.toString()}`;
+    /* In the popup: its own address, and its header's version. */
+    if (wizardNav) {
+      const next = jobVersions.find((v) => v.id === versionId);
+      if (next) wizardNav.setJobVersion(next.versionNumber);
+      router.replace(href);
+      return;
+    }
+    /* On the page: the Back trap above sits on top of this page's own entry.
+       Step off it first, then replace that entry — so the new version is what
+       a refresh loads and Back still leads where it did, not to the old one. */
+    isNavigatingRef.current = true;
+    window.addEventListener('popstate', () => router.replace(href), { once: true });
+    window.history.back();
+  };
+
   /* ── Loading / null guards ── */
   // `redirecting` keeps the loader up while the router navigates away (JD not
   // found, or the JD already has a live interview). Without it `finally` clears
@@ -3367,14 +3452,36 @@ export default function AIInterviewConfig() {
             width above the columns, where it reads as the page's subject
             rather than as the first setting. */}
         <div className="mb-5 tf-card-soft px-4 py-3.5">
-          {/* Stacks on phones: the summary takes the full card width and the
-              two actions sit in a row beneath it, instead of a column that
-              squeezed the summary beside it. */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          {/* Stacks below lg: the summary takes the full card width and the
+              actions (Version, View JD, Change JD) wrap in a row beneath it,
+              instead of a column that squeezed the summary beside it. */}
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <JobOpeningSummary job={{ ...publishedJdToJob(selectedJd), locations: selectedJdLocations ?? undefined }} mergeInfoRows />
+              {/* Drawn as Select Job draws this job's card (details, then
+                  By / Posted / Updated with the coloured count badges), and
+                  never scrolling: a long name ends in "…", full on hover. */}
+              <JobOpeningSummary
+                job={{
+                  ...publishedJdToJob(selectedJd),
+                  locations: selectedJdLocations ?? undefined,
+                  ...(jdId && jdCandidateCounts ? { assessed: jdCandidateCounts[jdId]?.assessed ?? 0, interviewed: jdCandidateCounts[jdId]?.interviewed ?? 0 } : {}),
+                }}
+                metaTruncate
+                coloredCountBadges
+                applicantsLabel="scored"
+              />
             </div>
-            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0 lg:flex-shrink-0">
+              {jdId && (
+                <JobVersionSwitcher
+                  versions={jobVersions}
+                  value={jdId}
+                  onChange={switchJobVersion}
+                  confirmReset={formChanged}
+                  lockedReason={versionLockedReason}
+                  className="max-w-full"
+                />
+              )}
               {jdId && (
                 <button
                   type="button"
@@ -3422,7 +3529,20 @@ export default function AIInterviewConfig() {
                   title="Interview Mode"
                   subtitle="Choose how the interview will be conducted"
                 />
-                <div className="tf-grid-2 mt-3">
+                <div
+                  className="tf-grid-2 mt-3"
+                  role="radiogroup"
+                  aria-label="Interview mode"
+                  onKeyDown={e => {
+                    /* Arrow keys move the choice between the two cards (roving tabIndex). */
+                    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                    e.preventDefault();
+                    const next = mode === 'fixed' ? 'flexible' : 'fixed';
+                    if (next === 'fixed') { setMode('fixed'); setBufferEnabled(false); }
+                    else setMode('flexible');
+                    e.currentTarget.querySelector<HTMLButtonElement>(`[data-mode="${next}"]`)?.focus();
+                  }}
+                >
                   {/* The two modes read as one choice: a radio dot, the mode's
                       name, what it does, then the per-round breakdown that
                       mode actually produces — so the split is visible before
@@ -3432,9 +3552,10 @@ export default function AIInterviewConfig() {
                       value: 'fixed' as const,
                       label: 'Timed Mode — 30 min',
                       recommended: true,
-                      description: 'Candidate responds within the allotted time. AI narration excluded.',
+                      description: 'Candidate responds within the allotted time. Time the AI spends speaking is not counted.',
+                      example: 'Example: the candidate hears a set number of questions and answers each one within its time limit.',
                       lines: [
-                        `Must-to-Have — ${timedQDist.mth} questions`,
+                        `Must-Have Skills — ${timedQDist.mth} questions`,
                         ...(nth.enabled ? [`Nice-to-Have — ${timedQDist.nth} questions`] : []),
                         ...(hrEnabled ? [`HR Round — ${timedQDist.hr} questions`] : []),
                       ],
@@ -3444,8 +3565,9 @@ export default function AIInterviewConfig() {
                       label: 'Conversational — 30 min',
                       recommended: false,
                       description: 'No per-question timer. AI adapts based on candidate responses.',
+                      example: 'Example: the candidate talks with the AI, and its next question follows from what they just said.',
                       lines: [
-                        `Must-to-Have — ${mth.percentage}% weight`,
+                        `Must-Have Skills — ${mth.percentage}% weight`,
                         ...(nth.enabled ? [`Nice-to-Have — ${nth.percentage}% weight`] : []),
                         ...(hrEnabled ? [`HR Round — ${hrPct}% weight`] : []),
                       ],
@@ -3458,6 +3580,8 @@ export default function AIInterviewConfig() {
                         type="button"
                         role="radio"
                         aria-checked={selected}
+                        tabIndex={selected ? 0 : -1}
+                        data-mode={option.value}
                         onClick={() => {
                           if (option.value === 'fixed') { setMode('fixed'); setBufferEnabled(false); }
                           else setMode('flexible');
@@ -3491,6 +3615,9 @@ export default function AIInterviewConfig() {
                         <p className={`text-xs ${selected ? 'text-gray-700' : 'text-gray-500'}`}>
                           {option.description}
                         </p>
+                        <p className={`tf-micro-hint ${selected ? 'text-gray-700' : 'text-gray-500'}`}>
+                          {option.example}
+                        </p>
                         <div className="space-y-1 mt-0.5">
                           {option.lines.map(line => (
                             <div
@@ -3508,6 +3635,12 @@ export default function AIInterviewConfig() {
                 </div>
 
                 {mode === 'flexible' && (
+                  <p className={`tf-hint mt-3 ${pctValid ? '' : 'text-destructive'}`}>
+                    Weights must add up to 100% (now {totalPct}%).
+                  </p>
+                )}
+
+                {mode === 'flexible' && (
                   <div className="flex items-center justify-between gap-3 pt-3 border-t border-gray-100">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -3523,11 +3656,12 @@ export default function AIInterviewConfig() {
                     <button
                       type="button"
                       onClick={() => setBufferEnabled(prev => !prev)}
-                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 focus-visible:ring-offset-1 ${
                         bufferEnabled ? 'bg-brand-blue shadow-sm shadow-brand-blue/25' : 'bg-gray-200'
                       }`}
                       role="switch"
                       aria-checked={bufferEnabled}
+                      aria-label="Add 5 min buffer time"
                     >
                       <span
                         className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
@@ -3545,7 +3679,7 @@ export default function AIInterviewConfig() {
               <SectionHeader
                 icon={Mic}
                 title="Speech-to-Text Model"
-                subtitle="Engine used to transcribe the candidate's spoken answers."
+                subtitle="How the candidate's spoken answers are turned into text."
               />
               <div className="flex items-center gap-2.5 flex-wrap">
                 <FilterSelect
@@ -3572,7 +3706,7 @@ export default function AIInterviewConfig() {
             </div>
 
             <SkillSection
-              title="Must-To-Have Skills"
+              title="Must-Have Skills"
               subtitle="The required skills for this role — the AI builds its technical questions from these."
               category="mth"
               config={mth}
@@ -3612,12 +3746,12 @@ export default function AIInterviewConfig() {
                         if (newNthEnabled) setNth(prev => ({ ...prev, percentage: newNth }));
                         setHrPct(newHr);
                       }
-                    }} className="sr-only peer" />
-                    <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:bg-gradient-to-r peer-checked:from-brand-blue peer-checked:to-brand-blue-2 peer-checked:shadow-sm peer-checked:shadow-brand-blue/25 after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full" />
+                    }} aria-label="Include Nice-to-Have skills" className="sr-only peer" />
+                    <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-focus-visible:ring-2 peer-focus-visible:ring-brand-blue/40 peer-checked:bg-gradient-to-r peer-checked:from-brand-blue peer-checked:to-brand-blue-2 peer-checked:shadow-sm peer-checked:shadow-brand-blue/25 after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all motion-reduce:after:transition-none peer-checked:after:translate-x-full" />
                   </label>
                   </span>
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-brand-cyan/10 ring-1 ring-brand-cyan/15 flex-shrink-0">
-                    <Sparkles className="w-5 h-5 text-brand-cyan" />
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-brand-blue/10 ring-1 ring-brand-blue/15 flex-shrink-0">
+                    <Sparkles className="w-5 h-5 text-brand-blue" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="tf-row-title tracking-tight">Nice-To-Have Skills</div>
@@ -3992,6 +4126,8 @@ export default function AIInterviewConfig() {
                   {/* One dropdown rather than a row of chips: the interview runs
                       in a single language, and a chip that could not be removed
                       read as a status rather than as the setting it is. */}
+                  {/* Only one language to choose from: plain text, not a one-item dropdown. */}
+                  {(CANDIDATE_LANGUAGES as readonly string[]).length > 1 ? (
                   <FilterSelect
                     value={availableLanguages[0] ?? CANDIDATE_LANGUAGES[0]}
                     onChange={v => setAvailableLanguages([v])}
@@ -3999,6 +4135,11 @@ export default function AIInterviewConfig() {
                     className="w-auto sm:w-auto max-w-full font-medium pl-3 sm:pl-3 pr-2.5 sm:pr-2.5 py-2 sm:py-2 rounded-lg sm:rounded-lg text-gray-900 min-w-0 sm:min-w-[180px]"
                     options={CANDIDATE_LANGUAGES.map(lang => ({ value: lang, label: lang }))}
                   />
+                  ) : (
+                    <p className="text-sm text-gray-900">
+                      Interview language: <span className="font-medium">{availableLanguages[0] ?? CANDIDATE_LANGUAGES[0]}</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -4022,9 +4163,10 @@ export default function AIInterviewConfig() {
                         type="checkbox"
                         checked={environmentVerificationEnabled}
                         onChange={e => setEnvironmentVerificationEnabled(e.target.checked)}
+                        aria-label="Enable QR Verification"
                         className="sr-only peer"
                       />
-                      <div className="relative w-9 h-5 bg-gray-200 rounded-full peer peer-checked:bg-gradient-to-r peer-checked:from-brand-blue peer-checked:to-brand-blue-2 peer-checked:shadow-sm peer-checked:shadow-brand-blue/25 after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full" />
+                      <div className="relative w-9 h-5 bg-gray-200 rounded-full peer peer-focus-visible:ring-2 peer-focus-visible:ring-brand-blue/40 peer-checked:bg-gradient-to-r peer-checked:from-brand-blue peer-checked:to-brand-blue-2 peer-checked:shadow-sm peer-checked:shadow-brand-blue/25 after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all motion-reduce:after:transition-none peer-checked:after:translate-x-full" />
                     </label>
                   </div>
                 </div>
@@ -4142,7 +4284,7 @@ export default function AIInterviewConfig() {
                         </thead>
                         <tbody>
                           <tr className="border-b border-gray-50">
-                            <td className="tf-td text-gray-600">Must-to-Have</td>
+                            <td className="tf-td text-gray-600">Must-Have Skills</td>
                             <td className="tf-td text-right font-semibold text-gray-900">{timedQDist.mth}</td>
                             <td className="tf-td text-right font-semibold text-gray-900">{timedAllocation.mthMaxClusters}</td>
                             <td className="tf-td text-right font-semibold text-gray-900">{fixedMthMin}m</td>
@@ -4159,7 +4301,7 @@ export default function AIInterviewConfig() {
                             <tr>
                               <td className="tf-td text-gray-600">HR Round</td>
                               <td className="tf-td text-right font-semibold text-gray-900">{timedQDist.hr}</td>
-                              <td className="tf-td text-right text-gray-400">—</td>
+                              <td className="tf-td text-right text-gray-500">—</td>
                               <td className="tf-td text-right font-semibold text-gray-900">{fixedHrMin}m</td>
                             </tr>
                           )}
@@ -4180,7 +4322,7 @@ export default function AIInterviewConfig() {
                       </span>
                     </div>
                     {[
-                      { label: 'Must-to-Have', pct: mth.percentage, color: 'bg-brand-blue' },
+                      { label: 'Must-Have Skills', pct: mth.percentage, color: 'bg-brand-blue' },
                       ...(nth.enabled ? [{ label: 'Nice-to-Have', pct: nth.percentage, color: 'bg-brand-cyan' }] : []),
                       ...(hrEnabled ? [{ label: 'HR Round', pct: hrPct, color: 'bg-brand-orange' }] : []),
                     ].map(({ label, pct, color }) => (
@@ -4220,7 +4362,7 @@ export default function AIInterviewConfig() {
                           </thead>
                           <tbody>
                             <tr className="border-b border-gray-50">
-                              <td className="tf-td text-gray-600">Must-to-Have</td>
+                              <td className="tf-td text-gray-600">Must-Have Skills</td>
                               <td className="tf-td text-right font-semibold text-gray-900">{effectiveMthMax}</td>
                               <td className="tf-td text-right font-semibold text-gray-900">~{flexMthMin} min</td>
                             </tr>
@@ -4234,21 +4376,21 @@ export default function AIInterviewConfig() {
                             {hrEnabled && (
                               <tr className={bufferEnabled ? 'border-b border-gray-50' : ''}>
                                 <td className="tf-td text-gray-600">HR Round</td>
-                                <td className="tf-td text-right text-gray-400">—</td>
+                                <td className="tf-td text-right text-gray-500">—</td>
                                 <td className="tf-td text-right font-semibold text-gray-900">~{flexHrMin} min</td>
                               </tr>
                             )}
                             {bufferEnabled && (
                               <tr className="border-b border-gray-50 bg-brand-blue/5">
                                 <td className="tf-td text-brand-blue font-medium">Buffer Time</td>
-                                <td className="tf-td text-right text-gray-400">—</td>
+                                <td className="tf-td text-right text-gray-500">—</td>
                                 <td className="tf-td text-right font-semibold text-brand-blue">+5 min</td>
                               </tr>
                             )}
                             {bufferEnabled && (
                               <tr className="bg-slate-50">
                                 <td className="tf-td text-gray-700 font-semibold">Max</td>
-                                <td className="tf-td text-right text-gray-400">—</td>
+                                <td className="tf-td text-right text-gray-500">—</td>
                                 <td className="tf-td text-right font-bold text-gray-900">35 min</td>
                               </tr>
                             )}
@@ -4356,11 +4498,31 @@ export default function AIInterviewConfig() {
               </div>
             </>
           );
+          /* Visible on every device (the hover bubble above is not reachable
+             by touch): why Continue is disabled, or else what comes next. */
+          const continueStatus = (
+            <p
+              role="status"
+              className={`tf-hint flex items-start gap-1.5 ${canContinueToClusters ? '' : 'text-warning'}`}
+            >
+              {!canContinueToClusters && <AlertCircle aria-hidden className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />}
+              {canContinueToClusters
+                ? 'Next, the AI builds Clusters — groups of related skills it writes the interview questions from.'
+                : continueDisabledReason}
+            </p>
+          );
           if (embedded) {
             return (
               <>
                 {wizardNav?.footerStartEl && createPortal(leaveActions, wizardNav.footerStartEl)}
-                {wizardNav?.footerEndEl && createPortal(advanceActions, wizardNav.footerEndEl)}
+                {wizardNav?.footerEndEl && createPortal(
+                  <>
+                    {advanceActions}
+                    {/* Own line above the buttons (phones: the footer is column-reversed). */}
+                    <div className="basis-full max-sm:order-last sm:order-first sm:text-right">{continueStatus}</div>
+                  </>,
+                  wizardNav.footerEndEl,
+                )}
               </>
             );
           }
@@ -4371,42 +4533,39 @@ export default function AIInterviewConfig() {
               <div className="flex items-center max-sm:items-stretch sm:justify-start gap-2 max-sm:*:flex-1 max-sm:*:justify-center">
                 {leaveActions}
               </div>
-              <div className="flex flex-row items-stretch sm:items-center gap-2">
-                {advanceActions}
+              <div className="flex flex-col gap-1.5">
+                {continueStatus}
+                <div className="flex flex-row items-stretch sm:items-center gap-2">
+                  {advanceActions}
+                </div>
               </div>
             </div>
           );
         })()}
       </div>
 
-      <Dialog open={showVideoPreview} onOpenChange={setShowVideoPreview}>
-        <DialogContent className="sm:max-w-2xl p-0 overflow-hidden">
-          <DialogHeader className="px-4 pt-4 pb-2 bg-gray-50 border-b border-gray-100">
-            <div className="flex items-center gap-2">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-brand-blue/10 ring-1 ring-brand-blue/15">
-                <Video className="w-5 h-5 text-brand-blue" />
-              </div>
-              <div>
-                <DialogTitle className="text-sm font-semibold tracking-tight">Video Preview</DialogTitle>
-                <DialogDescription className="tf-meta">Introduction video for candidates</DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-          <div className="px-4 pb-4">
-            <div className="rounded-lg overflow-hidden bg-black aspect-video">
-              {showVideoPreview && videoPreviewSrc && (
-                <video
-                  key={videoPreviewSrc}
-                  controls
-                  autoPlay
-                  className="w-full h-full object-contain"
-                  ref={el => { if (el) { el.src = videoPreviewSrc; el.load(); el.play().catch(() => {}); } }}
-                />
-              )}
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AppModal
+        open={showVideoPreview}
+        onCancel={() => setShowVideoPreview(false)}
+        size="md"
+        mobileSheet
+        closeButton
+        title="Video Preview"
+        subtitle="Introduction video for candidates"
+        icon={<Video className="w-5 h-5" />}
+      >
+        <div className="rounded-lg overflow-hidden bg-black aspect-video">
+          {showVideoPreview && videoPreviewSrc && (
+            <video
+              key={videoPreviewSrc}
+              controls
+              autoPlay
+              className="w-full h-full object-contain"
+              ref={el => { if (el) { el.src = videoPreviewSrc; el.load(); el.play().catch(() => {}); } }}
+            />
+          )}
+        </div>
+      </AppModal>
 
       {jdViewOpen && jdId && (
         <WizardLayer>

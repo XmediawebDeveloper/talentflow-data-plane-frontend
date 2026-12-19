@@ -9,6 +9,7 @@ import type { ActivityItemLine } from '@/components/activities/ActivityHistoryLi
 import AppModal from '@/components/ui/app-modal';
 import { bulkInviteService } from '@/lib/services/bulkInviteService';
 import { scoringService } from '@/lib/services/scoringService';
+import { pollBackoffDelay, shouldStopPolling } from '@/lib/utils/pollBackoff';
 import { useBulkInviteActions } from '@/components/bulk-invite/useBulkInviteActions';
 import { inviteStateOf, inviteVersionOf } from '@/components/bulk-invite/BulkInviteProgressIndicator';
 import { bulkInviteNeedsLook, formatTimeLeft, isBulkInviteActive } from '@/lib/services/bulkInviteService';
@@ -45,6 +46,7 @@ const BulkScoringProgressModal = dynamic(() => import('@/components/BulkScoringP
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Collapse } from '@/components/ui/collapse';
 
 /** One candidate's scorecard: the job page's Scored Resumes tab, opened on that resume. */
 export const scorecardUrl = (jobId: string, resumeId: string) =>
@@ -97,9 +99,6 @@ export default function GlobalScoringProgressIndicator() {
     })),
   [feedItems, localMatchJds, router, feedDismiss]);
   const dockTasks = useMemo(() => [...externalTasks, ...feedTasks], [externalTasks, feedTasks]);
-  /* TEMP diagnostics (cross-device icon): what the corner has, on every change. */
-  const diag = `scoring=${activeScoringJobs.length} invites=${invite?.jobs.length ?? 0}(widget=${invite?.widget}, dismissed=${invite?.jobs.filter(j => j.dismissed).length ?? 0}) feed=${feedItems?.length ?? 0}(synced=${!!feed?.syncedFor}, rows=${feedTasks.length}) inPage=${externalTasks.length} panelOpen=${isMainPanelOpen}`;
-  useEffect(() => { console.log('[ActivityDock]', diag); }, [diag]);
 
   /* Invite sends in the background: not removed, not open in their own popup —
      unless the recruiter closed them all (widget 'hidden'). */
@@ -283,16 +282,23 @@ export default function GlobalScoringProgressIndicator() {
   useEffect(() => { applyRef.current = applyBatchStatus; });
   useEffect(() => {
     if (!followed.length) return;
+    const retry: Record<string, { failures: number; nextAt: number }> = {};
     const t = setInterval(() => {
       followed.forEach(jobId => {
         const job = jobsRef.current.find(j => j.jobId === jobId);
         if (!job?.batchId) { setFollowed(f => f.filter(x => x !== jobId)); return; }
+        if (Date.now() < (retry[jobId]?.nextAt ?? 0)) return;
         scoringService.getBatchStatus(job.batchId)
           .then(status => {
+            delete retry[jobId];
             applyRef.current(job, status);
             if ((status.queued ?? 0) === 0 && (status.processing ?? 0) === 0) setFollowed(f => f.filter(x => x !== jobId));
           })
-          .catch(() => { /* next tick tries again */ });
+          .catch(error => {
+            const failures = (retry[jobId]?.failures ?? 0) + 1;
+            if (shouldStopPolling(error, failures)) { setFollowed(f => f.filter(x => x !== jobId)); return; }
+            retry[jobId] = { failures, nextAt: Date.now() + pollBackoffDelay(3000, failures) };
+          });
       });
     }, 3000);
     return () => clearInterval(t);
@@ -376,7 +382,7 @@ export default function GlobalScoringProgressIndicator() {
           if (job.completed > 0 && job.failed === 0) { openResults(job); return; }
           // Failures: that run's own popup, to review / re-score them.
           forgetRunReturn();
-          if (onRestorePanel) onRestorePanel(); else setModalJobId(job.jobId);
+          if (!onRestorePanel?.(job.jobId)) setModalJobId(job.jobId);
         };
         const action = { label: 'View', onClick: view };
         if (job.completed > 0 && job.failed === 0) {
@@ -471,7 +477,9 @@ export default function GlobalScoringProgressIndicator() {
   }, [inviteWidget, setInviteWidget]);
 
   // Nothing tracked anywhere: no dock (an invite cancel confirm may still be open).
-  if (activeScoringJobs.length === 0 && inviteJobs.length === 0 && dockTasks.length === 0) {
+  // An open Overall Activity stays, though — hiding its last dock row from
+  // inside it must not make the popup vanish mid-use.
+  if (activeScoringJobs.length === 0 && inviteJobs.length === 0 && dockTasks.length === 0 && overviewKind === null) {
     return <>{inviteActions.cancelDialog}</>;
   }
 
@@ -545,13 +553,14 @@ export default function GlobalScoringProgressIndicator() {
   /* An invite send is "running" while it sends, waits, is paused or stalled. */
   const inviteRunning = (j: TrackedBulkInvite) => isBulkInviteActive(j) || j.status === 'paused' || !!j.stalled;
 
-  /* Open one run's own popup: the page that owns it reopens it in place;
-     anywhere else this widget builds it from the context. */
+  /* Open one run's own popup: the page that owns THIS run reopens it in
+     place; otherwise (another run, or no page) this widget builds it from
+     the context. */
   const openRun = (job: ScoringJob) => {
     setListOpen(false);
     setBackToOverview(null);
     forgetRunReturn();
-    if (onRestorePanel) { onRestorePanel(); return; }
+    if (onRestorePanel?.(job.jobId)) return;
     setModalJobId(job.jobId);
   };
 
@@ -651,7 +660,7 @@ export default function GlobalScoringProgressIndicator() {
   const running = items.filter(i => i.running);
   const measured = running.filter(i => !i.indeterminate);
   const overallProgress = running.length
-    ? (measured.length ? Math.round(measured.reduce((n, i) => n + i.pct, 0) / measured.length) : 0)
+    ? (measured.length ? Math.min(99, Math.round(measured.reduce((n, i) => n + i.pct, 0) / measured.length)) : 0)
     : 100;
   const finishedScoring = activeScoringJobs.filter(isRunDone);
   const finishedInvites = inviteJobs.filter(j => !inviteRunning(j));
@@ -899,11 +908,14 @@ export default function GlobalScoringProgressIndicator() {
   const ungrouped = visibleItems.filter(i => i.kind === null);
 
   const expanded = listOpen;
-  const widgetHint = !widgetHintSeen && !expanded && (
+  /* No items: only Overall Activity is open (see the early return above) —
+     no list, round button or hint under it. */
+  const hasDock = items.length > 0;
+  const widgetHint = hasDock && !widgetHintSeen && !expanded && (
     <div
       role="note"
       data-activity-layer=""
-      className={`fixed bottom-[4.25rem] ${rightCls} z-40 w-52 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-[11px] text-[var(--accent-foreground)] shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-300`}
+      className={`fixed bottom-[4.25rem] ${rightCls} z-40 w-52 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-[11px] text-[var(--accent-foreground)] shadow-xl animate-in fade-in slide-in-from-bottom-2 duration-300 motion-reduce:animate-none`}
     >
       <p>Your scoring, invites and AI matching keep running here. Click to see them all.</p>
       <button type="button" onClick={dismissWidgetHint} className="mt-1 text-[10px] font-semibold text-brand-cyan hover:underline">
@@ -917,6 +929,7 @@ export default function GlobalScoringProgressIndicator() {
     <>
       {widgetHint}
 
+      {hasDock && <>
       {/* The list — "My Activities": one row per task (scoring run, invite
           send, AI Talent Match), each with its progress, counts and actions. */}
       {/* Always mounted so it can animate both ways: it grows out of the
@@ -968,7 +981,7 @@ export default function GlobalScoringProgressIndicator() {
                 ))}
               </div>
               {items.length >= 10 && (
-                <label className="flex h-6 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-1.5">
+                <label className="flex h-6 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-1.5 focus-within:ring-2 focus-within:ring-brand-blue/40">
                   <Search className="h-3 w-3 shrink-0 text-[var(--muted-foreground)]" />
                   <input value={dockQuery} onChange={e => setDockQuery(e.target.value)} placeholder="Search JD ID / name…" aria-label="Search activities"
                     className="w-full bg-transparent text-[10px] outline-none placeholder:text-[var(--text-muted)]" />
@@ -985,7 +998,7 @@ export default function GlobalScoringProgressIndicator() {
               if (group.length < 2) return group.map(i => i.node);
               const rows = group.flatMap(i => (i.row ? [i.row] : []));
               const sum = rows.reduce((s, r) => ({ total: s.total + r.total, queue: s.queue + r.queue, done: s.done + r.done, failed: s.failed + r.failed }), { total: 0, queue: 0, done: 0, failed: 0 });
-              const pct = sum.total > 0 ? Math.round(((sum.total - sum.queue) / sum.total) * 100) : 0;
+              const pct = sum.total > 0 ? Math.min(sum.queue ? 99 : 100, Math.round(((sum.total - sum.queue) / sum.total) * 100)) : 0;
               const groupRunning = group.filter(i => i.running).length;
               const tone: keyof typeof BADGE_TONE = groupRunning ? 'run' : group.some(i => i.look) ? 'warn' : 'ok';
               const isOpen = !!query || (groupOpen[kind] ?? groupRunning > 0);
@@ -1001,14 +1014,14 @@ export default function GlobalScoringProgressIndicator() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <p className="flex-1 truncate text-[9px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{am.label} · {group.length} jobs</p>
+                          <p className="flex-1 truncate text-2xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{am.label} · {group.length} jobs</p>
                           <span className={`${BADGE_SM} ring-1 ${BADGE_TONE[tone]}`}>
                             {groupRunning ? `${groupRunning} running` : tone === 'warn' ? 'Need a look' : 'Done'}
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                           <div className="h-1.5 w-10 sm:w-14 shrink-0 overflow-hidden rounded-full bg-[var(--border-dark)]">
-                            <div className={`h-full rounded-full transition-[width] duration-500 ${BAR_TONE[tone]}`} style={{ width: `${pct}%` }} />
+                            <div className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${BAR_TONE[tone]}`} style={{ width: `${pct}%` }} />
                           </div>
                           <span className={`${META_SM} tabular-nums shrink-0 font-medium`}>{pct}%</span>
                           <p className={`${META_SM} min-w-0 flex-1 basis-20 truncate`}>
@@ -1028,7 +1041,7 @@ export default function GlobalScoringProgressIndicator() {
                       </div>
                     </div>
                   </div>
-                  {isOpen && (
+                  <Collapse open={isOpen}>
                     <ul className="space-y-1.5 border-t border-[var(--border)] bg-[var(--muted)] p-1.5">
                       {shown.map(i => i.node)}
                       {group.length > shown.length && (
@@ -1039,7 +1052,7 @@ export default function GlobalScoringProgressIndicator() {
                         </li>
                       )}
                     </ul>
-                  )}
+                  </Collapse>
                 </li>
               );
             })}
@@ -1049,7 +1062,7 @@ export default function GlobalScoringProgressIndicator() {
             )}
           </ul>
           <footer className="flex items-center justify-between border-t border-[var(--border-dark)] bg-[var(--surface)] px-2.5 py-1">
-            <span className="text-[9px] text-[var(--text-muted)]">Keeps running even if you change pages.</span>
+            <span className="text-2xs text-[var(--text-muted)]">Keeps running even if you change pages.</span>
             {(finishedScoring.length > 0 || finishedInvites.length > 0 || finishedFeedTasks.length > 0 || finishedExternal.length > 0) && (
               <button
                 type="button"
@@ -1093,7 +1106,7 @@ export default function GlobalScoringProgressIndicator() {
            check when done (the Lottie drew a third circle inside the ring,
            tiny and soft at 1x). The pulse only while something runs. The
            count badge sits on the button's corner, off the ring. */
-        className={`fixed bottom-6 ${rightCls} z-40 h-10 w-10 rounded-full p-[3px] shadow-lg transition-[scale,box-shadow,background] duration-200 ease-out hover:scale-105 active:scale-95 animate-in zoom-in ${runningCount ? 'shadow-brand-blue/30' : 'shadow-success/30'} ${!expanded && runningCount ? 'tf-call-ring' : ''}`}
+        className={`fixed bottom-6 ${rightCls} z-40 h-10 w-10 rounded-full p-[3px] shadow-lg transition-[scale,box-shadow,background] duration-200 ease-out hover:scale-105 active:scale-95 animate-in zoom-in motion-reduce:animate-none motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:active:scale-100 ${runningCount ? 'shadow-brand-blue/30' : 'shadow-success/30'} ${!expanded && runningCount ? 'tf-call-ring' : ''}`}
         style={{ background: runningCount
           ? `conic-gradient(var(--brand-blue) ${overallProgress * 3.6}deg, var(--border-dark) 0deg)`
           : 'var(--success)' }}
@@ -1103,13 +1116,14 @@ export default function GlobalScoringProgressIndicator() {
             ? <span className="text-[10px] font-bold leading-none tabular-nums text-brand-blue">{overallProgress}%</span>
             : <Check className="h-[18px] w-[18px] text-success" strokeWidth={3} />}
         </span>
-        <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-blue px-1 text-[9px] font-bold leading-none tabular-nums text-white ring-2 ring-[var(--background)]">
+        <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-blue px-1 text-2xs font-bold leading-none tabular-nums text-white ring-2 ring-[var(--background)]">
           {items.length}
         </span>
         {lookCount > 0 && (
           <span aria-hidden className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-warning-strong ring-2 ring-[var(--background)]" />
         )}
       </button>
+      </>}
 
       <ActivitiesOverviewModal
         open={overviewKind !== null}
@@ -1154,8 +1168,8 @@ export default function GlobalScoringProgressIndicator() {
 
 /* Badge tones, the same for every kind of task. */
 /* Compact sizes for everything in the list. */
-const CHIP_SM = '!text-[9px] !px-1 !py-0 !gap-0.5';
-const BADGE_SM = 'tf-badge !text-[9px] !px-1 !py-0 !gap-0.5 [&_svg]:!h-2 [&_svg]:!w-2';
+const CHIP_SM = '!text-2xs !px-1 !py-0 !gap-0.5';
+const BADGE_SM = 'tf-badge !text-2xs !px-1 !py-0 !gap-0.5 [&_svg]:!h-2 [&_svg]:!w-2';
 const BTN_SM = '!h-5 !px-1.5 !text-[10px] !gap-0.5 !rounded-md [&_svg]:!h-2.5 [&_svg]:!w-2.5';
 const META_SM = 'text-[10px] text-[var(--muted-foreground)]';
 
@@ -1248,7 +1262,7 @@ function TaskRow({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="flex-1 truncate text-[9px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{m.label}</p>
+            <p className="flex-1 truncate text-2xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">{m.label}</p>
             {badge}
           </div>
           {job}
@@ -1258,8 +1272,8 @@ function TaskRow({
           <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <div className="h-1.5 w-10 sm:w-14 shrink-0 overflow-hidden rounded-full bg-[var(--border-dark)]">
               {pct === null
-                ? <div className={`h-full w-1/2 rounded-full animate-pulse ${barTone}`} />
-                : <div className={`h-full rounded-full transition-[width] duration-500 ${barTone}`} style={{ width: `${pct}%` }} />}
+                ? <div className={`h-full w-1/2 rounded-full animate-pulse motion-reduce:animate-none ${barTone}`} />
+                : <div className={`h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none ${barTone}`} style={{ width: `${pct}%` }} />}
             </div>
             {pct !== null && <span className={`${META_SM} tabular-nums shrink-0 font-medium`}>{pct}%</span>}
             {/* In brackets after the %: "100% (1,234 invited)", "(2 scored)". */}
@@ -1278,10 +1292,10 @@ function TaskRow({
 function JobLine({ code, name, version, onOpen, title, after }: { code?: string | null; name: string; version?: number | null; onOpen: () => void; title: string; after?: React.ReactNode }) {
   return (
     <button type="button" onClick={onOpen} className="mt-0.5 flex max-w-full items-center gap-1 text-left hover:text-brand-blue" title={title}>
-      {code && <JobIdBadge className="inline-flex h-3.5 items-center flex-shrink-0 !px-1 !text-[9px]">{code}</JobIdBadge>}
+      {code && <JobIdBadge className="inline-flex h-3.5 items-center flex-shrink-0 !px-1 !text-2xs">{code}</JobIdBadge>}
       <span className="truncate text-[11px] font-medium text-[var(--text-primary)] hover:underline">{name}</span>
       {version != null && version > 0 && (
-        <span className="px-1 rounded font-semibold text-[9px] leading-[14px] text-brand-blue bg-brand-blue/10 ring-1 ring-brand-blue/20 flex-shrink-0">v{version}</span>
+        <span className="px-1 rounded font-semibold text-2xs leading-[14px] text-brand-blue bg-brand-blue/10 ring-1 ring-brand-blue/20 flex-shrink-0">v{version}</span>
       )}
       {after}
     </button>
@@ -1312,9 +1326,22 @@ function RunRow({
   onClear: () => void;
 }) {
   const isComplete = job.queued === 0 && job.processing === 0;
-  const pct = job.total > 0 ? Math.round((settled / job.total) * 100) : 0;
+  // 99% until nothing is left queued / processing — 199/200 never reads 100%.
+  const pct = job.total > 0 ? Math.min(isComplete ? 100 : 99, Math.round((settled / job.total) * 100)) : 0;
   const exact = job.items.filter(item => item.matchResult === 'Exact Match').length;
   const cancelled = job.items.filter(item => item.status === 'Cancelled').length;
+  /* Time left, like an invite send's: the pace so far (settled rows since the
+     run started) over what is still queued / processing. Re-read every 15s. */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (isComplete) return;
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, [isComplete]);
+  const elapsedSec = (now - (new Date(job.startedAt).getTime() || now)) / 1000;
+  const timeLeft = !isComplete && settled > 0 && elapsedSec > 0
+    ? formatTimeLeft((elapsedSec / settled) * (job.queued + job.processing))
+    : null;
 
   // Surface *why* it failed instead of just a count — a missing API key and a
   // transient network error need different reactions from the user.
@@ -1325,15 +1352,17 @@ function RunRow({
       : firstFailureReason
     : undefined;
 
+  // Every resume cancelled (none scored, none failed): a neutral Cancelled, not a green Complete.
   const tone: keyof typeof BADGE_TONE = !isComplete ? 'run'
     : job.completed === 0 && job.failed > 0 ? 'bad'
-    : job.failed > 0 ? 'warn' : 'ok';
-  const label = !isComplete ? 'Running' : tone === 'bad' ? 'Failed' : tone === 'warn' ? 'Done with failures' : 'Complete';
+    : job.failed > 0 ? 'warn'
+    : job.completed === 0 && cancelled > 0 ? 'wait' : 'ok';
+  const label = !isComplete ? 'Running' : tone === 'bad' ? 'Failed' : tone === 'warn' ? 'Done with failures' : tone === 'wait' ? 'Cancelled' : 'Complete';
   const meta = useJdMeta(job.jobId, !job.jobCode || job.jobVersion == null);
   const code = job.jobCode || meta?.code;
   const version = job.jobVersion ?? meta?.version;
   const countsTitle = [
-    isComplete ? `${n(job.completed)} scored` : `${n(settled)}/${n(job.total)} processed`,
+    isComplete ? `${n(job.completed)} scored` : `${n(settled)}/${n(job.total)} processed${timeLeft ? ` · ${timeLeft}` : ''}`,
     exact > 0 && `${n(exact)} Exact`,
     job.failed > 0 && `${n(job.failed)} failed`,
     cancelled > 0 && `${n(cancelled)} cancelled`,
@@ -1346,7 +1375,7 @@ function RunRow({
       job={<JobLine code={code} name={job.jobTitle} version={version} onOpen={onOpen} title="Open this run's progress" />}
       countsTitle={countsTitle}
       counts={<>
-        {isComplete ? <span className={COUNT_TEXT}>{n(job.completed)} scored</span> : <span className={COUNT_TEXT}>{n(settled)}/{n(job.total)} processed</span>}
+        {isComplete ? <span className={COUNT_TEXT}>{n(job.completed)} scored</span> : <span className={COUNT_TEXT}>{n(settled)}/{n(job.total)} processed{timeLeft ? ` · ${timeLeft}` : ''}</span>}
         {exact > 0 && <> · {n(exact)} Exact</>}
         {job.failed > 0 && <span className="text-destructive"> · {n(job.failed)} failed</span>}
         {cancelled > 0 && <span className="text-warning-strong"> · {n(cancelled)} cancelled</span>}
@@ -1387,9 +1416,9 @@ function InviteRow({
   const active = isBulkInviteActive(job);
   const canManage = job.can_manage !== false;
   const finished = !active && job.status !== 'paused' && !job.stalled;
-  const pct = job.total > 0 ? Math.round((job.processed / job.total) * 100) : 0;
+  const pct = job.total > 0 ? Math.min(finished ? 100 : 99, Math.round((job.processed / job.total) * 100)) : 0;
   const timeLeft = active && !job.stalled && (job.is_sending !== false || job.waiting_turn) ? formatTimeLeft(job.eta_seconds) : null;
-  const doneWord = job.mode === 'resend' ? 'new links' : 'invited';
+  const doneWord = job.mode === 'resend' ? 'new links' : job.mode === 'reshare' ? 're-shared' : 'invited';
   /* The assessment / AI interview version sent (the JD's own version is on the JD chip). */
   const moduleVersion = inviteVersionOf(job);
   const countsTitle = [
@@ -1412,8 +1441,8 @@ function InviteRow({
           title="Open this send's results"
           after={moduleVersion ? (
             interview
-              ? <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded px-1 text-[9px] leading-[14px] font-semibold tabular-nums ring-1 text-[var(--info-strong)] bg-[var(--info-subtle)] ring-[var(--info-line)]">AI Interview V{moduleVersion}</span>
-              : <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded px-1 text-[9px] leading-[14px] font-semibold tabular-nums ring-1 text-brand-cyan bg-brand-cyan/10 ring-brand-cyan/20">Assessment V{moduleVersion}</span>
+              ? <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded px-1 text-2xs leading-[14px] font-semibold tabular-nums ring-1 text-[var(--info-strong)] bg-[var(--info-subtle)] ring-[var(--info-line)]">AI Interview V{moduleVersion}</span>
+              : <span className="inline-flex shrink-0 whitespace-nowrap items-center rounded px-1 text-2xs leading-[14px] font-semibold tabular-nums ring-1 text-brand-cyan bg-brand-cyan/10 ring-brand-cyan/20">Assessment V{moduleVersion}</span>
           ) : undefined}
         />
       }
@@ -1450,13 +1479,13 @@ function InviteRow({
 function MatchRow({ task, onOpen }: { task: ExternalBackgroundTask; onOpen: () => void }) {
   const upload = task.kind === 'resume-upload';
   const finished = task.done || !!task.failed;
-  const pct = !finished && task.indeterminate ? null : Math.round(task.done ? 100 : task.pct);
+  const pct = !finished && task.indeterminate ? null : task.done ? 100 : Math.min(99, Math.round(task.pct));
   return (
     <TaskRow
       module={upload ? 'upload' : 'match'}
       badge={
         <span className={`${BADGE_SM} ring-1 ${task.failed ? BADGE_TONE.bad : task.done ? BADGE_TONE.ok : BADGE_TONE.run}`}>
-          {task.failed ? <X className="w-3 h-3" /> : task.done ? <CheckCircle2 className="w-3 h-3" /> : <Loader2 className="w-3 h-3 animate-spin" />}
+          {task.failed ? <X className="w-3 h-3" /> : task.done ? <CheckCircle2 className="w-3 h-3" /> : <Loader2 className="w-3 h-3 animate-spin motion-reduce:animate-none" />}
           {task.failed ? 'Failed' : task.done ? 'Complete' : upload ? 'Uploading' : 'Matching…'}
         </span>
       }

@@ -333,6 +333,11 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
       toast.error({ title: 'Label is required' });
       return;
     }
+    const label = formData.label.trim().toLowerCase();
+    if (items.some((item) => item.id !== editingItem?.id && item.label.trim().toLowerCase() === label)) {
+      toast.error({ title: `"${formData.label.trim()}" already exists`, description: 'Use a different label.' });
+      return;
+    }
 
     // Job descriptions point at these values by CODE, so an existing item keeps
     // its code: changing it would cut every JD that uses it loose from this row.
@@ -451,7 +456,9 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
     if (type === 'experience') {
       const expItem = item as ExperienceLevel;
       if (expItem.min_years !== null || expItem.max_years !== null) {
-        return `${expItem.min_years ?? 0} - ${expItem.max_years ?? '+'} years`;
+        // No upper bound reads "10+ years", not "10 - + years".
+        if (expItem.max_years === null) return `${expItem.min_years}+ years`;
+        return `${expItem.min_years ?? 0} - ${expItem.max_years} years`;
       }
       return '-';
     } else if (type === 'education') {

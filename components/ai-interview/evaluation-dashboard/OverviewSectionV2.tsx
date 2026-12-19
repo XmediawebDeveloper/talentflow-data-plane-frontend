@@ -280,7 +280,7 @@ export function OverviewSectionV2({
                 </div>
                 <div className="flex items-center gap-3">
                   <div className="w-24 h-2 bg-gray-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${(skill.score / 10) * 100}%` }} />
+                    <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-emerald-500 rounded-full" style={{ width: `${(skill.score / 10) * 100}%` }} />
                   </div>
                   <div className="text-base font-bold text-emerald-500 min-w-[36px] text-right">
                     {formatSkillScore(skill.score)}
@@ -314,7 +314,7 @@ export function OverviewSectionV2({
                 </div>
                 <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden mb-1.5">
                   <div
-                    className={`h-full rounded-full ${mhCov.pct === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                    className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${mhCov.pct === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`}
                     style={{ width: `${mhCov.pct}%` }}
                   />
                 </div>
@@ -340,7 +340,7 @@ export function OverviewSectionV2({
                 </div>
                 <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden mb-1.5">
                   <div
-                    className={`h-full rounded-full ${nhCov.pct === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                    className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${nhCov.pct === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`}
                     style={{ width: `${nhCov.pct}%` }}
                   />
                 </div>
@@ -416,7 +416,7 @@ export function OverviewSectionV2({
                 </div>
                 <div className="w-full h-3 bg-gray-100 rounded-full overflow-hidden">
                   <div
-                    className="h-full rounded-full"
+                    className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full"
                     style={{ width: `${(item.score / 10) * 100}%`, backgroundColor: item.color }}
                   />
                 </div>
