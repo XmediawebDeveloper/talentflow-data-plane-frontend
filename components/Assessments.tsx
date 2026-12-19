@@ -9403,7 +9403,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   onEdit: (target) => setEditInviteTarget(target),
                   onRevoke: (target) => setRevokeInviteTarget(target),
                   revokingId: revokeInviteTarget?.id,
-                  onViewPreviousResult: (target, attemptId) => openInviteResult({ ...target, attempt_id: attemptId, status: 'completed' }),
+                  onViewPreviousResult: (row) => openInviteResult(row),
                   jdDisabled,
                 });
                 const extraItems = (
