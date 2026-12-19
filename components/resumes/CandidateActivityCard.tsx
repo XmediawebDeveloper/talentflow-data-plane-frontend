@@ -13,6 +13,7 @@
  * own list shows — the interview cells reuse that list's helpers directly.
  */
 
+import AttemptTag from '@/components/attempts/AttemptTag';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -411,6 +412,7 @@ export default function CandidateActivityCard({
                 {a.jd_job_id && <span className="text-xs font-normal text-gray-500" title="Job ID">{a.jd_job_id}</span>}
                 <JobVersionTag version={a.jd_version} jobId={a.jd_job_id} />
                 {a.linked_by === 'email' ? <ViaEmailTag /> : <VersionTag version={a.resume_version} />}
+                <AttemptTag reshareCount={a.reshare_count} attemptNumber={a.attempt_number} />
               </>}
               meta={<>
                 {a.invited_by_name && <span>Invited by {a.invited_by_name}</span>}

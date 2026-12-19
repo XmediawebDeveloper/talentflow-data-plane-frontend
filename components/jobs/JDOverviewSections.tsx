@@ -16,10 +16,10 @@ import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkifie
  * ONE JD's Overview sections, exactly as the Job Details page lays them out.
  *
  * The job-description column of that page, section for section and card for
- * card: the Complete Job Description, Additional Details, the Internal
- * Recruiter Notes / Assessment Guidance pair, and the collapsible Extracted
- * Data Summary with its Skills & Requirements, Requirements and Scoring
- * Preferences blocks.
+ * card: the Complete Job Description, the Internal Recruiter Notes /
+ * Assessment Guidance pair, and the collapsible Extracted Data Summary with
+ * its Skills & Requirements, Requirements, Scoring Preferences and
+ * Additional Details blocks.
  *
  * Held here because three surfaces were drawing this column from the same
  * `JDResponse` and drawing it differently — the Job Details page itself, the
@@ -155,22 +155,6 @@ export default function JDOverviewSections({
         </div>
       </div>
 
-      {/* JD22 - Additional Details. Shown only where the recruiter filled it
-          in, as on the Job Details page, and carrying the same green
-          "Visible to candidates" badge — the one thing that separates it from
-          the internal notes below. */}
-      {jd.additional_details && (
-        <div className={`${CARD} p-4`}>
-          <div className="flex items-center gap-2 mb-3">
-            <h3 className="tf-row-name">Additional Details</h3>
-            <span className="text-xs text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded">
-              Visible to candidates
-            </span>
-          </div>
-          <p className="tf-body-secondary whitespace-pre-wrap"><LinkifiedText text={jd.additional_details} /></p>
-        </div>
-      )}
-
       {/* Internal Recruiter Notes & Assessment Guidance — side by side, as on
           the page. One column below `sm`. The guidance card always renders —
           greyed with the plan message when the plan lacks assessments — so the
@@ -223,7 +207,7 @@ export default function JDOverviewSections({
           (showScoringDetail off) leaves out the scoring reading: the
           Essential / Preferred badges, the Location tile, the per-criterion
           lines and the scoring answers. */}
-      {hasAnyExtractedData && (
+      {(hasAnyExtractedData || jd.additional_details) && (
         <ExtractedDataSummary
           mustHaveSkills={mustHaveSkills}
           niceToHaveSkills={niceToHaveSkills}
@@ -247,6 +231,7 @@ export default function JDOverviewSections({
             overqualifiedNoNote: 'Experience more than 3 years above the maximum fails Experience',
           } : undefined}
           aiExtracted={jd.creation_method === 'ai_generated'}
+          additionalDetails={jd.additional_details}
         />
       )}
 

@@ -500,6 +500,7 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
     onEdit: (inv: any) => setEditTarget(inv),
     onRevoke: (inv: any) => setRevokeTarget(inv),
     revokingId: revokeTarget?.id,
+    onViewPreviousResult: (row: any) => openResult(row),
   };
 
   const filtersActive = hasActiveInviteFilters(filters) || !!(jdVersionFilter || assessmentVersionFilter || sourceFilter || resultFilter);
