@@ -1,5 +1,6 @@
 'use client'
 
+import { loadJobScope, type JobScopeEntry } from '@/lib/services/aiInterviewJobScope';
 import { phoneCentredLeft } from '@/lib/hooks/useCenteredMenuOnPhone';
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Calendar, Users, Briefcase, X, CheckCircle, CheckCircle2, CheckSquare, Square, MoreVertical, Sparkles, UserPlus, ChevronDown, Upload, UserCheck, Phone, Building2, Clock, TrendingUp, Star, User as UserIcon, Ban, Archive, History, Edit, XCircle, RefreshCw, Trash2, Eye, Download, Brain, Lock, BarChart, BarChart3, MessageSquare, FileText, Search, Paperclip, Loader2, AlertCircle, Info, ArrowRight, Zap, ClipboardList, Video, FileDown } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
@@ -1020,6 +1021,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
   // than on mount — resolving it pages through the tenant's configs, which
   // isn't worth doing on every Job Details load for a tab most visits skip.
   const [aiInterviewConfig, setAiInterviewConfig] = useState<AIInterviewResponse | null>(null);
+  // Every interview version of this job: results of earlier versions stay listed.
+  const [aiInterviewJobScope, setAiInterviewJobScope] = useState<JobScopeEntry[] | null>(null);
   const [aiInterviewCount, setAiInterviewCount] = useState(0);
   /* The AI Interview Result tab's BADGE, the assessment rule: the table's
      record count while the tab is open, else what the table lists with no
@@ -1136,6 +1139,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       const liveConfig = await aiInterviewService.findLiveConfigForJd(job.id);
       if (isStale()) return;
       setAiInterviewConfig(liveConfig);
+      if (liveConfig) {
+        loadJobScope(liveConfig)
+          .then((scope) => { if (!isStale() && scope.length > 1) setAiInterviewJobScope(scope); })
+          .catch(() => { /* the live interview's own results still list */ });
+      }
 
       // Does this JD have an interview at all? A live one obviously counts; if
       // there isn't one, look for a draft. Gates Send Invite, which has nothing
@@ -4662,6 +4670,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               hideJobVersion
               formatCandidateName={formatCandidateFirstName}
               jdShortId={job.job_id}
+              jobScope={aiInterviewJobScope}
               /* Invite — beside More Filters, and on the no-results state. */
               toolbarActions={resultsInviteAction('interview', 'toolbar')}
               emptyStateAction={resultsInviteAction('interview', 'empty')}

@@ -593,8 +593,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
     page: needsClientFilter ? 1 : currentPage,
     page_size: needsClientFilter ? SOURCE_FETCH_LIMIT : PAGE_SIZE,
     compact: true,
-    /* No `attempts` param: one row per candidate — the latest attempt. Earlier attempts
-       open only from the result page's attempt switcher. */
+    /* Every attempt of a re-shared candidate is listed: earlier ones as tagged rows (not counted). */
+    attempts: 'rows' as const,
   }), [search.appliedQuery, statusFilter, dateFrom, dateTo, scoreMin, scoreMax, currentPage, needsClientFilter]);
 
   /* The interviews this list reads: the job's versions that pass the Job

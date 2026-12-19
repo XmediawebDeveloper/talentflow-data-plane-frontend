@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionIdOfRow, attemptIndexOfRow } from '@/components/ai-interview/AttemptTag';
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { Fragment, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -327,8 +328,10 @@ const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
 /** View History on the Job Details AI Interview Result tab: the session's
  *  whole audit trail (the "View full history" modal's source), oldest first. */
 export const loadInterviewHistory = async (inv: any): Promise<TimelineHistoryRow[]> => {
-  // An earlier attempt's row has no audit trail of its own: its history is built from the row's own dates.
-  const logs = inv.is_previous_attempt ? [] : await aiInterviewService.getSessionTimeline(inv.id);
+  // An earlier attempt's trail is the session's audit rows up to the Re-share that replaced it.
+  const logs = inv.is_previous_attempt
+    ? await aiInterviewService.getSessionTimeline(sessionIdOfRow(inv), attemptIndexOfRow(inv) ?? undefined)
+    : await aiInterviewService.getSessionTimeline(inv.id);
   return collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)).map((entry) => ({
     ...entry,
     isStatus: TIMELINE_STATUS_LABELS.has(entry.label),
