@@ -105,6 +105,9 @@ export interface JobOpeningPickerListProps {
   /** Why the proceed button is disabled (hover title, and a toast on tap).
    *  Defaults to the permission message. */
   proceedDisabledReason?: string;
+  /** In a job's Version History, clicking a version's row or job title picks
+   *  that version (as its radio does) instead of opening the JD page. */
+  selectVersionOnRowClick?: boolean;
   /**
    * List a lineage by its latest PUBLISHED version, not strictly its latest
    * version overall. A job being re-drafted (a draft v3 sitting over a
@@ -188,6 +191,7 @@ export default function JobOpeningPickerList({
   proceedLabel = 'Select Resumes',
   proceedDisabled = false,
   proceedDisabledReason = 'You do not have permission to proceed',
+  selectVersionOnRowClick = false,
   showAllStatuses = false,
   excludeDraftsOnly = false,
   listAnchorRef,
@@ -917,6 +921,7 @@ export default function JobOpeningPickerList({
                         </IconButton>
                       )}
                       onSelectVersion={(versionJob) => pickVersion(versionJob, versionKey)}
+                      selectOnRowClick={selectVersionOnRowClick}
                       selectedVersionId={selectedJobId}
                       /* A card that is inert because another job is picked
                          keeps its version radios inert too, or expanding it
