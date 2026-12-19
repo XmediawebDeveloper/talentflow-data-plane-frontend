@@ -3682,24 +3682,6 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             </div>
           </div>
 
-          {/* JD22 - Additional Details. Sits ABOVE the internal/assessment pair and full
-              width, because unlike those two this is part of the job as the CANDIDATE
-              sees it, not a recruiter-side annotation. Rendered only when the recruiter
-              filled it in (requirement 4), so an unused field costs no vertical space -
-              which is why it does not follow the "No ... provided" placeholder pattern
-              the two cards below use. */}
-          {job.additionalDetails && (
-            <div className="tf-card p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <h3 className="tf-row-name">Additional Details</h3>
-                <span className="text-xs text-success bg-success-subtle border border-success-line px-2 py-0.5 rounded">
-                  Visible to candidates
-                </span>
-              </div>
-              <p className="tf-body-secondary whitespace-pre-wrap"><LinkifiedText text={job.additionalDetails} /></p>
-            </div>
-          )}
-
           {/* Internal Recruiter Notes & Assessment Guidance - Side by Side.
               One column below `sm`, as in JDOverviewSections: two ~160px
               cards on a phone broke their headings across lines. */}
@@ -3738,8 +3720,9 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           </div>
 
           {/* Extracted Data Summary - the JD wizard Review step's format, shared
-              with every surface that shows it (components/jobs/ExtractedDataSummary). */}
-          {hasAnyExtractedData && (
+              with every surface that shows it (components/jobs/ExtractedDataSummary).
+              JD22 - Additional Details is shown inside it, not as its own card. */}
+          {(hasAnyExtractedData || job.additionalDetails) && (
             <ExtractedDataSummary
               mustHaveSkills={mustHaveSkills}
               niceToHaveSkills={niceToHaveSkills}
@@ -3761,6 +3744,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 overqualifiedNoNote: 'Experience more than 3 years above the maximum fails Experience',
               }}
               aiExtracted={job.creation_method === 'ai_generated'}
+              additionalDetails={job.additionalDetails}
             />
           )}
         </div>
