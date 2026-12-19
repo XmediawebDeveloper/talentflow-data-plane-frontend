@@ -110,11 +110,11 @@ export default function BulkInviteProgressIndicator() {
           const jdVersion = j.jobVersion ?? j.job_version;
           const subject = [j.jdCode ?? j.jd_code, j.jdTitle || j.jd_title, jdVersion ? `v${jdVersion}` : ''].filter(Boolean).join(' ');
           const what = `${j.kind === 'assessment' ? 'AI Assessment' : 'AI Interview'}${v ? ` V${v}` : ''}`;
-          const one = `${j.sent} ${j.mode === 'resend' ? 'new link' : 'invited'}${j.mode === 'resend' && j.sent !== 1 ? 's' : ''}`
+          const one = `${j.sent} ${j.mode === 'resend' ? 'new link' : j.mode === 'reshare' ? 're-shared' : 'invited'}${j.mode === 'resend' && j.sent !== 1 ? 's' : ''}`
             + `${j.skipped ? ` · ${j.skipped} skipped` : ''}${j.cancelled ? ` · ${j.cancelled} cancelled` : ''}${j.failed ? ` · ${j.failed} failed` : ''}`;
           const ok = j.status === 'done' && !j.failed;
           const result = j.status === 'done'
-            ? (j.failed ? `sent, ${j.failed} failed` : j.mode === 'resend' ? 'new links sent successfully' : 'sent successfully')
+            ? (j.failed ? `sent, ${j.failed} failed` : j.mode === 'resend' ? 'new links sent successfully' : j.mode === 'reshare' ? 're-shared successfully' : 'sent successfully')
             : inviteStateOf(j).label.toLowerCase();
           (ok ? toast.success : j.sent === 0 && j.status !== 'cancelled' ? toast.error : toast.warning)(
             `${subject ? `${subject} — ` : ''}${what} ${result}`,

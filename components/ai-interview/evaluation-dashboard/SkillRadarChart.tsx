@@ -1,4 +1,5 @@
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip } from 'recharts';
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Tooltip } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import type { Cluster } from './types';
 
 interface Props {
@@ -34,7 +35,7 @@ export function SkillRadarChart({ mustHaveClusters, niceToHaveClusters }: Props)
       <h2 className="text-lg sm:text-2xl font-bold mb-2">Skill Coverage Analysis</h2>
       <p className="text-gray-500 mb-6">Coverage % across all skill clusters</p>
 
-      <ResponsiveContainer width="100%" height={360}>
+      <InViewResponsiveContainer width="100%" height={360}>
         <RadarChart data={data}>
           <PolarGrid stroke="var(--border)" />
           <PolarAngleAxis dataKey="cluster" tick={{ fontSize: 11, fill: 'var(--text-muted)' }} />
@@ -42,7 +43,7 @@ export function SkillRadarChart({ mustHaveClusters, niceToHaveClusters }: Props)
           <Radar name="Coverage %" dataKey="coverage" stroke="var(--score-high)" fill="var(--score-high)" fillOpacity={0.3} strokeWidth={2} />
           <Tooltip contentStyle={{ backgroundColor: 'var(--popover)', color: 'var(--popover-foreground)', border: '1px solid var(--border)', borderRadius: 8 }} />
         </RadarChart>
-      </ResponsiveContainer>
+      </InViewResponsiveContainer>
 
       <div className="tf-grid-3 mt-6">
         <div className="p-4 rounded-lg bg-gradient-to-br from-emerald-50 to-emerald-100/30 border border-emerald-200">

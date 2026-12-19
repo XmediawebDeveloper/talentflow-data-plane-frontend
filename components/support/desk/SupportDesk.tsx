@@ -10,7 +10,8 @@
    Deep links: ?tab=external|team|unit-disputes, ?ticket=<id>. */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BookOpen, Clock3, Columns3, Headphones, ListChecks, Lock, Mail, Phone, Scale, Table2, Users } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { BookOpen, Columns3, Headphones, ListChecks, Lock, Mail, Scale, Table2, Users } from 'lucide-react';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
@@ -21,7 +22,6 @@ import { TicketDrawer } from './ui';
 import TableView from './TableView';
 import KanbanView from './KanbanView';
 import CreateTicketDialog from './CreateTicketDialog';
-import { CHAT_THEME } from '@/lib/constants/chatTheme';
 
 type Tab = Scope | 'disputes';
 const VIEW_KEY = 'support-tickets:view';
@@ -48,12 +48,12 @@ function DeskArea({ scope, view, userId, openTicketId }: { scope: Scope; view: V
   const [creating, setCreating] = useState(false);
   const [forwarding, setForwarding] = useState<Ticket | null>(null);
 
-  // ?ticket=<id> — open it once.
-  const linked = useRef(false);
+  // ?ticket=<id> — open it once per id (a later link to another ticket opens too).
+  const linked = useRef<string | null>(null);
   const { open } = desk;
   useEffect(() => {
-    if (!openTicketId || linked.current) return;
-    linked.current = true;
+    if (!openTicketId || linked.current === openTicketId) return;
+    linked.current = openTicketId;
     void open(openTicketId);
   }, [openTicketId, open]);
 
@@ -109,12 +109,14 @@ export default function SupportDesk() {
   const [ticketLink, setTicketLink] = useState<string | null>(null);
 
   // Deep links: ?tab= (wins over the remembered tab) and ?ticket=. Applied
-  // once, then removed from the address bar.
+  // on landing and again when a link to this page is followed while it is
+  // open (a notification), then removed from the address bar.
+  const searchParams = useSearchParams();
   useEffect(() => {
     const url = new URL(window.location.href);
     const t = url.searchParams.get('tab');
     const ticket = url.searchParams.get('ticket');
-    const mapped: Tab | null = t === 'unit-disputes' ? 'disputes' : t === 'external' ? 'support' : t === 'team' ? 'team' : null;
+    const mapped: Tab | null = t === 'unit-disputes' ? 'disputes' : t === 'external' ? 'support' : t === 'team' ? 'team' : t === 'requests' ? 'requests' : null;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (mapped) setTabChoice(mapped);
     if (ticket) setTicketLink(ticket);
@@ -123,7 +125,7 @@ export default function SupportDesk() {
       url.searchParams.delete('ticket');
       window.history.replaceState(window.history.state, '', url.pathname + url.search);
     }
-  }, []);
+  }, [searchParams]);
 
   // Role not known yet — don't flash the wrong tabs.
   if (!user) return null;
@@ -138,8 +140,7 @@ export default function SupportDesk() {
         : 'Ask for units back when a session failed because of a platform problem.';
 
   return (
-    // Same Info-blue palette as Chat: CHAT_THEME re-points brand-blue inside this page (the ticket drawer too).
-    <div className="tf-page" style={CHAT_THEME}>
+    <div className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
           <PageBreadcrumb className="mb-4 md:mb-6" items={
@@ -155,13 +156,13 @@ export default function SupportDesk() {
 
           {/* Side by side from lg (was md): at 768 the Table / Kanban switch sat on top of the area tabs and cut "Unit Disputes". */}
           <div className="mb-4 flex flex-col gap-3 border-b border-gray-200 dark:border-slate-700 lg:flex-row lg:items-end">
-            <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto">
+            <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto md:-mb-px">
               {tabs.map(t => (
                 <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} aria-disabled={t.locked}
                   title={t.locked ? 'You do not have permission to view unit disputes' : undefined}
                   onClick={() => { if (!t.locked) setTab(t.key); }}
-                  className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-sm font-medium ${
-                    tab === t.key ? 'border-brand-blue text-brand-blue' : t.locked ? 'cursor-not-allowed border-transparent text-gray-400 opacity-60' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'
+                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-sm font-medium ${
+                    tab === t.key ? 'border-brand-blue text-brand-blue' : t.locked ? 'cursor-not-allowed border-transparent text-gray-500 opacity-60' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'
                   }`}>
                   {t.icon}{t.label}{t.locked && <Lock className="h-3.5 w-3.5" />}
                 </button>
@@ -191,7 +192,7 @@ export default function SupportDesk() {
                   <span className="flex flex-wrap gap-x-5 gap-y-1 text-gray-600 dark:text-slate-300 md:ml-auto">
                     {SUPPORT_CONTACT.map(c => (
                       <span key={c.label} className="inline-flex items-center gap-1.5">
-                        {c.label === 'Email' ? <Mail className="h-3.5 w-3.5 text-gray-400" /> : c.label === 'Phone' ? <Phone className="h-3.5 w-3.5 text-gray-400" /> : <Clock3 className="h-3.5 w-3.5 text-gray-400" />}
+                        <Mail className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" />
                         {c.href ? <a href={c.href} className="hover:text-brand-blue hover:underline">{c.value}</a> : c.value}
                       </span>
                     ))}

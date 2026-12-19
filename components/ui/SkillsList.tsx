@@ -22,6 +22,12 @@ interface SkillsListProps {
    * hang over the card's edge and the cards below it.
    */
   expandInline?: boolean;
+  /**
+   * Hovering a chip shows its full name, and hovering "+N more" lists the
+   * hidden skills, so a reader can check them without opening the popover.
+   * For tables, where chips are truncated to fit a fixed column.
+   */
+  hoverTitle?: boolean;
 }
 
 const DEFAULT_CHIP =
@@ -45,6 +51,7 @@ export default function SkillsList({
   highlight,
   emptyFallback = null,
   expandInline = false,
+  hoverTitle = false,
 }: SkillsListProps) {
   const [expanded, setExpanded] = useState(false);
   const [popover, setPopover] = useState<{ top: number; left: number; openUp: boolean } | null>(null);
@@ -85,7 +92,7 @@ export default function SkillsList({
   return (
     <>
       {visible.map((skill, i) => (
-        <span key={i} className={chipClassName}>
+        <span key={i} className={chipClassName} title={hoverTitle ? skill : undefined}>
           {render(skill)}
         </span>
       ))}
@@ -93,6 +100,7 @@ export default function SkillsList({
       {extra > 0 && (
         <button
           type="button"
+          title={hoverTitle ? list.slice(max).join(', ') : undefined}
           onClick={(e) => {
             e.stopPropagation();
             if (popover) {

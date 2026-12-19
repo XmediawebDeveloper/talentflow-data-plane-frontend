@@ -5,7 +5,7 @@ import { Eye, Download, Loader2, Shield, MoreVertical } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { downloadSessionReport, downloadSessionReports, canTryReport, NoReportError } from './evaluation-dashboard/downloadSessionReport';
+import { downloadSessionReport, downloadSessionReports, canTryReport, reportTargetOf, NoReportError } from './evaluation-dashboard/downloadSessionReport';
 import { IconButton } from '@/components/ui/icon-button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
@@ -107,7 +107,7 @@ export function DownloadPdfsButton({
 export default function ResultRowActions({ session, onView, hideView = false, refund = false, phoneMenu = false }: { session: any; onView: () => void; hideView?: boolean; refund?: boolean; phoneMenu?: boolean }) {
   const [downloading, setDownloading] = useState(false);
   const unitRefund = useUnitRefund();
-  const showRefund = refund && AI_UNIT_USED_STATUSES.has(String(session.status || '').toLowerCase()) && !!session.candidate_email;
+  const showRefund = refund && !session.is_previous_attempt && AI_UNIT_USED_STATUSES.has(String(session.status || '').toLowerCase()) && !!session.candidate_email;
   const canDownloadReports = useCanDownloadAIReports();
   const hasReport = canTryReport(session);
   const canDownload = canDownloadReports && hasReport;
@@ -120,7 +120,8 @@ export default function ResultRowActions({ session, onView, hideView = false, re
     if (!canDownload) return;
     setDownloading(true);
     try {
-      await downloadSessionReport(session.id);
+      const t = reportTargetOf(session);
+      await downloadSessionReport(t.sessionId, true, t.attemptIndex);
     } catch (err) {
       if (err instanceof NoReportError) {
         toast.warning('No report yet — it is available once the interview is evaluated.');

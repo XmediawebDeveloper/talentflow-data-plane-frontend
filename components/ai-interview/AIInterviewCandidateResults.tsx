@@ -13,6 +13,7 @@ import ResultRowActions, { isPhoneWidth, useCanDownloadAIReports, AI_REPORT_DOWN
 import ListEmptyState from '@/components/ui/list-empty-state';
 import TimelineStamps from '@/components/ui/timeline-stamps';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
+import { AttemptTag, sessionIdOfRow, attemptIndexOfRow, attemptQueryOfRow } from './AttemptTag';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import {
@@ -188,9 +189,13 @@ export interface AIInterviewCandidateResultsProps {
   /** The host's pill-row slot: this table's Select all (this page, or every
    *  matching row) is drawn there, before the tab pills. */
   selectAllSlot?: HTMLElement | null;
+  /** Inside a tabbed module: the host's "module has no data at all" flag. The
+   *  toolbar in the shared slot above the tab pills follows it (not this tab's
+   *  own count), so every tab agrees and the pills never move. */
+  moduleEmpty?: boolean;
 }
 
-export default function AIInterviewCandidateResults({ sortOrder = 'newest', toolbarSlot, refreshSignal, displayMode: hostDisplayMode, onDisplayModeChange, selectAllSlot }: AIInterviewCandidateResultsProps = {}) {
+export default function AIInterviewCandidateResults({ sortOrder = 'newest', toolbarSlot, refreshSignal, displayMode: hostDisplayMode, onDisplayModeChange, selectAllSlot, moduleEmpty }: AIInterviewCandidateResultsProps = {}) {
   const router = useRouter();
   // Export is RBAC-gated (`ai_interview:export`, enforced server-side by the
   // audit endpoint too) — greyed with the reason when missing, never hidden.
@@ -272,7 +277,16 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   const paged = usePagedList<CandidateSessionRow, AICandidateResultsStats, AICandidateResultsQuery>({
     name: 'ai-candidate-results',
     query: resultsQuery,
-    fetchPage: (q) => aiInterviewService.listCandidateResults(q),
+    fetchPage: async ({ page, page_size: size, ...filters }) => {
+      /* The server lists a row per attempt; this list shows one row per candidate — the
+         latest attempt (earlier ones open from the result page's attempt switcher). So
+         the page comes from the latest-attempt ids, then those rows by id. */
+      const refs = (await aiInterviewService.getCandidateResultIds(filters)).filter((r) => r.attempt_index == null);
+      const slice = refs.slice((page - 1) * size, page * size);
+      if (slice.length === 0) return { items: [], total: refs.length };
+      const res = await aiInterviewService.listCandidateResults({ page: 1, page_size: slice.length, sort_by: filters.sort_by, ids: slice.map((r) => r.id).join(',') });
+      return { items: res.items, total: refs.length };
+    },
     fetchStats: (filters) => aiInterviewService.getCandidateResultsStats(filters),
     enabled: listStateRestored && search.query === search.appliedQuery,
   });
@@ -368,7 +382,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
   const selectAllMatching = async () => {
     setSelectingAll(true);
     try {
-      const refs = await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy });
+      const refs = (await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy })).filter((r) => r.attempt_index == null);
       const keyOf = (r: { id: string; config_id: string }) => `${r.config_id}-${r.id}`;
       const missing = refs.filter((r) => !knownRows[keyOf(r)]).map((r) => r.id);
       const fetched = missing.length ? await aiInterviewService.getCandidateResultsByIds(missing) : [];
@@ -414,7 +428,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     pickColumns(ids).flatMap((c): string[] => {
       switch (c.id) {
         case 'cid': return [row.candidate_cid || ''];
-        case 'candidate': return [row.candidate_name || '', row.candidate_email || ''];
+        case 'candidate': return [`${row.candidate_name || ''}${(row.reshare_count ?? 0) > 0 ? ` (Attempt ${row.is_previous_attempt ? row.attempt_number : (row.reshare_count ?? 0) + 1})` : ''}`, row.candidate_email || ''];
         case 'jobId': return [row._job_id || ''];
         case 'jobTitle': return [row._config_title || ''];
         case 'jobVersion': return [`V${row._job_version}`];
@@ -452,7 +466,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         format: exportFormat,
         recordCount: exportRows.length,
         tab: 'candidate-results',
-        ids: exportRows.map((row) => row.id),
+        ids: Array.from(new Set(exportRows.map((row) => sessionIdOfRow(row)))),
         exportType: 'ai_interview_candidate_results',
       }, { strict: true });
       await exportToFile(exportFormat === 'csv' ? 'csv' : 'xlsx', headers, data, baseName);
@@ -523,10 +537,10 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
        Next walk the Candidate Results list rather than stopping at the rows
        of one interview on one page (which read "1 / 1"). The list is on the
        server now: its ids (one light call); the page on screen if that fails. */
-    let navList = pageRows.map((r) => ({ id: r.id, configId: r._config_id }));
+    let navList = pageRows.map((r) => ({ id: sessionIdOfRow(r), configId: r._config_id, attempt: attemptIndexOfRow(r) }));
     try {
-      const refs = await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy });
-      if (refs.length) navList = refs.map((r) => ({ id: r.id, configId: r.config_id }));
+      const refs = (await aiInterviewService.getCandidateResultIds({ ...resultFilters, sort_by: sortBy })).filter((r) => r.attempt_index == null);
+      if (refs.length) navList = refs.map((r) => ({ id: r.session_id ?? r.id, configId: r.config_id, attempt: r.attempt_index ?? null }));
     } catch { /* keep the page's rows */ }
     try {
       sessionStorage.setItem('aiInterviewResultNavList', JSON.stringify(navList));
@@ -537,7 +551,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
       window.history.replaceState(window.history.state, '', '/recruitment/ai-interviews?tab=candidate-results');
     } catch { /* ignore */ }
     router.push(
-      `/recruitment/ai-interviews/${row._config_id}/results/details?session_id=${row.id}&from=candidate-results`
+      `/recruitment/ai-interviews/${row._config_id}/results/details?session_id=${sessionIdOfRow(row)}${attemptQueryOfRow(row)}&from=candidate-results`
     );
   };
 
@@ -794,6 +808,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
      built left that slot empty — the search bar vanished on every load and
      Refresh, then popped back in. */
   let stateBody: ReactNode = null;
+  let noResultsYet = false;
   if (isLoading) {
     // Card view loads as card skeletons, not a table.
     stateBody = displayMode === 'grid' ? <CardGridSkeleton count={8} className="xl:grid-cols-4" /> : (
@@ -868,7 +883,10 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
         </Button>
       </div>
     );
-  } else if (total === 0 && !search.isNarrowed) {
+  } else if (total === 0 && !search.isNarrowed && !search.filters.result) {
+    // Nothing to list at all (the Result dropdown isn't in `isNarrowed`, so
+    // it's checked too): the empty state stands alone, no toolbar.
+    noResultsYet = true;
     stateBody = (
       <ListEmptyState
         icon={Users}
@@ -881,10 +899,13 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
     );
   }
 
+  const hideToolbar = moduleEmpty !== undefined
+    ? moduleEmpty && !search.isNarrowed && !search.filters.result
+    : noResultsYet;
   if (stateBody) {
     return (
       <div>
-        {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
+        {!hideToolbar && (toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar)}
         {stateBody}
       </div>
     );
@@ -945,8 +966,9 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                     />
                     <div className="flex items-start gap-2.5 pl-7">
                       <div className="min-w-0 flex-1">
-                        <p className="font-medium text-gray-900 dark:text-slate-50 truncate">
-                          {capitalizedCase(row.candidate_name) || 'Unknown'}
+                        <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
+                          <AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />
                         </p>
                         <p className="tf-meta truncate">
                           {row.candidate_email || '—'}
@@ -1111,8 +1133,9 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                               {/* Email under the name, as on Track Invites,
                                   rather than a column of its own. */}
                               <div className="min-w-0 max-w-[220px]">
-                                <p className="font-medium text-gray-900 dark:text-slate-50 truncate" title={capitalizedCase(row.candidate_name) || 'Unknown'}>
-                                  {capitalizedCase(row.candidate_name) || 'Unknown'}
+                                <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0" title={capitalizedCase(row.candidate_name) || 'Unknown'}>
+                                  <span className="truncate">{capitalizedCase(row.candidate_name) || 'Unknown'}</span>
+                                  <AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />
                                 </p>
                                 <p className="tf-meta truncate" title={row.candidate_email || undefined}>
                                   {row.candidate_email || '—'}
@@ -1336,6 +1359,7 @@ export default function AIInterviewCandidateResults({ sortOrder = 'newest', tool
                       </>
                     }
                     title={capitalizedCase(row.candidate_name) || 'Unknown'}
+                    titleAddon={<AttemptTag reshareCount={row.reshare_count} attemptNumber={row.is_previous_attempt ? row.attempt_number : undefined} />}
                     actions={<ResultRowActions session={row} onView={() => openSession(row)} refund phoneMenu />}
                     meta={[
                       { icon: <Mail className="w-3.5 h-3.5" />, label: row.candidate_email || '—' },

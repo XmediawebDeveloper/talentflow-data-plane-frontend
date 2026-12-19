@@ -80,11 +80,18 @@ const COUNT_TONES = {
 const countIcon = (colored: boolean) =>
   `w-4 h-4 flex-shrink-0 ${colored ? '' : 'text-gray-500 dark:text-slate-500'}`;
 
-function JobOpeningMetaItems({ job, showIcons = true, showCounts = true, coloredCounts = false, applicantsLabel }: { job: Job; showIcons?: boolean; showCounts?: boolean; coloredCounts?: boolean; applicantsLabel?: string }) {
+function JobOpeningMetaItems({ job, showIcons = true, showCounts = true, coloredCounts = false, applicantsLabel, truncate = false }: { job: Job; showIcons?: boolean; showCounts?: boolean; coloredCounts?: boolean; applicantsLabel?: string; truncate?: boolean }) {
+  /* `truncate`: nothing scrolls — the row wraps, the name is capped and ends
+     in "…" (full text on hover), and any item wider than the row does the
+     same; dates and count chips keep their size. */
+  const textItem = truncate ? 'flex items-center gap-1.5 min-w-0 max-w-full whitespace-nowrap' : 'flex items-center gap-1.5';
+  const nameItem = truncate ? `${textItem} sm:max-w-[14rem]` : textItem;
+  const textOf = (text: string) => (truncate ? <span className="truncate">{text}</span> : text);
+  const chipShrink = truncate ? ' shrink-0 whitespace-nowrap' : '';
   /* Grey by default; `coloredCounts` takes the Job Openings badges' tones —
      info (applicants), success (assessed), warning (interviewed). */
   const countChip = (tone: keyof typeof COUNT_TONES) =>
-    `flex items-center gap-1.5 px-2 py-0.5 rounded-lg ${coloredCounts ? COUNT_TONES[tone] : 'bg-gray-50 dark:bg-slate-800'}`;
+    `flex items-center gap-1.5 px-2 py-0.5 rounded-lg ${coloredCounts ? COUNT_TONES[tone] : 'bg-gray-50 dark:bg-slate-800'}${chipShrink}`;
   return (
     <>
       {/* By / Posted / Last Updated. With icons (the default, every other
@@ -103,25 +110,25 @@ function JobOpeningMetaItems({ job, showIcons = true, showCounts = true, colored
       )}
       {job.postedBy && (
         showIcons ? (
-          <span className="flex items-center gap-1.5">
-            <User className="w-4 h-4 text-gray-500 dark:text-slate-500" />
-            By {job.postedBy}
+          <span className={nameItem} title={truncate ? `By ${job.postedBy}` : undefined}>
+            <User className="w-4 h-4 text-gray-500 dark:text-slate-500 flex-shrink-0" />
+            {textOf(`By ${job.postedBy}`)}
           </span>
         ) : (
           <MetaLabelValue label="By" value={job.postedBy} />
         )
       )}
       {showIcons && job.postedDate && (
-        <span className="flex items-center gap-1.5">
-          <Calendar className="w-4 h-4 text-gray-500 dark:text-slate-500" />
-          Posted {formatISTDate(job.postedDate)}
+        <span className={textItem} title={truncate ? `Posted ${formatISTDate(job.postedDate)}` : undefined}>
+          <Calendar className="w-4 h-4 text-gray-500 dark:text-slate-500 flex-shrink-0" />
+          {textOf(`Posted ${formatISTDate(job.postedDate)}`)}
         </span>
       )}
       {job.updated_at && (
         showIcons ? (
-          <span className="flex items-center gap-1.5">
-            <Clock className="w-4 h-4 text-gray-500 dark:text-slate-500" />
-            Last Updated: {formatLastUpdated(job.updated_at)}
+          <span className={textItem} title={truncate ? `Last Updated: ${formatLastUpdated(job.updated_at)}` : undefined}>
+            <Clock className="w-4 h-4 text-gray-500 dark:text-slate-500 flex-shrink-0" />
+            {textOf(`Last Updated: ${formatLastUpdated(job.updated_at)}`)}
           </span>
         ) : (
           <MetaLabelValue label="Last Updated" value={formatLastUpdated(job.updated_at)} />
@@ -285,6 +292,10 @@ export function JobOpeningPrimaryItems({ job, hideEmpty = false, breakBeforeType
    label out of its box instead of scrolling the row. */
 /* The single line starts at xl, not lg: at 1024 it ran past the card on the
    Assessment / AI Interview job pickers and clipped "0 assessed" mid-word. */
+/* `metaTruncate`: wraps, never scrolls; long text ends in "…" (see
+   JobOpeningMetaItems' `truncate`). */
+const TRUNCATE_ROW = 'flex-wrap gap-x-3 gap-y-1.5 min-w-0';
+
 const SINGLE_LINE_ROW =
   'flex-wrap gap-x-3 gap-y-1.5 sm:max-xl:[&>span]:whitespace-nowrap xl:flex-nowrap xl:gap-y-0 xl:whitespace-nowrap xl:overflow-x-auto xl:scrollbar-hide xl:[&>span]:flex-shrink-0';
 
@@ -304,14 +315,14 @@ const MERGED_INFO_ROW =
 const PHONE_GRID_ROW =
   'max-sm:text-xs max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:[&>span]:whitespace-nowrap max-sm:[&>span]:max-w-full max-sm:[&>span]:gap-1 max-sm:[&_svg]:w-3.5 max-sm:[&_svg]:h-3.5';
 
-export function JobOpeningMeta({ job, singleLine = false, showIcons = true, showCounts = true, coloredCounts = false, applicantsLabel, phoneGrid = false }: { job: Job; singleLine?: boolean; showIcons?: boolean; showCounts?: boolean; coloredCounts?: boolean; applicantsLabel?: string; phoneGrid?: boolean }) {
+export function JobOpeningMeta({ job, singleLine = false, truncate = false, showIcons = true, showCounts = true, coloredCounts = false, applicantsLabel, phoneGrid = false }: { job: Job; singleLine?: boolean; truncate?: boolean; showIcons?: boolean; showCounts?: boolean; coloredCounts?: boolean; applicantsLabel?: string; phoneGrid?: boolean }) {
   return (
     <div
       className={`flex items-center text-sm text-gray-600 dark:text-slate-400 ${
-        singleLine ? SINGLE_LINE_ROW : 'flex-wrap gap-x-3 gap-y-1.5'
+        truncate ? TRUNCATE_ROW : singleLine ? SINGLE_LINE_ROW : 'flex-wrap gap-x-3 gap-y-1.5'
       } ${phoneGrid ? PHONE_GRID_ROW : ''}`}
     >
-      <JobOpeningMetaItems job={job} showIcons={showIcons} showCounts={showCounts} coloredCounts={coloredCounts} applicantsLabel={applicantsLabel} />
+      <JobOpeningMetaItems job={job} showIcons={showIcons} showCounts={showCounts} coloredCounts={coloredCounts} applicantsLabel={applicantsLabel} truncate={truncate} />
     </div>
   );
 }
@@ -325,6 +336,9 @@ interface JobOpeningSummaryProps {
   showMetaRow?: boolean;
   /** Keep that row on one horizontal line — see <JobOpeningMeta>. */
   metaSingleLine?: boolean;
+  /** That row on one line with no scrolling: long text ends in "…" with the
+   *  full text on hover (wins over `metaSingleLine`). */
+  metaTruncate?: boolean;
   /**
    * Same treatment for the experience / industry / location / type row above it.
    * Off by default: the Job Openings list wraps it.
@@ -384,6 +398,7 @@ export default function JobOpeningSummary({
   job,
   showMetaRow = true,
   metaSingleLine = false,
+  metaTruncate = false,
   infoSingleLine = false,
   mergeInfoRows = false,
   trailingBadges,
@@ -464,7 +479,7 @@ export default function JobOpeningSummary({
           {/* Primary Info Row 2 - Dates / Posted By / Applicants */}
           {showMetaRow && (
             <div className={`mb-2 ${phoneGrid ? 'max-sm:mt-2 max-sm:pt-2 max-sm:border-t max-sm:border-gray-100 dark:max-sm:border-[var(--border)] max-sm:mb-0' : ''}`}>
-              <JobOpeningMeta job={job} singleLine={metaSingleLine} showIcons={showMetaIcons} showCounts={showCountBadges} coloredCounts={coloredCountBadges} applicantsLabel={applicantsLabel} phoneGrid={phoneGrid} />
+              <JobOpeningMeta job={job} singleLine={metaSingleLine} truncate={metaTruncate} showIcons={showMetaIcons} showCounts={showCountBadges} coloredCounts={coloredCountBadges} applicantsLabel={applicantsLabel} phoneGrid={phoneGrid} />
             </div>
           )}
         </>

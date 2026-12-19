@@ -10,6 +10,7 @@ import { FilterChipsHover, type FilterChip } from './filter-chips';
 import { useMobileRecordCardVariant } from './mobile-record-card';
 import { useInListToolbarSlot } from './list-toolbar-slot';
 import { useDebounce } from '@/lib/hooks/useDebounce';
+import { FiltersPanelContext } from './filters-panel-context';
 
 /**
  * The canonical list search/filter row, extracted verbatim from
@@ -135,6 +136,11 @@ export interface ListToolbarProps {
   /** Extra classes for the search <input> itself (merged last) — e.g. a
    *  page-specific corner radius. */
   searchInputClassName?: string;
+
+  /** Opt-in: a clear (×) button inside the search box while it has text.
+   *  Clears at once (no debounce wait). Off by default so other lists keep
+   *  their exact layout. */
+  searchClearable?: boolean;
 
   /**
    * Lay the row out by the TOOLBAR's own width (a container query) instead of
@@ -275,6 +281,7 @@ export default function ListToolbar({
   searchSlot,
   searchClassName,
   searchInputClassName,
+  searchClearable = false,
   fitToContainer = false,
   containerBreakpoint = '5xl',
   controlsFollowSearch = false,
@@ -380,10 +387,22 @@ export default function ListToolbar({
           // brand-blue focus + hover that SearchableSelect and DateField use, so
           // search, dropdowns and date fields read as one filter component.
           className={cn(
-            'w-full h-9 pl-9 pr-4 text-sm text-black dark:text-slate-100 placeholder:text-gray-500 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg transition-colors hover:border-brand-blue/40 focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue',
+            'w-full h-9 pl-9 text-sm text-black dark:text-slate-100 placeholder:text-gray-500 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg transition-colors hover:border-brand-blue/40 focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue',
+            searchClearable && hasSearch ? 'pr-9' : 'pr-4',
             searchInputClassName,
           )}
         />
+        {searchClearable && hasSearch && (
+          <IconButton
+            bare
+            type="button"
+            label="Clear search"
+            onClick={clearSearchNow}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-6 h-6 rounded-md text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors motion-reduce:transition-none"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </IconButton>
+        )}
         </>)}
       </div>
 
@@ -564,7 +583,7 @@ export function FiltersPopup({
           <DialogHeader className="px-4 pt-4 pb-3 border-b border-gray-100 dark:border-slate-700/60 text-left">
             <DialogTitle>Filters</DialogTitle>
           </DialogHeader>
-          <div data-filters-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
+          <div data-filters-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"><FiltersPanelContext.Provider value>{children}</FiltersPanelContext.Provider></div>
           {footer}
         </DialogContent>
       </Dialog>
@@ -592,7 +611,8 @@ export function FiltersPopup({
           data-filters-scroll=""
           className="max-h-[min(32rem,calc(var(--radix-popover-content-available-height,100dvh)_-_7.5rem))] overflow-y-auto overscroll-contain p-4"
         >
-          {children}
+          {/* Dropdowns here open a list as wide as their field (see filters-panel-context). */}
+          <FiltersPanelContext.Provider value>{children}</FiltersPanelContext.Provider>
         </div>
         {footer}
       </PopoverContent>

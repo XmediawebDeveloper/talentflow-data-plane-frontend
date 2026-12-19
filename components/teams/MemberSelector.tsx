@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Search, Check, Crown } from 'lucide-react';
+import { Search, Check, Crown, X } from 'lucide-react';
 import { ApiUser } from '@/lib/services/userService';
 import NameAvatar from '@/components/ui/name-avatar';
 import { TEAM_HELP } from './teamHelpText';
@@ -33,8 +33,10 @@ interface MemberSelectorProps {
 const formatRole = (role: string) =>
   role.replace(/[_-]+/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 
+/** Name, email or the role shown on the row (case-insensitive, `q` already trimmed + lowercased). */
 const matches = (user: ApiUser, q: string) =>
-  !q || user.name.toLowerCase().includes(q) || user.email.toLowerCase().includes(q);
+  !q || user.name.toLowerCase().includes(q) || user.email.toLowerCase().includes(q) || (!!user.role && formatRole(user.role).toLowerCase().includes(q));
+const byName = (a: ApiUser, b: ApiUser) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 export default function MemberSelector({
   availableUsers,
@@ -51,8 +53,12 @@ export default function MemberSelector({
   const q = searchQuery.trim().toLowerCase();
   const canPickLead = showTeamLeadSelector && !!onTeamLeadChange;
 
-  const filteredUsers = useMemo(() => availableUsers.filter((u) => matches(u, q)), [availableUsers, q]);
-  const filteredUnavailable = useMemo(() => unavailableUsers.filter(({ user }) => matches(user, q)), [unavailableUsers, q]);
+  // A–Z, so a long list is scannable whatever order the API returned.
+  const filteredUsers = useMemo(() => availableUsers.filter((u) => matches(u, q)).sort(byName), [availableUsers, q]);
+  const filteredUnavailable = useMemo(
+    () => unavailableUsers.filter(({ user }) => matches(user, q)).sort((a, b) => byName(a.user, b.user)),
+    [unavailableUsers, q],
+  );
   const selectedMembers = useMemo(
     () => availableUsers.filter((user) => selectedMemberIds.includes(user.id)),
     [availableUsers, selectedMemberIds],
@@ -86,9 +92,19 @@ export default function MemberSelector({
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search users by name or email..."
-          className="tf-input pl-10 pr-4"
+          placeholder="Search users by name, email or role..."
+          aria-label="Search users"
+          className="tf-input pl-10 pr-9"
         />
+        {searchQuery && (
+          <IconButton bare label="Clear search" tooltip="Clear search"
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:text-brand-blue dark:text-slate-400"
+          >
+            <X className="h-3.5 w-3.5" />
+          </IconButton>
+        )}
       </div>
 
       {!isLoading && availableUsers.length > 0 && (
@@ -132,8 +148,13 @@ export default function MemberSelector({
         ) : filteredUsers.length === 0 && filteredUnavailable.length === 0 ? (
           <div className="p-6 text-center text-gray-500 dark:text-slate-500">
             <p className="text-sm">
-              {searchQuery ? 'No users found matching your search' : 'No users available'}
+              {q ? <>No users match &ldquo;{searchQuery.trim()}&rdquo;</> : 'No users available'}
             </p>
+            {q && (
+              <button type="button" onClick={() => setSearchQuery('')} className="mt-1 text-xs font-semibold text-brand-blue hover:underline">
+                Clear search
+              </button>
+            )}
           </div>
         ) : (
           <>

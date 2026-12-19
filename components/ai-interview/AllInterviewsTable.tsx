@@ -30,6 +30,7 @@ import { FilterChipsHover, FilterChipsPanelLine, type FilterChip } from '@/compo
 import { DateField } from '@/components/ui/date-field';
 import { aiInterviewService, isJdDisabled, jdActionLockReason, JD_DISABLED_ACTION_MESSAGE, JD_ARCHIVED_ACTION_MESSAGE, cleanAIConfigParams, type AIInterviewResponse, type AIConfigListQuery, type AIConfigFilterOptions } from '@/lib/services/aiInterviewService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
+import KeepHeight from '@/components/ui/keep-height';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { toast } from 'sonner';
@@ -270,13 +271,21 @@ interface Filters {
   status: string;
   createdFrom: string;
   createdTo: string;
+  /** User UUID, or 'system' (shown as "System"), from /configs/filter-options. */
+  createdBy: string;
+  mode: string;
 }
 
 const EMPTY_FILTERS: Filters = {
-  job: '', jobVersion: '', interviewVersion: '', status: '', createdFrom: '', createdTo: '',
+  job: '', jobVersion: '', interviewVersion: '', status: '', createdFrom: '', createdTo: '', createdBy: '', mode: '',
 };
 
 const hasAnyFilter = (f: Filters) => Object.values(f).some((v) => v !== '');
+
+const MODE_OPTIONS: SearchableSelectOption[] = [
+  { value: 'timed', label: 'Timed' },
+  { value: 'flexible', label: 'Conversational' },
+];
 
 const STATUS_OPTIONS: SearchableSelectOption[] = [
   { value: 'published', label: 'Active' },
@@ -353,6 +362,10 @@ export interface AllInterviewsTableProps {
   /** The host's pill-row slot: this table's Select all (this page, or every
    *  matching row) is drawn there, before the tab pills. */
   selectAllSlot?: HTMLElement | null;
+  /** Inside a tabbed module: the host's "module has no data at all" flag. The
+   *  toolbar in the shared slot above the tab pills follows it (not this tab's
+   *  own count), so every tab agrees and the pills never move. */
+  moduleEmpty?: boolean;
 }
 
 export type BulkActionKind = 'archive' | 'unarchive' | 'delete';
@@ -411,7 +424,7 @@ export async function prefetchInterviewRows(fixedStatus?: 'published' | 'draft' 
   await cachedList(listCacheKey(`${TABLE_CACHE_NAME}:page`, q), () => fetchInterviewPage(q), { ttlMs: LIST_CACHE_TTL_MS });
 }
 
-export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onBeforeExport, onVisibleRowsChange, selectAllSlot }: AllInterviewsTableProps = {}) {
+export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaultSort = 'newest', refreshSignal, fixedStatus, renderRowActions, expandableRows = false, displayMode = 'list', onDisplayModeChange, bulkActions, canExport: canExportProp, onBeforeExport, onVisibleRowsChange, selectAllSlot, moduleEmpty }: AllInterviewsTableProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, user, hasPermissionCode } = useAuth();
@@ -490,6 +503,8 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
     interview_version: filters.interviewVersion ? Number(filters.interviewVersion) : undefined,
     created_from: filters.createdFrom,
     created_to: filters.createdTo,
+    created_by: filters.createdBy || undefined,
+    mode: filters.mode === 'timed' || filters.mode === 'flexible' ? (filters.mode as 'timed' | 'flexible') : undefined,
   }), [fixedStatus, filters, appliedSearch]);
   const sortQuery = sortKey
     ? { sort_by: sortKey as string, sort_dir: sortDir }
@@ -538,13 +553,14 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
      first opens (they used to be derived from the whole downloaded list). */
   const [filterOptions, setFilterOptions] = useState<AIConfigFilterOptions | null>(null);
   useEffect(() => {
-    if (!filtersOpen || filterOptions) return;
+    // Also when a restored Created by filter needs its name for the tag.
+    if ((!filtersOpen && !filters.createdBy) || filterOptions) return;
     let alive = true;
     aiInterviewService.getConfigFilterOptions(fixedStatus ?? 'all')
       .then((opts) => { if (alive) setFilterOptions(opts); })
       .catch(() => { /* the panel still works; only its option lists are empty */ });
     return () => { alive = false; };
-  }, [filtersOpen, filterOptions, fixedStatus]);
+  }, [filtersOpen, filterOptions, fixedStatus, filters.createdBy]);
 
   const jobOptions: SearchableSelectOption[] = useMemo(() => (filterOptions?.jobs ?? []).map((job) => ({
     value: job.value,
@@ -553,6 +569,10 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
   })), [filterOptions]);
   const jobVersionOptions: SearchableSelectOption[] = useMemo(
     () => (filterOptions?.job_versions ?? []).filter(isAllowedVersion).map((v) => ({ value: String(v), label: `V${v}` })),
+    [filterOptions],
+  );
+  const creatorOptions: SearchableSelectOption[] = useMemo(
+    () => (filterOptions?.creator_options ?? []).map((o) => ({ value: o.value, label: o.label })),
     [filterOptions],
   );
   const interviewVersionOptions: SearchableSelectOption[] = useMemo(
@@ -824,6 +844,21 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
         onRemove: () => updateFilters({ status: '' }),
       });
     }
+    if (filters.mode) {
+      out.push({
+        key: 'mode', label: 'Mode',
+        value: MODE_OPTIONS.find((m) => m.value === filters.mode)?.label || filters.mode,
+        onRemove: () => updateFilters({ mode: '' }),
+      });
+    }
+    if (filters.createdBy) {
+      out.push({
+        key: 'createdBy', label: 'Created by',
+        value: filterOptions?.creator_options?.find((o) => o.value === filters.createdBy)?.label
+          ?? (filters.createdBy === 'system' ? 'System' : '…'),
+        onRemove: () => updateFilters({ createdBy: '' }),
+      });
+    }
     if (filters.createdFrom || filters.createdTo) {
       const pretty = (d: string) => (d ? formatISTStamp(`${d}T00:00:00`).split(',')[0] : '');
       const from = pretty(filters.createdFrom);
@@ -1049,6 +1084,14 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
      exists only to reach it. Nothing to label means nothing to be wide for.
      See `TABLE_EMPTY_PANEL_CLASS`. */
   const hasBodyRows = isLoading || (!error && pageRows.length > 0);
+  /* A page / sort / filter refetch with rows on screen: keep them, dimmed. */
+  const isRefreshing = paged.refreshing && !isLoading && pageRows.length > 0;
+  /* No interviews at all (All Interviews, loaded, nothing narrowing) → no
+     toolbar or Select all: nothing to search. A status tab with no rows of its
+     own keeps them, as does a search or filter that matched nothing. */
+  const noInterviewsYet = moduleEmpty !== undefined
+    ? moduleEmpty && !isNarrowed
+    : !isLoading && !error && total === 0 && !isNarrowed && !fixedStatus;
 
   /* Load-error and no-rows panels — the table's single full-width cell, or
      the card grid's whole body. */
@@ -1103,8 +1146,8 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
             <input
               value={search}
               onChange={(e) => searchAndReset(e.target.value)}
-              placeholder="Search interview..."
-              aria-label="Search interviews by job name or job ID"
+              placeholder="Search job, JD / AI ID or creator..."
+              aria-label="Search interviews by job name, JD ID, AI ID or creator"
               disabled={isLoading && rows.length === 0}
               className="tf-input pl-9 pr-9"
             />
@@ -1203,6 +1246,26 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                 allLabel="All versions"
                 emptyMessage="No versions match"
               />
+              <SearchableSelect
+                label="Mode"
+                value={draftFilters.mode}
+                onChange={(v) => updateDraft({ mode: v })}
+                options={MODE_OPTIONS}
+                placeholder="All modes"
+                searchPlaceholder="Search mode..."
+                allLabel="All modes"
+                emptyMessage="No modes match"
+              />
+              <SearchableSelect
+                label="Created by"
+                value={draftFilters.createdBy}
+                onChange={(v) => updateDraft({ createdBy: v })}
+                options={creatorOptions}
+                placeholder="Anyone"
+                searchPlaceholder="Search creator..."
+                allLabel="Anyone"
+                emptyMessage="No creators match"
+              />
               {/* Redundant once the whole table is locked to one status. */}
               {!fixedStatus && (
                 <SearchableSelect
@@ -1224,22 +1287,22 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
                 >
                   Created On
                 </label>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex items-center gap-2">
                   <DateField
                     id="all-interviews-created-from"
                     aria-label="Created from"
                     value={draftFilters.createdFrom}
                     max={draftFilters.createdTo || undefined}
                     onChange={(v) => updateDraft({ createdFrom: v })}
-                    className="sm:flex-1 sm:min-w-0"
+                    className="flex-1 min-w-0"
                   />
-                  <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
+                  <span className="tf-hint flex-shrink-0">to</span>
                   <DateField
                     aria-label="Created to"
                     value={draftFilters.createdTo}
                     min={draftFilters.createdFrom || undefined}
                     onChange={(v) => updateDraft({ createdTo: v })}
-                    className="sm:flex-1 sm:min-w-0"
+                    className="flex-1 min-w-0"
                   />
                 </div>
               </div>
@@ -1346,9 +1409,25 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
 
   return (
     <div className="p-3 sm:p-6">
-      {toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar}
+      {!noInterviewsYet && (toolbarSlot ? createPortal(toolbar, toolbarSlot) : toolbar)}
+      {isNarrowed && !isLoading && total > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 tf-meta" role="status">
+          <span className="min-w-0 truncate" title={appliedSearch.trim() ? `"${appliedSearch.trim()}"` : undefined}>
+            Showing <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-100">{total.toLocaleString()}</span>{' '}
+            {total === 1 ? 'result' : 'results'}
+            {appliedSearch.trim() && <> for &ldquo;{appliedSearch.trim()}&rdquo;</>}
+          </span>
+          <button
+            type="button"
+            onClick={clearAll}
+            className="shrink-0 font-medium text-brand-blue hover:underline rounded-sm"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
       {/* Select all in the host's pill row — this page, or every matching interview. */}
-      {selectAllSlot && createPortal(
+      {selectAllSlot && !noInterviewsYet && createPortal(
         <ToolbarSelectAll
           selectedCount={selectedIds.size}
           allSelected={total > 0 && selectedIds.size >= total}
@@ -1370,7 +1449,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
       {/* ── Card view ── the Candidate Results tab's card grid: one card per
           row, carrying the same fields the table shows. */}
       {displayMode === 'grid' ? (
-      <div className="tf-card-soft overflow-hidden">
+      <KeepHeight settled={!paged.refreshing} resetKey={`${pageSize}-${total}`} className={`tf-card-soft overflow-hidden${isRefreshing ? ' tf-table-refreshing' : ''}`} aria-busy={isRefreshing || undefined}>
         {isLoading ? (
           <div className="tf-grid-4 p-4">
             {Array.from({ length: 8 }).map((_, i) => (
@@ -1456,11 +1535,11 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
             })}
           </div>
         )}
-      </div>
+      </KeepHeight>
       ) : (
       <>
       {/* ── The table ── */}
-      <div className={`tf-card overflow-hidden ${DESKTOP_TABLE_ONLY}`}>
+      <KeepHeight settled={!paged.refreshing} resetKey={`${pageSize}-${total}`} className={`tf-card overflow-hidden ${DESKTOP_TABLE_ONLY}${isRefreshing ? ' tf-table-refreshing' : ''}`} aria-busy={isRefreshing || undefined}>
         <div ref={scrollRef} className="tf-table-shell">
           <table className="w-full text-sm border-collapse">
             {hasBodyRows && (
@@ -1645,7 +1724,7 @@ export default function AllInterviewsTable({ toolbarSlot, sortActionSlot, defaul
             </tbody>
           </table>
         </div>
-      </div>
+      </KeepHeight>
       <MobileRecordList
         empty={
           isLoading ? (

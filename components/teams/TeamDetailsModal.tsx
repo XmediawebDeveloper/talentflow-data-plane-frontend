@@ -1,12 +1,18 @@
 'use client';
 
 import { useState } from 'react';
-import { Users, Shield, Pencil, Trash2, Crown, BarChart3, Clock } from 'lucide-react';
+import { Tooltip } from '@/components/ui/tooltip';
+import { Users, Shield, Pencil, Trash2, Crown, BarChart3, Clock, Search, X } from 'lucide-react';
 import AppModal, { AppModalAction } from '@/components/ui/app-modal';
 import { Team } from '@/lib/services/teamService';
 import NameAvatar from '@/components/ui/name-avatar';
-import { TeamUnitsSummary, formatTeamDateTime, type TeamUnits } from './TeamCard';
+import { TeamUnitsSummary, LeadDeactivatedBadge, formatTeamDateTime, type TeamUnits } from './TeamCard';
 import { TEAM_HELP, TeamInfoTip, inactiveMemberCount, inactiveSuffix } from './teamHelpText';
+import { IconButton } from '@/components/ui/icon-button';
+import LastActive from './LastActive';
+
+/** The member list gets a search box from this many members. */
+const MEMBER_SEARCH_FROM = 8;
 
 /** Width of the Team popup in both modes (details + edit form): ~25% wider than `md`. */
 export const TEAM_MODAL_WIDTH = 'sm:max-w-[840px]';
@@ -35,6 +41,11 @@ interface TeamDetailsModalProps {
   createdByName?: string;
   /** Admin only: remove a (deactivated) member from this team. Omit to hide the button. */
   onRemoveMember?: (memberId: string) => Promise<void> | void;
+  /** Admin only: clears a deactivated lead. Omit to hide the action. */
+  onClearLead?: () => Promise<void> | void;
+  /** User id → last sign-in (null = never). Omit / null to leave the line out;
+   *  a member not in the map (e.g. deactivated) gets no line. */
+  lastLoginById?: Map<string, string | null> | null;
 }
 
 export default function TeamDetailsModal({
@@ -50,12 +61,19 @@ export default function TeamDetailsModal({
   showUnits = false,
   createdByName,
   onRemoveMember,
+  onClearLead,
+  lastLoginById,
   unitsPeriod = 'last 30 days',
 }: TeamDetailsModalProps) {
   // Two-step remove: first click arms "Confirm", second click removes.
   const [armedId, setArmedId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [clearingLead, setClearingLead] = useState(false);
+  // Member search, remembered with the team it was typed for (the popup is reused across teams).
+  const [memberSearch, setMemberSearch] = useState({ teamId: '', q: '' });
   if (!isOpen || !team) return null;
+  const memberQuery = memberSearch.teamId === team.id ? memberSearch.q : '';
+  const setMemberQuery = (q: string) => setMemberSearch({ teamId: team.id, q });
 
   const removeMember = async (memberId: string) => {
     if (!onRemoveMember) return;
@@ -65,6 +83,16 @@ export default function TeamDetailsModal({
     } finally {
       setRemovingId(null);
       setArmedId(null);
+    }
+  };
+
+  const clearLead = async () => {
+    if (!onClearLead) return;
+    setClearingLead(true);
+    try {
+      await onClearLead();
+    } finally {
+      setClearingLead(false);
     }
   };
 
@@ -93,8 +121,13 @@ export default function TeamDetailsModal({
 
   const leadId = team.team_lead?.id;
   const members = [...(team.members ?? [])].sort((a, b) =>
-    a.id === leadId ? -1 : b.id === leadId ? 1 : (a.name || a.email || '').localeCompare(b.name || b.email || ''),
+    a.id === leadId ? -1 : b.id === leadId ? 1 : (a.name || a.email || '').localeCompare(b.name || b.email || '', undefined, { sensitivity: 'base' }),
   );
+  // Name, email or role as shown on the row; trimmed, case-insensitive.
+  const mq = memberQuery.trim().toLowerCase();
+  const shownMembers = mq
+    ? members.filter((m) => [m.name, m.email, m.role?.replace(/_/g, ' ')].some((v) => v?.toLowerCase().includes(mq)))
+    : members;
   const initials = (team.name || '?')
     .split(/\s+/)
     .filter(Boolean)
@@ -148,8 +181,21 @@ export default function TeamDetailsModal({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <NameAvatar name={team.team_lead.name} fallback={team.team_lead.email} userId={team.team_lead.id} size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-50">{team.team_lead.name}</p>
+                    <p className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-gray-900 dark:text-slate-50">
+                      <span className="truncate" title={team.team_lead.name}>{team.team_lead.name}</span>
+                      {team.lead_is_active === false && <LeadDeactivatedBadge />}
+                    </p>
                     <p className="truncate text-xs text-gray-500 dark:text-slate-400">{team.team_lead.email}</p>
+                    {team.lead_is_active === false && onClearLead && (
+                      <button
+                        type="button"
+                        onClick={clearLead}
+                        disabled={clearingLead}
+                        className="mt-1 rounded text-xs font-semibold text-brand-blue hover:underline disabled:opacity-50"
+                      >
+                        {clearingLead ? 'Clearing…' : 'Clear lead'}
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -190,9 +236,36 @@ export default function TeamDetailsModal({
             </span>
             {inactiveMemberCount(team) > 0 && <TeamInfoTip text={TEAM_HELP.inactiveStillCounted} label="Why are inactive users still listed?" />}
           </div>
-          {members.length > 0 ? (
+          {members.length >= MEMBER_SEARCH_FROM && (
+            <div className="relative mb-2">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-slate-500" aria-hidden />
+              <input
+                type="text"
+                value={memberQuery}
+                onChange={(e) => setMemberQuery(e.target.value)}
+                placeholder="Search members..."
+                aria-label="Search members"
+                className="tf-input pl-10 pr-9"
+              />
+              {memberQuery && (
+                <IconButton bare label="Clear search" tooltip="Clear search"
+                  type="button"
+                  onClick={() => setMemberQuery('')}
+                  className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:text-brand-blue dark:text-slate-400"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </IconButton>
+              )}
+            </div>
+          )}
+          {members.length > 0 && shownMembers.length === 0 ? (
+            <p className="rounded-xl border border-gray-100 px-3 py-6 text-center tf-body-muted dark:border-slate-700/60">
+              No members match &ldquo;{memberQuery.trim()}&rdquo;.{' '}
+              <button type="button" onClick={() => setMemberQuery('')} className="font-semibold text-brand-blue hover:underline">Clear search</button>
+            </p>
+          ) : members.length > 0 ? (
             <ul className="max-h-64 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-100 dark:divide-slate-700/60 dark:border-slate-700/60">
-              {members.map((member) => {
+              {shownMembers.map((member) => {
                 const isLead = member.id === leadId;
                 return (
                   <li
@@ -203,6 +276,9 @@ export default function TeamDetailsModal({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-gray-900 dark:text-slate-50">{member.name}</p>
                       <p className="truncate text-xs text-gray-500 dark:text-slate-400">{member.email}</p>
+                      {lastLoginById?.has(member.id) && (
+                        <p className="truncate"><LastActive inline at={lastLoginById.get(member.id) ?? null} /></p>
+                      )}
                     </div>
                     {/* Badges take at most half the row (wrapping, the role
                         cut with its full text on hover): a long role
@@ -216,12 +292,14 @@ export default function TeamDetailsModal({
                         </span>
                       )}
                       {member.is_active === false && (
-                        <span
-                          title="This user was deactivated but is still counted in the team"
-                          className="rounded-full bg-destructive-subtle px-2 py-0.5 text-xs font-medium text-destructive ring-1 ring-destructive-line"
-                        >
-                          Inactive
-                        </span>
+                        <Tooltip content="Deactivated user. Still counts towards the team size until an admin removes them.">
+                          <span
+                            tabIndex={0}
+                            className="rounded-full bg-destructive-subtle px-2 py-0.5 text-xs font-medium text-destructive ring-1 ring-destructive-line"
+                          >
+                            Inactive
+                          </span>
+                        </Tooltip>
                       )}
                       {member.is_active === false && onRemoveMember && (
                         <button

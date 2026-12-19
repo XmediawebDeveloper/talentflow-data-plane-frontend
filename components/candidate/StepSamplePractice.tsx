@@ -2743,7 +2743,7 @@ export default function StepSamplePractice({
                       )}
                     </p>
                   </div>
-                  <p className="mt-2 text-2xs text-emerald-600">You can now click <span className="font-semibold">Start Interview</span> below.</p>
+                  <p className="mt-2 text-2xs text-emerald-600">You can now click <span className="font-semibold">Continue to final setup</span> below.</p>
                 </div>
               </div>
             )}
@@ -2855,14 +2855,14 @@ export default function StepSamplePractice({
             </p>
           )}
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            {/* Skip the optional practice and continue straight to the interview */}
+            {/* Practice is optional: skip it and go on to the final setup. */}
             <button
               type="button"
               onClick={onStartInterview}
               disabled={submitting}
               className="flex-1 sm:flex-none justify-center inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold text-gray-600 hover:text-gray-900 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             >
-              Skip
+              Skip practice
               <ChevronRight className="w-4 h-4" />
             </button>
             <button
@@ -2875,11 +2875,11 @@ export default function StepSamplePractice({
               {submitting ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Starting...
+                  Please wait…
                 </>
               ) : (
                 <>
-                  Start Interview
+                  Continue to final setup
                   <ChevronRight className="w-4 h-4" />
                 </>
               )}
@@ -2899,7 +2899,7 @@ export default function StepSamplePractice({
             </div>
             <h3 className="tf-section-title mb-1.5">Practice complete!</h3>
             <p className="tf-body-secondary leading-relaxed mb-5">
-              Nice — that&apos;s exactly how the real interview flows. When you&apos;re ready, start your interview. All the best!
+              Nice — that&apos;s exactly how the real interview flows. When you&apos;re ready, continue to the final setup. All the best!
             </p>
             <div className="flex flex-col gap-2">
               <button
@@ -2909,13 +2909,13 @@ export default function StepSamplePractice({
                 className="tf-btn tf-btn-primary px-6 py-3 rounded-xl text-sm font-semibold bg-brand-blue hover:bg-brand-blue-2 shadow-sm whitespace-normal"
               >
                 {submitting ? (
-                  <><Loader2 className="w-4 h-4 animate-spin" /> Starting…</>
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Please wait…</>
                 ) : (
-                  <>Start Interview <ChevronRight className="w-4 h-4" /></>
+                  <>Continue to final setup <ChevronRight className="w-4 h-4" /></>
                 )}
               </button>
               {/* Close the popup and look back over the practice chat first.
-                  The footer's Start Interview stays, and closing scrolls it
+                  The footer's Continue button stays, and closing scrolls it
                   into view (see startPopupWasOpen above). */}
               <button
                 type="button"

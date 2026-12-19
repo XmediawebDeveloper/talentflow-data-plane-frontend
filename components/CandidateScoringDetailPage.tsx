@@ -32,7 +32,7 @@ import remarkBreaks from 'remark-breaks';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
 import { formatIST } from '@/lib/utils/dateUtils';
-import { buildUnifiedDiff, buildDiffSidePairs } from '@/lib/utils/textDiff';
+import VersionCompareModal from '@/components/VersionCompareModal';
 import { formatJobExperienceText, formatJobExperienceBadge, formatExperienceLevelName } from '@/lib/utils/jobExperience';
 import { formatSalaryRange } from '@/lib/utils/salary';
 import { formatOverallScore } from '@/lib/utils/matchStatus';
@@ -46,6 +46,7 @@ import { canDownloadSomeResumes, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissi
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 interface ScoredResume {
   id: string;  // This is the SCORE ID, not resume ID!
@@ -277,7 +278,9 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   // Scorecard download: Resume Scoring's own Download Scorecard code, not the
   // generic legacy canExport flag (2026-11-10).
   const canExport = isTenantAdmin || hasPermissionCode('scoring:download');
-  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share');
+  // Own upload → My Resumes Share; anyone else's → Shared Database Share (the
+  // server's rule). Checked against the resume on click (2026-12-11).
+  const canShareResume = isTenantAdmin || hasPermissionCode('my_resumes:share') || hasPermissionCode('internal_db:share');
 
   // View JD tab: clicking the JD id/title asks before leaving this page for
   // the standalone JD Details page, since it navigates away from the
@@ -496,7 +499,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   // pair keeps moving rather than making the user untick something first.
   const [compareChecked, setCompareChecked] = useState<string[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
-  const [compareViewMode, setCompareViewMode] = useState<'side-by-side' | 'unified'>('side-by-side');
 
   const handleCompareCheck = (versionId: string) => {
     setCompareChecked((prev) => {
@@ -576,15 +578,6 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     if (!a || !b) return null;
     return (a.version || 0) <= (b.version || 0) ? { older: a, newer: b } : { older: b, newer: a };
   })();
-
-  console.log('[CandidateScoringDetailPage] Props:', {
-    hasResume: !!resume,
-    jobTitle,
-    jobId,
-    resumeId: resume?.id,
-    scorePercentage: resume?.scorePercentage,
-    criteriaScores: resume?.criteriaScores
-  });
 
   // Always fetch complete scoring data AND full resume data from API
   useEffect(() => {
@@ -685,33 +678,7 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
           );
 
           if (completeResumeData) {
-            console.log('[CandidateScoringDetailPage] Complete data fetched successfully:', {
-              overall_score: completeResumeData.overall_score,
-              has_criteria_scores: !!completeResumeData.criteria_scores,
-              criteria_count: Object.keys(completeResumeData.criteria_scores || {}).length,
-              hasFullResume: !!fullResume
-            });
-
-            // Debug: Log full resume data to check available fields
             if (fullResume) {
-              const fr = fullResume as any;
-              console.log('[CandidateScoringDetailPage] Full resume data from API:', {
-                candidate_name: fr.candidate_name,
-                current_title: fr.current_title,
-                current_company: fr.current_company,
-                experience_years: fr.experience_years,
-                professional_summary: fr.professional_summary?.substring(0, 100) + '...',
-                experience_count: fr.experience?.length,
-                education_count: fr.education?.length,
-                skills_count: fr.skills?.length,
-                technical_skills_count: fr.technical_skills?.length,
-                soft_skills_count: fr.soft_skills?.length,
-                certifications_count: fr.certifications?.length,
-                languages_count: fr.languages?.length,
-                hasProjects: !!(fr.projects?.length),
-                hasAwards: !!(fr.awards?.length),
-                allKeys: Object.keys(fullResume),
-              });
               setFullResumeLoaded(true);
             } else {
               console.warn('[CandidateScoringDetailPage] Full resume fetch returned null - using fallback data');
@@ -1129,10 +1096,25 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
      scored candidate's resume goes out the same way it does anywhere else. The
      file's details are already on `fullResumeData`, and the eye reuses View
      Resume, which resolves the latest version. */
-  const openShareModal = () => {
+  const openShareModal = async () => {
     if (!viewResumeId) {
       toast.error('Resume is not available for this candidate');
       return;
+    }
+    if (!isTenantAdmin && !(hasPermissionCode('my_resumes:share') && hasPermissionCode('internal_db:share'))) {
+      try {
+        const { resumeService } = await import('@/lib/services/resumeService');
+        const rec = (await resumeService.get(viewResumeId)) as { uploaded_by?: string } | null;
+        const own = !!rec?.uploaded_by && String(rec.uploaded_by) === String(user?.id ?? '');
+        if (!hasPermissionCode(own ? 'my_resumes:share' : 'internal_db:share')) {
+          toast.error(own
+            ? 'You do not have permission to share your own resumes'
+            : 'You do not have permission to share resumes uploaded by others');
+          return;
+        }
+      } catch {
+        // Can't tell whose it is: let the server decide on send.
+      }
     }
 
     const resumeLink =
@@ -1744,7 +1726,7 @@ Best regards`);
               {RESUME_EMAIL_SHARE_ENABLED && viewResumeId && (
                 <button
                   type="button"
-                  onClick={() => { if (!canShareResume) return; openShareModal(); }}
+                  onClick={() => { if (!canShareResume) return; void openShareModal(); }}
                   aria-disabled={!canShareResume}
                   aria-label="Share resume"
                   title={canShareResume ? 'Share resume' : 'You do not have permission to share resumes'}
@@ -3123,27 +3105,12 @@ Best regards`);
                     <div className="h-px bg-gray-200 mb-3"></div>
                     {jdDescriptionMarkdown.trim() ? (
                       <div className="markdown-content prose prose-sm max-w-none text-gray-700">
-                        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{jdDescriptionMarkdown}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{jdDescriptionMarkdown}</ReactMarkdown>
                       </div>
                     ) : (
                       <div className="text-gray-500 italic text-center py-8">No job description provided</div>
                     )}
                   </div>
-
-                  {/* JD22 - Additional Details. Above the recruiter-side pair and full
-                      width: this is job information the candidate also sees, not an
-                      internal annotation. Only rendered when it was filled in. */}
-                  {jdDetails.additional_details && (
-                    <div className="bg-gray-50 border border-gray-300 rounded-xl p-4">
-                      <div className="flex items-center gap-2 mb-3">
-                        <h4 className="tf-row-title">Additional Details</h4>
-                        <span className="text-xs text-success bg-success-subtle border border-success-line px-2 py-0.5 rounded">
-                          Visible to candidates
-                        </span>
-                      </div>
-                      <p className="tf-body-secondary whitespace-pre-wrap">{jdDetails.additional_details}</p>
-                    </div>
-                  )}
 
                   <div className={`grid ${jdDetails.assessment_guidance ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-4`}>
                     <div className="bg-gray-50 border border-gray-300 rounded-xl p-4">
@@ -3200,6 +3167,7 @@ Best regards`);
                       overqualifiedNoNote: 'Experience more than 3 years above the maximum fails Experience',
                     }}
                     aiExtracted={jdDetails.creation_method === 'ai_generated'}
+                    additionalDetails={jdDetails.additional_details}
                     defaultOpen
                   />
                 </>
@@ -3428,231 +3396,19 @@ Best regards`);
             }}
           />
 
-          {/* Version Comparison — the same side-by-side / unified diff
-              resume-view shows, on the shared textDiff helpers so both views
-              stay in step. */}
-          {showCompareModal && comparePair && (() => {
-            const { older, newer } = comparePair;
-            const olderText = older.extractedText || '';
-            const newerText = newer.extractedText || '';
-            const diff = buildUnifiedDiff(olderText, newerText);
-            const sidePairs = buildDiffSidePairs(diff.lines);
-
-            const closeCompare = () => {
-              setShowCompareModal(false);
-              setCompareChecked([]);
-            };
-
-            // Resume text is plain, not markdown — so a heading is guessed from
-            // a short line that reads like a known CV section.
-            const sectionHeaders = [
-              'experience', 'work experience', 'employment', 'professional experience',
-              'education', 'academic', 'qualifications',
-              'skills', 'technical skills', 'core competencies', 'expertise', 'key skills',
-              'summary', 'professional summary', 'objective', 'profile', 'about',
-              'certifications', 'certificates', 'licenses',
-              'projects', 'key projects',
-              'achievements', 'accomplishments', 'awards',
-              'languages', 'contact', 'personal', 'references', 'hobbies', 'interests',
-            ];
-
-            const renderLine = (
-              line: { text: string; type: 'added' | 'removed' | 'unchanged' } | null,
-              idx: number,
-              side: 'left' | 'right',
-            ) => {
-              // Blank spacer keeping the two columns aligned across an uneven edit.
-              if (!line) return <div key={idx} className="h-7 bg-gray-50" />;
-
-              const trimmed = line.text.trim();
-              if (!trimmed) return <div key={idx} className="h-3" />;
-
-              const lower = trimmed.toLowerCase().replace(/[:\-_]/g, ' ').trim();
-              const isHeader = trimmed.length < 50 && sectionHeaders.some(
-                (h) => lower === h || lower.startsWith(`${h} `) || lower.endsWith(` ${h}`)
-              );
-
-              let tone = 'text-gray-800';
-              let marker = '';
-              if (line.type === 'removed' && side === 'left') {
-                tone = 'text-destructive-strong';
-                marker = 'bg-destructive-subtle border-l-4 border-destructive-line pl-2';
-              } else if (line.type === 'added' && side === 'right') {
-                tone = 'text-success-strong';
-                marker = 'bg-success-subtle border-l-4 border-success-line pl-2';
-              }
-
-              if (isHeader) {
-                return (
-                  <h4 key={idx} className={`text-xs font-bold mt-4 mb-1.5 pb-1 border-b border-gray-300 uppercase tracking-wide ${marker} ${tone}`}>
-                    {trimmed}
-                  </h4>
-                );
-              }
-
-              const isBullet = /^[•\-*]\s?/.test(trimmed);
-              return (
-                <p key={idx} className={`text-xs leading-relaxed mb-0.5 py-0.5 ${isBullet ? 'pl-3' : ''} ${marker} ${tone}`}>
-                  {trimmed}
-                </p>
-              );
-            };
-
-            return (
-              <ModalA11y closeOnEscape={false}><div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 z-[60] p-3 sm:p-6">
-                <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white rounded-2xl shadow-2xl w-full max-w-[95vw] ${compareViewMode === 'side-by-side' ? 'sm:max-w-7xl' : 'sm:max-w-4xl'} h-[calc(100dvh-1.5rem)] sm:h-[85dvh] flex flex-col overflow-hidden transition-all duration-300`}>
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 border-b border-gray-100 bg-gray-50 flex-shrink-0">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="hidden sm:flex w-10 h-10 rounded-xl bg-brand-blue items-center justify-center shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 flex-shrink-0">
-                        <History className="w-5 h-5 text-white" />
-                      </div>
-                      <div className="min-w-0">
-                        <h2 className="tf-section-title sm:text-lg tracking-tight truncate min-w-0">Version Comparison</h2>
-                        <p className="tf-body-muted truncate">
-                          Version {older.version} vs Version {newer.version}
-                        </p>
-                      </div>
-                    </div>
-                    {/* Phones: the view switch, legend and close wrap as one
-                        row instead of running together. */}
-                    <div className="flex items-center gap-3 max-sm:w-full max-sm:flex-wrap max-sm:gap-2">
-                      <div className="flex bg-slate-100 rounded-lg p-0.5">
-                        <button
-                          onClick={() => setCompareViewMode('side-by-side')}
-                          className={`px-3 py-1.5 text-xs rounded-md transition-colors font-medium ${
-                            compareViewMode === 'side-by-side'
-                              ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15'
-                              : 'text-gray-500 hover:text-brand-blue'
-                          }`}
-                        >
-                          Side by Side
-                        </button>
-                        <button
-                          onClick={() => setCompareViewMode('unified')}
-                          className={`px-3 py-1.5 text-xs rounded-md transition-colors font-medium ${
-                            compareViewMode === 'unified'
-                              ? 'bg-white text-brand-blue shadow-sm shadow-brand-blue/10 ring-1 ring-brand-blue/15'
-                              : 'text-gray-500 hover:text-brand-blue'
-                          }`}
-                        >
-                          Unified
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="flex items-center gap-1.5 px-2.5 py-1 bg-success-subtle border border-success-line rounded-full text-success">
-                          <span className="w-2 h-2 bg-success rounded-full"></span>
-                          +{diff.addedCount}
-                        </span>
-                        <span className="flex items-center gap-1.5 px-2.5 py-1 bg-destructive-subtle border border-destructive-line rounded-full text-destructive">
-                          <span className="w-2 h-2 bg-destructive rounded-full"></span>
-                          −{diff.removedCount}
-                        </span>
-                      </div>
-                      <IconButton label="Close"
-                        variant="secondary"
-                        size="sm"
-                        onClick={closeCompare}
-                      >
-                        <X className="w-5 h-5 text-gray-500" />
-                      </IconButton>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 overflow-hidden bg-gray-100">
-                    {!olderText && !newerText ? (
-                      <div className="text-center text-gray-500 py-12">
-                        <FileText className="w-12 h-12 mx-auto mb-3 text-gray-300" />
-                        <p>Extracted text not available for comparison.</p>
-                        <p className="text-sm mt-1">Only the five most recent uploads carry their text.</p>
-                      </div>
-                    ) : diff.addedCount === 0 && diff.removedCount === 0 ? (
-                      <div className="text-center text-gray-500 py-12">
-                        <CheckCircle className="w-12 h-12 mx-auto mb-3 text-success" />
-                        <p className="font-medium">No changes detected</p>
-                        <p className="text-sm mt-1">Content is identical between these versions.</p>
-                      </div>
-                    ) : compareViewMode === 'side-by-side' ? (
-                      <div className="flex h-full gap-0 max-md:flex-col">
-                        {/* Side by side from md; below it the two versions stack
-                            (older above newer), each scrolling on its own — two
-                            ~140px columns at 320px left the text a thin strip. */}
-                        <div className="flex-1 flex flex-col border-r border-gray-300 min-w-0 min-h-0 max-md:border-r-0 max-md:border-b">
-                          <div className="px-4 py-2.5 bg-destructive-subtle border-b border-gray-200 flex-shrink-0">
-                            <div className="flex items-center gap-2">
-                              <span className="w-2 h-2 bg-destructive rounded-full"></span>
-                              <span className="text-sm font-semibold text-destructive-strong">Version {older.version}</span>
-                              <span className="tf-error ml-1">(older)</span>
-                            </div>
-                            <p className="tf-error mt-0.5 truncate">{older.fileName}</p>
-                          </div>
-                          <div className="flex-1 overflow-y-auto p-4 max-sm:p-2">
-                            <div className="tf-panel p-5 max-sm:p-3">
-                              {sidePairs.map((pair, idx) => renderLine(pair.left, idx, 'left'))}
-                            </div>
-                          </div>
-                        </div>
-                        <div className="flex-1 flex flex-col min-w-0 min-h-0">
-                          <div className="px-4 py-2.5 bg-success-subtle border-b border-gray-200 flex-shrink-0">
-                            <div className="flex items-center gap-2">
-                              <span className="w-2 h-2 bg-success rounded-full"></span>
-                              <span className="text-sm font-semibold text-success-strong">Version {newer.version}</span>
-                              <span className="text-xs text-success ml-1">(newer)</span>
-                            </div>
-                            <p className="text-xs text-success mt-0.5 truncate">{newer.fileName}</p>
-                          </div>
-                          <div className="flex-1 overflow-y-auto p-4 max-sm:p-2">
-                            <div className="tf-panel p-5 max-sm:p-3">
-                              {sidePairs.map((pair, idx) => renderLine(pair.right, idx, 'right'))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="h-full overflow-y-auto p-4 sm:p-6">
-                        <div className="tf-card-soft p-6 max-sm:p-4 sm:p-8 max-w-3xl mx-auto">
-                          {diff.lines.map((line, idx) => {
-                            const trimmed = line.text.trim();
-                            if (!trimmed) return <div key={idx} className="h-3" />;
-
-                            const lower = trimmed.toLowerCase().replace(/[:\-_]/g, ' ').trim();
-                            const isHeader = trimmed.length < 50 && sectionHeaders.some(
-                              (h) => lower === h || lower.startsWith(`${h} `) || lower.endsWith(` ${h}`)
-                            );
-
-                            const marker = line.type === 'added'
-                              ? 'bg-success-subtle border-l-4 border-success-line pl-3'
-                              : line.type === 'removed'
-                                ? 'bg-destructive-subtle border-l-4 border-destructive-line pl-3 line-through opacity-70'
-                                : '';
-                            const tone = line.type === 'added'
-                              ? 'text-success-strong'
-                              : line.type === 'removed'
-                                ? 'text-destructive'
-                                : 'text-gray-800';
-
-                            if (isHeader) {
-                              return (
-                                <h4 key={idx} className={`text-base font-bold mt-5 mb-2 pb-1 border-b border-gray-300 uppercase tracking-wide rounded ${marker} ${tone}`}>
-                                  {trimmed}
-                                </h4>
-                              );
-                            }
-
-                            const isBullet = /^[•\-*]\s?/.test(trimmed);
-                            return (
-                              <p key={idx} className={`text-sm leading-relaxed mb-0.5 rounded ${isBullet ? 'pl-4' : ''} ${marker} ${tone}`}>
-                                {trimmed}
-                              </p>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div></ModalA11y>
-            );
-          })()}
+          {/* Version Comparison — the shared popup the resume lists and the
+              resume view open, so a diff reads the same wherever it is opened. */}
+          {showCompareModal && comparePair && (
+            <VersionCompareModal
+              older={{ version: comparePair.older.version, name: comparePair.older.fileName, text: comparePair.older.extractedText || '' }}
+              newer={{ version: comparePair.newer.version, name: comparePair.newer.fileName, text: comparePair.newer.extractedText || '' }}
+              zIndexClassName="z-[60]"
+              onClose={() => {
+                setShowCompareModal(false);
+                setCompareChecked([]);
+              }}
+            />
+          )}
 
           {/* Single-version preview (the eye on a Version History row). Resume
               text is plain, not markdown, so headings are guessed the same way

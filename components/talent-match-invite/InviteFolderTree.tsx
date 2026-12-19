@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, ChevronDown, ChevronRight, Edit2, Folder, FolderOpen, FolderRoot, LayoutGrid, MoreVertical, Plus, Upload } from 'lucide-react';
+import { Archive, ChevronDown, ChevronRight, Edit2, Folder, FolderOpen, FolderRoot, LayoutGrid, MoreVertical, Plus, Trash2, Upload } from 'lucide-react';
 import type { Folder as ApiFolder } from '@/lib/services/resumeService';
 import { FOLDER_NAME_MAX_LENGTH, MAX_FOLDER_DEPTH } from '@/components/FolderTree';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
@@ -39,10 +39,13 @@ export interface FolderActions {
   canCreate: boolean;
   canRename: boolean;
   canUpload: boolean;
+  canDelete: boolean;
   /** Resolves true once created (the input then closes). */
   onCreate: (name: string, parentId?: string) => Promise<boolean>;
   onRename: (id: string, name: string) => Promise<boolean>;
   onUploadTo: (id: string) => void;
+  /** Opens the page's Delete Folder dialog for this folder. */
+  onDelete: (id: string) => void;
 }
 
 /**
@@ -50,9 +53,8 @@ export interface FolderActions {
  * draws them: System Folders pinned (All Resumes, root, Archived Resumes)
  * over My Folders, main folder → sub folder → child folder with chevrons and
  * branch lines, the same icons and colours, "+ New" and each folder's ⋮ menu
- * (Upload to Folder, Create Subfolder, Rename Folder — deleting stays on the
- * Resume Database page). Click a folder to list it; tick it to select
- * everyone in it. Archived Resumes lists but never ticks.
+ * (Upload to Folder, Create Subfolder, Rename Folder, Delete Folder). Click
+ * a folder to list it; tick it to select everyone in it. Archived Resumes lists but never ticks.
  */
 export default function InviteFolderTree({
   folders,
@@ -361,6 +363,22 @@ export default function InviteFolderTree({
           >
             <Edit2 className={`w-4 h-4 ${actions.canRename ? 'text-menu-icon-edit' : ''}`} />
             <span className={MENU_ITEM_SCALE_CLASS}>Rename Folder</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            aria-disabled={!actions.canDelete}
+            title={actions.canDelete ? undefined : 'You do not have permission to delete folders'}
+            onClick={() => {
+              if (!actions.canDelete) return;
+              const id = menu.folder.id;
+              closeMenu();
+              actions.onDelete(id);
+            }}
+            className={actions.canDelete ? `${menuItem} !text-red-600 dark:!text-red-400` : menuItemOff}
+          >
+            <Trash2 className="w-4 h-4" />
+            <span className={MENU_ITEM_SCALE_CLASS}>Delete Folder</span>
           </button>
         </div>,
         document.body,

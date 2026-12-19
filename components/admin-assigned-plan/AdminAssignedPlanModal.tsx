@@ -40,7 +40,10 @@ function formatQuotaValue(value: unknown): string {
 
 export default function AdminAssignedPlanModal() {
   const { showPaymentModal, closePaymentModal, pendingPlan, clearAfterPayment, refresh } = useAdminAssignedPlan();
-  const { user } = useAuth();
+  const { user, isTenantAdmin, hasPermission } = useAuth();
+  // Paying needs Upgrade Plan — what the server checks (as on the other plan
+  // payment endpoints). Others see the plan but are asked to pass it on.
+  const canPay = isTenantAdmin || hasPermission('canUpgradePlan');
   const { openCheckout } = useRazorpay();
 
   const [paymentProcessing, setPaymentProcessing] = useState(false);
@@ -360,7 +363,8 @@ export default function AdminAssignedPlanModal() {
         <div className="border-t border-gray-200 px-6 py-4 flex items-center gap-3 shrink-0">
           <button
             onClick={handlePay}
-            disabled={paymentProcessing || !planId}
+            disabled={paymentProcessing || !planId || !canPay}
+            title={canPay ? undefined : 'Ask your account owner or billing manager to complete this payment'}
             className="flex-1 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-lg font-medium hover:from-indigo-700 hover:to-purple-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {paymentProcessing ? (

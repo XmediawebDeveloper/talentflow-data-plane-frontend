@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Pencil, Plus, Shield } from 'lucide-react';
+import { Copy, Pencil, Plus, Shield, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import AppModal from '@/components/ui/app-modal';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,8 @@ import { withRequired, withoutOrphanEntryPoints, getAllCatalogCodes } from '@/li
 import { ALWAYS_ON, accessCounts, copyBlockedReason, pruneAutoMap, type AutoMap } from '@/lib/permissions/moduleLevels';
 import type { Role, RoleListItem } from '@/lib/types/rbac';
 import RoleAccessEditor from './RoleAccessEditor';
-import RoleAccessSummary from './RoleAccessSummary';
+import RoleAccessSummary, { RolePlainSummary } from './RoleAccessSummary';
+import { ROLE_TEMPLATES, buildTemplate } from '@/lib/permissions/roleInsights';
 import RoleUserPicker, { type PickedUser } from './RoleUserPicker';
 import RoleMembers from './RoleMembers';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -79,6 +80,8 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
   // Areas switched on automatically ("Auto"), saved with the role.
   const [autoAreas, setAutoAreas] = useState<AutoMap>({});
   const [startFrom, setStartFrom] = useState('');
+  // Create: starting template ('' = Start blank / copied from a role).
+  const [template, setTemplate] = useState('');
   const [nameTouched, setNameTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -98,6 +101,7 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
     setCodes(startCodes);
     setAutoAreas(role && mode !== 'new' ? pruneAutoMap(startCodes, role.auto_enabled_areas) : {});
     setStartFrom('');
+    setTemplate('');
     setNameTouched(false);
     setConfirmOpen(false);
     setAssignees([]);
@@ -140,6 +144,7 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
           }] : []),
         ]}
       >
+        <RolePlainSummary codes={roleCodes(role)} className="mb-4" />
         <RoleAccessSummary codes={roleCodes(role)} roleName={role.name} description={role.description} eyebrow={role.is_system ? 'System role' : 'Role'} auto={role.auto_enabled_areas} showName={false} onlyWithAccess />
         <RoleMembers role={role} roleNames={roleNames} onChanged={onPeopleChanged} />
       </AppModal>
@@ -158,7 +163,13 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
           auto_enabled_areas: pruneAutoMap(codes, autoAreas),
         });
         const n = updated.affected_user_count ?? holders;
-        toast.success(n ? `Role saved. Access updated for ${plural(n, 'user')}.` : 'Role saved');
+        const failed = updated.sync_failed_user_count ?? 0;
+        if (failed > 0) {
+          // Their old access was cleared (fail-closed) so nothing removed keeps working.
+          toast.warning(`Role saved, but access could not be updated for ${plural(failed, 'user')}. Some of their access stays blocked until you save this role again.`);
+        } else {
+          toast.success(n ? `Role saved. Access updated for ${plural(n, 'user')}.` : 'Role saved');
+        }
         onSaved();
       } else {
         const created = await rbacService.createRole({
@@ -270,6 +281,45 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
         subtitle={subtitle}
         actions={[{ label: mode === 'edit' ? 'Save Changes' : 'Create Role', onClick: () => { void onPrimary(); }, loading: saving, disabled: saving || asking }]}
       >
+        {mode === 'new' && (
+          <div className="mb-4">
+            <div id="role-template-label" className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-gray-900 dark:text-slate-100">
+              <Sparkles className="h-4 w-4 text-brand-blue" aria-hidden /> Start with a template
+            </div>
+            <div role="radiogroup" aria-labelledby="role-template-label" className="flex flex-wrap gap-1.5">
+              {[{ id: '', name: 'Start blank' }, ...ROLE_TEMPLATES].map((t) => {
+                const on = template === t.id && (t.id !== '' || !startFrom);
+                return (
+                  <button
+                    key={t.id || 'blank'}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => {
+                      setTemplate(t.id);
+                      setStartFrom('');
+                      const tpl = ROLE_TEMPLATES.find((x) => x.id === t.id);
+                      if (!tpl) { setCodes(new Set<string>(ALWAYS_ON)); setAutoAreas({}); return; }
+                      const built = buildTemplate(tpl);
+                      setCodes(built.codes);
+                      setAutoAreas(built.auto);
+                      // Suggest the template's name when the field is empty and the name is free.
+                      if (!name.trim() && !roles.some((r) => r.name.trim().toLowerCase() === tpl.name.toLowerCase())) setName(tpl.name);
+                    }}
+                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors motion-reduce:transition-none ${on ? 'border-brand-blue bg-brand-blue text-white' : 'border-gray-200 bg-white text-gray-600 hover:border-brand-blue/30 hover:text-brand-blue dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}
+                  >
+                    {t.name}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
+              {ROLE_TEMPLATES.find((x) => x.id === template)?.about
+                ? `${ROLE_TEMPLATES.find((x) => x.id === template)!.about} You can change anything below before creating it.`
+                : 'Pick a template to pre-set sensible access, or start blank. You can change everything below.'}
+            </p>
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
           <div className="mb-4">
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
@@ -290,33 +340,34 @@ export default function RoleEditorModal({ open, mode, role, roles, onClose, onSa
           </div>
           {mode === 'new' ? (
             <div className="mb-4">
-              <label htmlFor="role-start-from" className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100">Start from</label>
+              <label htmlFor="role-start-from" className="mb-1.5 block text-[13px] font-medium text-gray-900 dark:text-slate-100">Or copy a role</label>
               <FilterSelect
                 id="role-start-from"
                 value={startFrom}
                 onChange={(v: string) => {
                   setStartFrom(v);
+                  setTemplate('');
                   const src = roles.find((r) => String(r.id) === v);
                   const nextCodes = src ? roleCodes(src) : new Set<string>(ALWAYS_ON);
                   setCodes(nextCodes);
                   setAutoAreas(src ? pruneAutoMap(nextCodes, src.auto_enabled_areas) : {});
                 }}
                 options={[
-                  { value: '', label: 'Blank (no access)' },
+                  { value: '', label: template ? 'Use the template above' : 'Blank (no access)' },
                   // Existing roles, split so it is clear which are built in and which your team made.
                   ...roles.filter((r) => r.is_system && !copyBlockedReason(r)).sort((x, y) => x.name.localeCompare(y.name))
                     .map((r) => ({ value: String(r.id), label: r.name, group: 'Copy a system role (built in)' })),
                   ...roles.filter((r) => !r.is_system && !copyBlockedReason(r)).sort((x, y) => x.name.localeCompare(y.name))
                     .map((r) => ({ value: String(r.id), label: r.name, group: 'Copy a custom role (made by your team)' })),
                 ]}
-                ariaLabel="Start from"
+                ariaLabel="Or copy a role"
                 className="w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-1 sm:py-1 px-3 sm:px-3 rounded-md sm:rounded-md border-input"
               />
               <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">
                 {(() => {
                   const src = roles.find((r) => String(r.id) === startFrom);
                   if (src) return `Copied from ${src.name} (${src.is_system ? 'system role' : 'custom role'}): the same access that role has today. Changing ${src.name} later won't change this role.`;
-                  return 'Start blank, or copy a role you already have. Either way, you can change everything below.';
+                  return 'Copy the access of a role you already have instead of a template.';
                 })()}
               </p>
             </div>

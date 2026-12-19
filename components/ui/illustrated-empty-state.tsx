@@ -85,7 +85,7 @@ export function IconTileIllustration({
   badge?: boolean;
 }) {
   return (
-    <div className="relative w-full max-w-[12rem] aspect-[240/140]" aria-hidden>
+    <div className="relative w-full max-w-[12rem] aspect-[240/140] animate-in zoom-in-75 fade-in-0 duration-300 motion-reduce:animate-none" aria-hidden>
       <Illustration>
         {() => (
           <>
@@ -129,7 +129,7 @@ export function FolderIconIllustration({
 }) {
   const BadgeIcon = badge ? FOLDER_BADGE_ICON[badge] : null;
   return (
-    <div className="relative w-full max-w-[12rem] aspect-[240/140]" aria-hidden>
+    <div className="relative w-full max-w-[12rem] aspect-[240/140] animate-in zoom-in-75 fade-in-0 duration-300 motion-reduce:animate-none" aria-hidden>
       <Illustration>
         {ids => (
           <>

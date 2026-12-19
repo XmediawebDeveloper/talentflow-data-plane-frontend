@@ -65,6 +65,9 @@ export interface ScoringJobMeta {
   batchId?: string;
 }
 
+/** The clicked run's job id in; true when the page reopened it. */
+export type RestorePanel = (jobId: string) => boolean;
+
 interface ScoringProgressContextType {
   activeScoringJobs: ScoringJob[];
   isMinimized: boolean;
@@ -107,7 +110,7 @@ interface ScoringProgressContextType {
    * instances of the same component never collide).
    *
    * Three independent components (ResumeScoringPage, SelectSourceModal,
-   * ResumeScoringStatusPanel) each show their own BulkScoringProgressModal /
+   * the old scoring status panel) each show their own BulkScoringProgressModal /
    * status panel and each need to hide the global floating widget while
    * theirs is on screen. They used to all call a single shared
    * `setMainPanelOpen(open)` boolean directly — whichever one last ran its
@@ -119,8 +122,11 @@ interface ScoringProgressContextType {
    */
   setPanelVisibility: (ownerId: string, open: boolean) => void;
   getJobProgress: (jobId: string) => ScoringJob | undefined;
-  onRestorePanel?: () => void;  // Callback to restore minimized panel
-  setOnRestorePanel: (callback: (() => void) | undefined) => void;
+  /** Restores the registering page's popup for the run the user clicked.
+   *  Returns true when that page owns the run and reopened it; false lets the
+   *  widget open the run's own popup instead. */
+  onRestorePanel?: RestorePanel;
+  setOnRestorePanel: (callback: RestorePanel | undefined) => void;
 }
 
 /* Saved per signed-in user. The old single key was shared by everyone who used
@@ -283,7 +289,7 @@ export function ScoringProgressProvider({ children }: { children: React.ReactNod
   // why this isn't a single shared boolean anymore).
   const [openPanelOwners, setOpenPanelOwners] = useState<Set<string>>(new Set());
   const isMainPanelOpen = openPanelOwners.size > 0;
-  const [onRestorePanel, setOnRestorePanelState] = useState<(() => void) | undefined>(undefined);
+  const [onRestorePanel, setOnRestorePanelState] = useState<RestorePanel | undefined>(undefined);
 
   /* Who is signed in. Read after mount (client-only) and again on every route
      change and tab focus — sign-in / sign-out swaps the list for that user's. */
@@ -703,7 +709,7 @@ export function ScoringProgressProvider({ children }: { children: React.ReactNod
     });
   }, []);
 
-  const setOnRestorePanel = useCallback((callback: (() => void) | undefined) => {
+  const setOnRestorePanel = useCallback((callback: RestorePanel | undefined) => {
     setOnRestorePanelState(() => callback);
   }, []);
 

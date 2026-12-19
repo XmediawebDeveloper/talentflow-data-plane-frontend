@@ -39,8 +39,11 @@ import { JobLockBadge, JobLockBanner, JobVersionsLockBanner, splitJobVersions } 
 import { jdService, type JDLineageVersion } from '@/lib/services/jdService';
 import { jobStatusBadgeKind } from '@/components/jobs/JobStatusBadge';
 import { FolderIconIllustration } from '@/components/ui/illustrated-empty-state';
+import BulkReshareModal, { type BulkResharePreviewItem } from '@/components/recruitment/BulkReshareModal';
+import { useBackgroundReshare } from '@/components/bulk-invite/useBackgroundReshare';
 import AIInterviewInviteTable, {
   ReshareSessionDialog,
+  canReshareInvite,
   isExpiredForActions,
   isRevocableInvite,
   displayInviteScore,
@@ -106,7 +109,9 @@ const isBulkResendable = (inv: any): boolean =>
 /* Any row a bulk Revoke OR a bulk Resend can act on gets a checkbox — same
    rule as the Assessments tracker, independent of which stat card filter is
    currently active. */
-const isBulkActionable = (inv: any): boolean => isRevocableInvite(inv) || isBulkResendable(inv);
+/* Re-share: Completed / Terminated rows, the same rule as the row's own Re-share action. */
+const isBulkReshareable = (inv: Parameters<typeof canReshareInvite>[0]): boolean => canReshareInvite(inv) && !isBulkResendable(inv) && !isRevocableInvite(inv);
+const isBulkActionable = (inv: any): boolean => isRevocableInvite(inv) || isBulkResendable(inv) || isBulkReshareable(inv);
 
 interface AIInterviewTrackInvitesModalProps {
   isOpen: boolean;
@@ -431,6 +436,8 @@ export default function AIInterviewTrackInvitesModal({
      must never be applied to the other. Scoped to the rows on the CURRENT page. */
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showBulkResendConfirm, setShowBulkResendConfirm] = useState(false);
+  const [bulkReshareRows, setBulkReshareRows] = useState<typeof invitations | null>(null);
+  const reshareInBackground = useBackgroundReshare('interview');
   const [isBulkResending, setIsBulkResending] = useState(false);
   const tableInvitations = lockedStatusByVersion.size === 0
     ? invitations
@@ -454,10 +461,12 @@ export default function AIInterviewTrackInvitesModal({
   /* look: each bulk button acts on its own kind of the selection. */
   const revocableSelected = selectedRows.filter(isRevocableInvite);
   const resendableSelected = selectedRows.filter(isBulkResendable);
+  const reshareableSelected = selectedRows.filter(isBulkReshareable);
   const allPagesIds = (jdDisabled || configArchived) || !allPagesRows ? [] : allPagesRows.filter((inv) => isBulkActionable(inv) && !rowJdLocked(inv)).map((inv) => inv.id as string);
   const allPagesChecked = allPagesIds.length > 0 && allPagesIds.every((id) => selectedIds.has(id));
   const allRevocable = selectedRows.length > 0 && selectedRows.every(isRevocableInvite);
   const allResendable = selectedRows.length > 0 && selectedRows.every(isBulkResendable);
+  const allReshareable = selectedRows.length > 0 && selectedRows.every(isBulkReshareable);
   const allSelected =
     selectableIds.length > 0 && selectableIds.every((id: string) => selectedIds.has(id));
   const toggleSelectAll = () =>
@@ -468,6 +477,7 @@ export default function AIInterviewTrackInvitesModal({
   const selectGroups: TrackerSelectGroup[] = [
     { key: 'invited', label: 'Invited', action: 'revoke', ids: invitations.filter((inv) => selectableIds.includes(inv.id) && isRevocableInvite(inv)).map((inv) => inv.id) },
     { key: 'expired', label: 'Expired', action: 'resend', ids: invitations.filter((inv) => selectableIds.includes(inv.id) && isBulkResendable(inv)).map((inv) => inv.id) },
+    { key: 'reshare', label: 'Completed / Terminated', action: 're-share', ids: invitations.filter((inv) => selectableIds.includes(inv.id) && isBulkReshareable(inv)).map((inv) => inv.id) },
   ];
   const pageSelection = trackerSelection(selectGroups, selectedIds, setSelectedIds);
   const toggleSelectOne = (id: string) =>
@@ -1073,6 +1083,8 @@ export default function AIInterviewTrackInvitesModal({
                 count={selectedIds.size}
                 revokeCount={revocableSelected.length}
                 resendCount={resendableSelected.length}
+                reshareCount={reshareableSelected.length}
+                onReshare={() => setBulkReshareRows(reshareableSelected)}
                 onRevoke={() => setShowBulkRevokeConfirm(true)}
                 onResend={() => setShowBulkResendConfirm(true)}
                 revoking={isBulkRevoking}
@@ -1145,7 +1157,7 @@ export default function AIInterviewTrackInvitesModal({
                   {allSelected && <Check className="w-3 h-3 text-white" />}
                 </span>
                 {guided
-                  ? `Select all ${selectableIds.length} you can resend or revoke (Invited / Expired)`
+                  ? `Select all ${selectableIds.length} you can resend, revoke or re-share (Invited / Expired / Completed / Terminated)`
                   : `Select All (${selectableIds.length})`}
               </button>
             ) : (
@@ -1154,6 +1166,17 @@ export default function AIInterviewTrackInvitesModal({
 
             <div className="flex items-center gap-2">
               {/* Uniform selection's bulk action — never both at once. */}
+              {allReshareable && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  type="button"
+                  onClick={() => setBulkReshareRows(reshareableSelected)}
+                  icon={<RefreshCw className="w-3.5 h-3.5" />}
+                >
+                  {`Re-share (${reshareableSelected.length})`}
+                </Button>
+              )}
               {allRevocable && (
                 <Button
                   variant="destructive"
@@ -1281,10 +1304,18 @@ export default function AIInterviewTrackInvitesModal({
           />
         )}
 
+        <BulkReshareModal
+          kind="interview"
+          rows={bulkReshareRows}
+          loadPreview={async () => (await aiInterviewService.bulkResharePreview((bulkReshareRows || []).map((inv) => inv.id))).items as BulkResharePreviewItem[]}
+          onConfirm={(ids, reason, expiryDays) => reshareInBackground(ids, reason, expiryDays)}
+          onDone={async () => { setSelectedIds(new Set()); setAllPages(null); await loadInvitations(true); await onChanged?.(); }}
+          onCancel={() => setBulkReshareRows(null)}
+        />
         <ReshareSessionDialog
           target={reshareTarget}
           onClose={() => setReshareTarget(null)}
-          onDone={async () => { setSelectedIds(new Set()); await loadInvitations(true); await onChanged?.(); }}
+          onDone={async () => { setSelectedIds(new Set()); setAllPages(null); await loadInvitations(true); await onChanged?.(); }}
         />
 
         {/* Resend confirmation — regenerates the interview token, so the old

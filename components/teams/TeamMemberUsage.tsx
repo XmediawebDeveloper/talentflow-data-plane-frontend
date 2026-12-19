@@ -42,7 +42,7 @@ const UNIT_TYPE_CONFIG = {
   RS: { label: 'Resume Scoring', icon: FileText, color: 'bg-blue-500', textColor: 'text-blue-600' },
   AS: { label: 'AI Assessment', icon: ClipboardCheck, color: 'bg-success', textColor: 'text-success' },
   AIU: { label: 'AI Interview', icon: Users, color: 'bg-purple-500', textColor: 'text-purple-600' },
-  RU: { label: 'Resume Units', icon: Upload, color: 'bg-orange-500', textColor: 'text-orange-600' },
+  RU: { label: 'Resume Storage', icon: Upload, color: 'bg-orange-500', textColor: 'text-orange-600' },
 };
 
 export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberUsageProps) {
@@ -108,7 +108,8 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
   const handleExport = async (format: ExportFileFormat) => {
     if (!membersUsage?.members) return;
 
-    const formattedData = formatMemberUsageForExport(membersUsage.members);
+    // In the order the table shows.
+    const formattedData = formatMemberUsageForExport(sortedMembers());
     const teamSlug = team.name.toLowerCase().replace(/\s+/g, '-');
     await exportData(format, formattedData, MEMBER_USAGE_COLUMNS, `${teamSlug}-member-usage-${fromDate}-to-${toDate}`, {
       sheetName: 'Member Usage',
@@ -239,7 +240,7 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
           {/* Clear sort — only when moved off the default (Total, highest first) */}
           <ClearSortChip
             sort={sort}
-            labels={{ name: 'Member', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units', jds: 'JDs', assessments: 'Assessments', total: 'Total', recent: 'Last Active' }}
+            labels={{ name: 'Member', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Storage', jds: 'JDs', assessments: 'Assessments', total: 'Total', recent: 'Last Active' }}
             isDefault={sort.sortKey === 'total' && sort.sortDir === 'desc'}
             onClear={() => sort.clearSort?.()}
           />
@@ -254,7 +255,7 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
               className={`flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-slate-900 border rounded-lg text-sm font-medium transition-colors ${
                 canExport
                   ? 'border-gray-300 dark:border-slate-700 text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800'
-                  : 'border-gray-200 dark:border-slate-700 text-gray-400 dark:text-slate-500 cursor-not-allowed opacity-60'
+                  : 'border-gray-200 dark:border-slate-700 text-gray-500 dark:text-slate-500 cursor-not-allowed opacity-60'
               }`}
             >
               <Download className="w-4 h-4" />
@@ -295,7 +296,7 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
                   <SortableHeader label="AI Interview" column="AIU" sort={sort} align="center" />
                 </th>
                 <th className="tf-th-cell text-center tf-th" aria-sort={ariaSort(sort, 'RU')}>
-                  <SortableHeader label="Resume Units" column="RU" sort={sort} align="center" />
+                  <SortableHeader label="Resume Storage" column="RU" sort={sort} align="center" />
                 </th>
                 <th className="tf-th-cell text-center tf-th" aria-sort={ariaSort(sort, 'jds')}>
                   <SortableHeader label="JDs" column="jds" sort={sort} align="center" />
@@ -418,7 +419,7 @@ export default function TeamMemberUsage({ team, userRole, onClose }: TeamMemberU
                 { label: 'AI Assessment', value: `${(member.by_type.AS?.total_consumed || 0).toFixed(1)} (${member.by_type.AS?.consumption_count || 0} actions)` },
                 { label: 'AI Interview', value: `${Math.round(member.by_type.AIU?.total_consumed || 0)} (${member.by_type.AIU?.consumption_count || 0} actions)` },
                 {
-                  label: 'Resume Units',
+                  label: 'Resume Storage',
                   value: (
                     <>
                       {Math.round(member.by_type.RU?.total_consumed || 0)} ({member.by_type.RU?.consumption_count || 0} actions)

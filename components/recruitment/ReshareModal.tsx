@@ -1,15 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CircleCheck, Info, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, CircleCheck, Info, Loader2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import AppModal from '@/components/ui/app-modal';
 import { Tooltip } from '@/components/ui/tooltip';
+import FilterSelect from '@/components/ui/filter-select';
 import { PRODUCT_NAME } from '@/lib/constants/brand';
+import { DEFAULT_EXPIRY_DAYS, EXPIRY_OPTIONS } from '@/components/talent-match-invite/inviteDefaults';
 
 export interface ResharePreview {
   candidate_name?: string | null;
   candidate_email?: string | null;
+  /** Human-readable candidate id (CID-0001), when the candidate is in the database. */
+  candidate_cid?: string | null;
+  /** Validity the new link gets unless the recruiter picks another (the earlier invitation's). */
+  link_expiry_days?: number | null;
+  /** How many times this candidate was re-shared before. */
+  reshare_count?: number;
   last_status?: string | null;
   in_progress: boolean;
   system_issue: boolean;
@@ -24,6 +32,8 @@ export interface ResharePreview {
 
 export interface ReshareConfirm {
   reason: string;
+  /** How long the new link stays valid, in days. */
+  expiryDays?: number;
   /** Present only when the recruiter chose "a problem in the application stopped this candidate". */
   dispute?: { description: string };
 }
@@ -72,7 +82,7 @@ export function SystemIssueBadge({ inv }: { inv: { system_issue_at?: string | nu
   );
 }
 
-const REASONS = [
+export const RESHARE_REASONS = [
   'Candidate had an internet or device problem',
   'Candidate could not finish (interrupted or unwell)',
   'Candidate asked for another chance',
@@ -118,6 +128,7 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
   const [appProblem, setAppProblem] = useState(false);
   const [seen, setSeen] = useState('');
   const [consent, setConsent] = useState(false);
+  const [pickedExpiry, setPickedExpiry] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -137,17 +148,29 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
   const seenText = seen.trim();
   const reasonOk = raiseDispute || reason.length >= 3;
   const disputeOk = !raiseDispute || (seenText.length >= 10 && consent);
+  // Starts at the earlier invitation's validity, as the invite popup's "Link expires in".
+  const expiryDays = pickedExpiry ?? preview?.link_expiry_days ?? DEFAULT_EXPIRY_DAYS;
+  const expiryOptions = EXPIRY_OPTIONS.filter((o) => o.value > 0 && (!o.hidden || o.value === expiryDays));
+  if (!expiryOptions.some((o) => o.value === expiryDays)) {
+    expiryOptions.push({ value: expiryDays, label: `${expiryDays} days` });
+    expiryOptions.sort((a, b) => a.value - b.value);
+  }
+  const choiceClass = (on: boolean, off?: boolean) =>
+    `flex items-start gap-2 rounded-md border px-2.5 py-2 text-[0.8125rem] leading-snug transition-colors ${
+      off ? 'cursor-not-allowed border-gray-200 text-gray-500 opacity-70'
+        : on ? 'cursor-pointer border-brand-blue bg-brand-blue/5 text-gray-900'
+        : 'cursor-pointer border-gray-200 text-gray-700 hover:border-brand-blue/40'}`;
   const disputeOption = (
-    <label className={`flex items-start gap-2 ${disputeAvailable ? 'text-gray-700' : 'cursor-not-allowed text-gray-500'}`}>
+    <label className={choiceClass(appProblem, !disputeAvailable)}>
       <input
         type="radio"
         name="reshare-what-happened"
         checked={appProblem}
         onChange={() => setAppProblem(true)}
         disabled={!disputeAvailable}
-        className="mt-1 shrink-0"
+        className="mt-0.5 shrink-0"
       />
-      <span>I believe a problem in the {PRODUCT_NAME} application stopped this candidate</span>
+      <span>A problem in the {PRODUCT_NAME} app stopped this candidate</span>
     </label>
   );
 
@@ -155,8 +178,8 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
     setBusy(true);
     try {
       await onConfirm(raiseDispute
-        ? { reason: `A problem in the ${PRODUCT_NAME} application stopped the candidate (dispute raised)`, dispute: { description: seenText } }
-        : { reason });
+        ? { reason: `A problem in the ${PRODUCT_NAME} application stopped the candidate (dispute raised)`, dispute: { description: seenText }, expiryDays }
+        : { reason, expiryDays });
     } catch {
       /* the caller shows the error; keep the popup open */
     } finally {
@@ -168,6 +191,8 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
     <AppModal
       open
       size="sm"
+      density="compact"
+      compactFooter
       mobileSheet
       tone="warning"
       icon={<RefreshCw className="h-5 w-5" />}
@@ -176,84 +201,107 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
       onCancel={() => { if (!busy) onCancel(); }}
       cancelDisabled={busy}
       actions={[{
-        label: raiseDispute ? 'Re-share and raise dispute' : 'Confirm & send',
+        label: raiseDispute ? 'Re-share & raise dispute' : 'Confirm & send',
         onClick: confirm,
         loading: busy,
         disabled: !preview || blocked || !reasonOk || !disputeOk || busy,
       }]}
     >
-      <div className="space-y-4 text-sm text-gray-700">
+      <div className="space-y-3 text-[0.8125rem] text-gray-700">
         {!preview && !loadFailed && (
-          <div className="flex items-center gap-2 text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking the last attempt…</div>
+          <div className="space-y-3" aria-busy="true" aria-live="polite">
+            <span className="sr-only">Checking the last attempt…</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate font-medium text-gray-900">{target.candidate_name || target.candidate_email}</span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-gray-500">
+                <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> Checking…
+              </span>
+            </div>
+            <div className="h-14 animate-pulse rounded-md bg-gray-100 motion-reduce:animate-none" />
+            <div className="h-20 animate-pulse rounded-md bg-gray-100 motion-reduce:animate-none" />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="h-[52px] animate-pulse rounded-md bg-gray-100 motion-reduce:animate-none" />
+              <div className="h-[52px] animate-pulse rounded-md bg-gray-100 motion-reduce:animate-none" />
+            </div>
+          </div>
         )}
         {loadFailed && (
-          <div className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-red-700">
+          <div className="flex items-start gap-2 rounded-md bg-red-50 p-3 text-red-700">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Couldn&apos;t load the details. Close this and try again.
           </div>
         )}
 
         {preview && (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium text-gray-900 break-words">{target.candidate_name || target.candidate_email}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+              <span className="min-w-0 max-w-full truncate font-semibold text-gray-900" title={target.candidate_name || target.candidate_email || undefined}>
+                {target.candidate_name || target.candidate_email}
+              </span>
+              {preview.candidate_cid && (
+                <span className="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 font-mono text-2xs text-gray-600">{preview.candidate_cid}</span>
+              )}
+              {!!preview.reshare_count && (
+                <span className="shrink-0 rounded bg-amber-50 px-2 py-0.5 text-2xs font-medium text-amber-800">
+                  Re-shared {preview.reshare_count}× before
+                </span>
+              )}
               {preview.last_status && (
-                <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs capitalize text-gray-600">Last attempt: {preview.last_status}</span>
+                <span className="shrink-0 rounded bg-gray-100 px-2 py-0.5 text-2xs font-medium capitalize text-gray-600">Last: {preview.last_status}</span>
               )}
             </div>
 
             {blocked && (
-              <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-amber-800">
+              <div className="flex items-start gap-2 rounded-md bg-amber-50 p-2.5 text-amber-800">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 This candidate is working on the {noun} right now. Re-share is available once the attempt ends.
               </div>
             )}
 
             {preview.system_issue ? (
-              <div className="flex items-start gap-2 rounded-lg bg-green-50 p-3 text-green-800">
+              <div className="flex items-start gap-2 rounded-md border-l-4 border-green-600 bg-green-50 p-2.5 text-green-800">
                 <CircleCheck className="mt-0.5 h-4 w-4 shrink-0" />
-                <span><strong>Problem in the {PRODUCT_NAME} application found.</strong> {problemText(preview.system_issue_code)} The new attempt is <strong>free</strong>.</span>
+                <span><strong>Problem in the {PRODUCT_NAME} application found.</strong> {problemText(preview.system_issue_code)} The new attempt is <strong>free</strong>: no unit is held or used.</span>
               </div>
             ) : (
-              <div className="flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-blue-800">
+              <div className="flex items-start gap-2 rounded-md border-l-4 border-brand-blue bg-blue-50 p-2.5 text-blue-800">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>No problem in the {PRODUCT_NAME} application was found. The new attempt <strong>uses 1 unit</strong> when the candidate starts it.</span>
+                <span>No application problem found. <strong>1 unit is held</strong> now; used when the candidate starts, released if the link expires.</span>
               </div>
             )}
 
-            <div>
-              <div className="mb-1 font-medium text-gray-900">What will happen</div>
-              <ul className="list-disc space-y-1 pl-5 text-gray-600">
-                <li>A <strong>new invitation</strong> is emailed with a new link and deadline.</li>
-                <li><strong>New questions</strong> are generated. Nothing from the earlier attempt carries over.</li>
-                <li>The earlier link stops working. The earlier attempt is kept for reference.</li>
-              </ul>
-            </div>
+            <ul className="space-y-1 rounded-md bg-gray-50 px-3 py-2 text-gray-600">
+              <li className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" /><span><strong>New invitation</strong> emailed with a new link and deadline.</span></li>
+              <li className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" /><span><strong>New questions</strong>; nothing carries over.</span></li>
+              <li className="flex gap-2"><Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" /><span>Earlier link stops working; the attempt is kept for reference.</span></li>
+            </ul>
 
             {canChooseProblem && (
-              <fieldset className="space-y-2" disabled={busy}>
-                <legend className="mb-1 font-medium text-gray-900">What happened?</legend>
-                <label className="flex items-start gap-2 text-gray-700">
-                  <input
-                    type="radio"
-                    name="reshare-what-happened"
-                    checked={!appProblem}
-                    onChange={() => setAppProblem(false)}
-                    className="mt-1 shrink-0"
-                  />
-                  <span>Not an application problem</span>
-                </label>
-                {disputeAvailable ? disputeOption : (
-                  <Tooltip content={canDispute ? 'Dispute not available for this attempt' : NO_DISPUTE_PERMISSION}>{disputeOption}</Tooltip>
-                )}
+              <fieldset className="space-y-1.5" disabled={busy}>
+                <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">What happened?</legend>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className={choiceClass(!appProblem)}>
+                    <input
+                      type="radio"
+                      name="reshare-what-happened"
+                      checked={!appProblem}
+                      onChange={() => setAppProblem(false)}
+                      className="mt-0.5 shrink-0"
+                    />
+                    <span>Not an application problem</span>
+                  </label>
+                  {disputeAvailable ? disputeOption : (
+                    <Tooltip content={canDispute ? 'Dispute not available for this attempt' : NO_DISPUTE_PERMISSION}>{disputeOption}</Tooltip>
+                  )}
+                </div>
                 {!canDispute && <p className="tf-hint">{NO_DISPUTE_PERMISSION}.</p>}
                 {canDispute && !disputeAvailable && <p className="tf-hint">Dispute not available for this attempt.</p>}
               </fieldset>
             )}
 
             {raiseDispute && (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div>
-                  <label htmlFor="reshare-seen" className="mb-1 block font-medium text-gray-900">What did you see?</label>
+                  <label htmlFor="reshare-seen" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">What did you see?</label>
                   <textarea
                     id="reshare-seen"
                     value={seen}
@@ -262,48 +310,62 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
                     rows={3}
                     disabled={busy}
                     placeholder="Describe what went wrong (at least 10 characters)"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    className="block h-20 w-full resize-none rounded-md border border-gray-300 px-3 py-2 text-sm"
                   />
                 </div>
-                <label className="flex items-start gap-2 text-gray-700">
+                <label className="flex items-start gap-2 text-xs text-gray-600">
                   <input
                     type="checkbox"
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
                     disabled={busy}
-                    className="tf-checkbox mt-1 shrink-0"
+                    className="tf-checkbox mt-0.5 shrink-0"
                   />
                   <span>{DISPUTE_CONSENT}</span>
                 </label>
               </div>
             )}
 
-            {!raiseDispute && (
-            <div>
-              <label htmlFor="reshare-reason" className="mb-1 block font-medium text-gray-900">Reason</label>
-              <select
-                id="reshare-reason"
-                value={reasonChoice}
-                onChange={(e) => setReasonChoice(e.target.value)}
-                disabled={busy}
-                className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="">Select a reason</option>
-                {REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
-              {reasonChoice === 'Other' && (
-                <textarea
-                  value={otherText}
-                  onChange={(e) => setOtherText(e.target.value)}
-                  maxLength={300}
-                  rows={2}
-                  disabled={busy}
-                  placeholder="Tell us why"
-                  className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                />
+            <div className={`grid grid-cols-1 gap-3 ${raiseDispute ? '' : 'sm:grid-cols-[1fr_8.5rem]'}`}>
+              {!raiseDispute && (
+                <div className="min-w-0">
+                  <label htmlFor="reshare-reason" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">Reason</label>
+                  <FilterSelect
+                    id="reshare-reason"
+                    value={reasonChoice}
+                    onChange={setReasonChoice}
+                    placeholder="Select a reason"
+                    options={RESHARE_REASONS.map((r) => ({ value: r, label: r }))}
+                    disabled={busy}
+                    className="w-full sm:w-full tf-body px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-md sm:rounded-md"
+                  />
+                </div>
               )}
+              <div className="min-w-0">
+                <label htmlFor="reshare-expiry" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">Link expires in</label>
+                <FilterSelect
+                  id="reshare-expiry"
+                  value={String(expiryDays)}
+                  onChange={(v) => setPickedExpiry(Number(v))}
+                  options={expiryOptions.map((o) => ({ value: String(o.value), label: o.label }))}
+                  disabled={busy}
+                  className="w-full sm:w-full tf-body px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-md sm:rounded-md"
+                />
+              </div>
             </div>
+            {!raiseDispute && reasonChoice === 'Other' && (
+              <textarea
+                value={otherText}
+                onChange={(e) => setOtherText(e.target.value)}
+                maxLength={300}
+                rows={2}
+                disabled={busy}
+                placeholder="Tell us why"
+                aria-label="Reason"
+                className="block h-16 w-full resize-none rounded-md border border-gray-300 px-3 py-2 text-sm"
+              />
             )}
+            <p className="tf-meta -mt-1">Expiry matches the earlier invitation unless you change it.</p>
           </>
         )}
       </div>

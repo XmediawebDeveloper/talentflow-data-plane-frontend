@@ -6,12 +6,13 @@
    ticket in the drawer. */
 
 import { useState, type ReactNode } from 'react';
-import { Archive, CheckCircle2, CircleDot, Download, Eye, Loader, Plus, Ticket as TicketIcon } from 'lucide-react';
+import { Archive, CheckCircle2, CircleDot, Download, Eye, Loader, Plus, RefreshCw, Ticket as TicketIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import ListToolbar from '@/components/ui/list-toolbar';
 import ListPagination from '@/components/ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
 import { can, categoryLabel, statusLabel, type Status, type Ticket } from './model';
 import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
@@ -60,6 +61,9 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
     { key: 'closed', label: 'Closed', value: stats.closed, icon: <Archive className="h-4 w-4" />, tile: 'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-300' },
   ];
   const filtered = f.q || f.status !== 'all' || f.priority !== 'all' || f.category !== 'all' || f.assignment !== 'all';
+  // No tickets at all (whole-scope count, nothing narrowing): hide the toolbar;
+  // the empty state below keeps the New ticket button.
+  const noTicketsYet = desk.statsReady && stats.total === 0 && !filtered && desk.state === 'ready';
 
   return (
     <div className="space-y-4">
@@ -81,9 +85,18 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
           );
         })}
       </div>
+      {desk.statsFailed && (
+        <p className="-mt-2 flex flex-wrap items-center gap-x-2 text-xs text-gray-500">
+          Couldn’t load the ticket counts.
+          <button type="button" onClick={desk.retryStats} className="inline-flex items-center gap-1 font-semibold text-brand-blue underline-offset-2 hover:underline">
+            <RefreshCw className="h-3 w-3" aria-hidden="true" />Retry
+          </button>
+        </p>
+      )}
 
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
         {/* Search, Filters (status / priority / category / assignment in the panel), Reset and Sort. */}
+        {!noTicketsYet && (
         <div className="border-b border-gray-200 p-3 dark:border-slate-700">
           <ListToolbar
             // Fixed-width search: stop the controls stretching into its spare width (uneven gaps) from sm.
@@ -117,15 +130,16 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
             {can.create(scope) && <Button size="sm" className="max-lg:hidden h-9" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button>}
           </ListToolbar>
         </div>
+        )}
 
-        {desk.state === 'loading' ? <LoadingRows /> : desk.state === 'error' ? <ErrorState message={desk.error} onRetry={desk.retry} /> : desk.rows.length === 0 ? (
+        {desk.state === 'loading' && desk.rows.length === 0 ? <LoadingRows /> : desk.state === 'error' ? <ErrorState message={desk.error} onRetry={desk.retry} /> : desk.rows.length === 0 ? (
           <EmptyState
             title={filtered ? 'No tickets match' : 'No tickets yet'}
             hint={filtered ? 'Clear a filter or try another search.' : scope === 'team' ? 'Requests your team raises show up here.' : 'Tickets you raise show up here.'}
             action={!filtered && can.create(scope) ? <Button size="sm" className="mt-2" icon={<Plus className="h-4 w-4" />} onClick={onNew}>{scope === 'requests' ? 'New request' : 'New ticket'}</Button> : undefined}
           />
         ) : (
-          <>
+          <KeepHeight settled={desk.state !== 'loading'} resetKey={`${desk.pageSize}-${desk.total}`} className={desk.state === 'loading' ? 'tf-table-refreshing' : undefined} aria-busy={desk.state === 'loading' || undefined}>
           {/* Phones / tablets: cards (the list rule — table from lg). The
               760px table scrolled sideways on a phone with Category, Priority
               and Status off-screen. */}
@@ -160,16 +174,17 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
               />
             ))}
           </MobileRecordList>
-          <div className={`${DESKTOP_TABLE_ONLY} overflow-x-auto`}>
+          <div className={`${DESKTOP_TABLE_ONLY} overflow-x-auto tf-table-shell`}>
             <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-gray-50 text-left text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:bg-slate-800/60">
+              {/* Shared table header (tf-th-cell / tf-th, sticky in tf-table-shell); !px-4 lines up with the body cells. */}
+              <thead className="border-b border-gray-200 dark:border-slate-700">
                 <tr>
-                  <th className="whitespace-nowrap px-4 py-2.5">Ticket ID</th>
-                  <th className="px-4 py-2.5">Title</th>
-                  <th className="px-4 py-2.5">Category</th>
-                  <th className="px-4 py-2.5">Priority</th>
-                  <th className="px-4 py-2.5">Status</th>
-                  <th className="whitespace-nowrap px-4 py-2.5">Created On</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Ticket ID</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Title</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Category</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Priority</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Status</th>
+                  <th className="tf-th-cell tf-th text-left !px-4">Created On</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
@@ -193,9 +208,9 @@ export default function TableView({ desk, scope, onNew }: { desk: Desk; scope: '
               </tbody>
             </table>
           </div>
-          </>
+          </KeepHeight>
         )}
-        {desk.state === 'ready' && desk.total > 0 && (
+        {desk.state !== 'error' && desk.total > 0 && (
           <div className="border-t border-gray-200 px-3 py-2 dark:border-slate-700">
             <ListPagination currentPage={desk.page} itemsPerPage={desk.pageSize} totalItems={desk.total}
               onPageChange={desk.setPage} onItemsPerPageChange={desk.setPageSize} itemLabel="tickets" />

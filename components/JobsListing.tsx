@@ -1,10 +1,11 @@
 'use client'
 
-import { Plus, MapPin, Eye, MoreVertical, Briefcase, Users, Clock, CheckCircle2, FileText, Sparkles, ChevronDown, Settings, Archive, XCircle, AlertCircle, ArrowUpRight, Edit, Ban, RefreshCw, ArrowUpDown, CheckSquare, Square, Trash2, Download, ChevronLeft, ChevronRight, X, Brain, ClipboardList, ClipboardCheck, Video, Loader2, Info, ArrowUp, ArrowDown } from 'lucide-react';
+import { Plus, MapPin, Eye, MoreVertical, Briefcase, Users, Clock, CheckCircle2, FileText, Sparkles, ChevronDown, Settings, Archive, XCircle, AlertCircle, ArrowUpRight, Edit, Ban, RefreshCw, ArrowUpDown, CheckSquare, Square, Trash2, Download, ChevronLeft, ChevronRight, X, Brain, ClipboardList, ClipboardCheck, Video, Loader2, Info, ArrowUp, ArrowDown, FileSignature } from 'lucide-react';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import type { LucideIcon } from 'lucide-react';
 import { centerMenuOnPhoneRef } from '@/lib/hooks/useCenteredMenuOnPhone';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -24,14 +25,13 @@ import {
   lineageKey,
   mapJDToJob,
   mapJDStatus,
-  sortJobs,
   type JobSortBy,
 } from '@/lib/utils/jobOpeningDisplay';
 import { masterDataService } from '@/lib/services/masterDataService';
 import { jdService, type JDLineageVersion, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
-import { fetchRemainingPages } from '@/lib/utils/fetchPagesParallel';
+import { fetchJobsInListOrder, fetchLocallyFiltered, filtersLocally, localDay, saveJobListQuery, type JobRow } from '@/lib/utils/jobOpeningsOrder';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
 import FilterSelect from '@/components/ui/filter-select';
@@ -46,6 +46,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import ListToolbar from '@/components/ui/list-toolbar';
@@ -57,6 +58,8 @@ import { useListSearch } from '@/lib/hooks/useListSearch';
 import { FilterDateRange, FilterNumberRange } from '@/components/ai-interview/ColumnFilterFields';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import ExportFormatModal from '@/components/ExportFormatModal';
+import JDDownloadFormatDialog from '@/components/jobs/JDDownloadFormatDialog';
+import { downloadJobDescription, downloadJobDescriptionsZip, savedJDDownloadContent, type JDDownloadFormat } from '@/lib/utils/jdDownload';
 import { exportRows, ExportFileFormat } from '@/lib/utils/exportUtils';
 import { Tooltip } from '@/components/ui/tooltip';
 import { usePlanFeatures } from '@/lib/hooks/usePlanFeature';
@@ -69,6 +72,7 @@ import { NoJobsFoundIllustration, NoJobsIllustration } from '@/components/jobs/J
    absolutely positioned menu — Radix portals it out of the scroll container. */
 import {
   DropdownMenu,
+  useIsPhone,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -103,7 +107,14 @@ const sortOrderLabels = (field: JobSortBy): { desc: string; asc: string } =>
     ? { desc: 'Newest first', asc: 'Oldest first' }
     : field === 'applicants' || field === 'assessed' || field === 'interviewed'
       ? { desc: 'Highest first', asc: 'Lowest first' }
-      : { desc: 'Z → A', asc: 'A → Z' };
+      : field === 'status'
+        ? { desc: 'Archived first', asc: 'Live first' }
+        : { desc: 'Z → A', asc: 'A → Z' };
+
+/** The order a field starts in when it is picked: text A → Z, status live first,
+ *  dates and counts newest / highest first. Keeping the previous order made Job Title open Z → A. */
+const defaultSortOrder = (field: JobSortBy): 'asc' | 'desc' =>
+  field === 'title' || field === 'status' || field === 'industry' ? 'asc' : 'desc';
 
 const viewVersionsMenuItemClass = 'group text-gray-700 dark:text-slate-200';
 const viewVersionsMenuItemOrangeClass = 'group text-orange-700 dark:text-orange-300 [&_svg]:!text-current';
@@ -120,15 +131,6 @@ const RANGE_FILTER_KEYS = [
   'assessedMin', 'assessedMax', 'interviewedMin', 'interviewedMax',
 ] as const;
 
-/** The user's own calendar day (YYYY-MM-DD) of an ISO timestamp. */
-const localDay = (iso?: string): string => {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-/** n within [min, max]; an empty end is open. */
-const inCountRange = (n: number, min?: string, max?: string) =>
-  (!min || n >= Number(min)) && (!max || n <= Number(max));
 /** A range typed back to front (From after To, Min above Max) is swapped, not matched to nothing. */
 const orderedRange = (lo: string, hi: string, numeric: boolean): [string, string] =>
   lo !== '' && hi !== '' && (numeric ? Number(lo) > Number(hi) : lo > hi) ? [hi, lo] : [lo, hi];
@@ -258,7 +260,6 @@ const StatVersionsPlaceholder = () => (
 );
 
 /** A list row plus the server's per-row version counts (GET /jd?view=jobs). */
-type JobRow = Job & { versionCount?: number; tabVersionCount?: number };
 
 /* The rows' placeholder while the first page loads — card-shaped pulses, so
    the cards above (which have their own placeholders) and the list arrive
@@ -276,6 +277,47 @@ const JobsListLoading = () => (
 );
 
 /** The status transitions the bulk Actions menu can apply. */
+/* A job row's ⋮ menu. From `sm` up it drops down under its trigger, as before;
+   on phones it opens as a bottom sheet over a dimmed page, like the version
+   rows' menu (`DropdownMenu mobileSheet`), with tall rows for thumbs. Its
+   portal still bubbles React clicks to the card, so the sheet stops them:
+   a tap on the dimmed page only closes it, never opens the job behind.
+   The row's actions are placed twice (phone card and desktop row, one hidden
+   by CSS), so only the copy whose marker is on screen opens the sheet. */
+function RowActionsMenu({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const sheet = useIsPhone(true);
+  const [onScreen, setOnScreen] = useState(false);
+  const markerRef = useCallback((el: HTMLSpanElement | null) => {
+    if (el) setOnScreen(el.getClientRects().length > 0);
+  }, []);
+  if (!sheet) {
+    return (
+      <div ref={centerMenuOnPhoneRef} className="absolute right-0 top-full mt-1 w-52 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-40">
+        {children}
+      </div>
+    );
+  }
+  const marker = <span ref={markerRef} aria-hidden="true" className="absolute" />;
+  if (!onScreen) return marker;
+  return <>{marker}{createPortal(
+    <ModalA11y onClose={onClose}>
+      <div
+        aria-label="More actions"
+        className="fixed inset-0 z-[80] flex items-end bg-[var(--raw-rgba-0-0-0-0p4)] animate-in fade-in duration-200 motion-reduce:animate-none"
+        onClick={(e) => { e.stopPropagation(); onClose(); }}
+      >
+        <div
+          className="w-full max-h-[80dvh] overflow-y-auto rounded-t-2xl border-t border-gray-200 bg-white p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg animate-in slide-in-from-bottom duration-200 motion-reduce:animate-none [&_button]:min-h-12 [&_button]:text-base"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {children}
+        </div>
+      </div>
+    </ModalA11y>,
+    document.body,
+  )}</>;
+}
+
 export type BulkStatusAction = 'disable' | 'reenable' | 'archive' | 'unarchive';
 
 export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, onViewJob, onViewApplicants, onAIMatch, onAIMatchDisabled = false, onAIMatchDisabledReason = 'You do not have permission to run AI Talent Match', onScoreResumes, onScoreResumesDisabled = false, onScoreResumesDisabledReason = 'You do not have permission to run resume scoring', onUpdateJobStatus, onEditJob, versionStatusOverrides, deletedVersionIds, onDisableJob, onRepublishJob, onArchiveJob, onUnarchiveJob, onDeleteJob, onBulkDelete, onBulkStatusChange, onCheckJobsInUse, onAllJobsInUse, quotaInfo, initialStatusFilter, forceListView, configHref, configDisabled = false }: JobsListingProps) {
@@ -425,6 +467,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
 
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
+  /* Download JD: the jobs whose JD files the format dialog is about to write —
+     one from a row's ⋮ menu, or the selection from Actions (then one ZIP). */
+  const [downloadTargets, setDownloadTargets] = useState<{ jobs: Job[]; bulk: boolean } | null>(null);
   /* Version history — expand state, lineage, per-version JD records and
      applicant counts, all from the shared hook so the Apply to Job dialog opens
      the same history from the same endpoints. */
@@ -627,49 +672,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     page_size: itemsPerPage,
   }), [serverFilters, statusTab, sortBy, sortOrder, currentPage, itemsPerPage]);
 
-  /* Last Updated / Assessed / Interviewed ranges and the Last Updated sort are
-     applied here, not by GET /jd: every job matching the other filters is read
-     (pages of 100, cached until the next write), then kept when inside the
-     ranges — dates by the user's own calendar day, either end optional —
-     sorted and paged locally. */
-  type JobListBase = Omit<typeof listQuery, 'page' | 'page_size'>;
-  const filtersLocally = (q: JobListBase) =>
-    q.sort_by === 'updated' ||
-    !!(q.updated_from || q.updated_to || q.assessed_min || q.assessed_max || q.interviewed_min || q.interviewed_max);
-  const fetchLocallyFiltered = async (q: JobListBase): Promise<JobRow[]> => {
-    const server = {
-      ...q,
-      updated_from: undefined, updated_to: undefined,
-      assessed_min: undefined, assessed_max: undefined,
-      interviewed_min: undefined, interviewed_max: undefined,
-      sort_by: 'date', sort_order: 'desc' as const,
-    };
-    const all = await cachedList(listCacheKey(`job-openings:local:${JSON.stringify(server)}`), async () => {
-      const PAGE = 100;
-      const first = await jdService.listJobs({ ...server, page: 1, page_size: PAGE });
-      const pages = Math.max(1, Math.ceil((first.total ?? 0) / PAGE));
-      const rest = await fetchRemainingPages(pages, (page) => jdService.listJobs({ ...server, page, page_size: PAGE }));
-      const responses = [first, ...rest];
-      const counts: Record<string, { assessed: number; interviewed: number }> = Object.assign({}, ...responses.map((res) => res.candidate_counts ?? {}));
-      const rows: JobRow[] = responses.flatMap((res) => (res.items ?? []).map((jd) => ({
-        ...mapJDToJob(jd),
-        versionCount: res.versions_meta?.[jd.id]?.version_count,
-        tabVersionCount: res.versions_meta?.[jd.id]?.tab_version_count,
-      })));
-      const missing = rows.map((row) => row.id).filter((id) => !counts[id]);
-      if (missing.length) Object.assign(counts, await jdService.getCandidateCounts(missing));
-      seedJobCandidateCounts(counts);
-      return rows.map((row) => ({ ...row, assessed: counts[row.id]?.assessed ?? 0, interviewed: counts[row.id]?.interviewed ?? 0 }));
-    }, { ttlMs: LIST_CACHE_TTL_MS });
-    const kept = all.filter((row) => {
-      const day = localDay(row.updated_at || row.created_at);
-      return (!q.updated_from || day >= q.updated_from)
-        && (!q.updated_to || day <= q.updated_to)
-        && inCountRange(row.assessed ?? 0, q.assessed_min, q.assessed_max)
-        && inCountRange(row.interviewed ?? 0, q.interviewed_min, q.interviewed_max);
-    });
-    return sortJobs(kept, q.sort_by, q.sort_order) as JobRow[];
-  };
+  /* Prev / Next on the job details page walk this same query. */
+  useEffect(() => {
+    if (listStateRestored) saveJobListQuery({ ...serverFilters, status_tab: statusTab, sort_by: sortBy, sort_order: sortOrder });
+  }, [listStateRestored, serverFilters, statusTab, sortBy, sortOrder]);
 
   const paged = usePagedList<JobRow, JobOpeningsStats, typeof listQuery>({
     name: 'job-openings',
@@ -810,15 +816,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   const [allVersionIds, setAllVersionIds] = useState<string[] | null>(null);
   const [selectingAll, setSelectingAll] = useState(false);
   /** Every job the list matches, all pages, in list order (pages of 100). */
-  const fetchAllMatching = async (): Promise<Job[]> => {
-    const PAGE = 100;
-    const base = { ...serverFilters, status_tab: statusTab, sort_by: sortBy, sort_order: sortOrder };
-    if (filtersLocally(base)) return fetchLocallyFiltered(base);
-    const first = await jdService.listJobs({ ...base, page: 1, page_size: PAGE });
-    const pages = Math.max(1, Math.ceil((first.total ?? 0) / PAGE));
-    const rest = await fetchRemainingPages(pages, (page) => jdService.listJobs({ ...base, page, page_size: PAGE }));
-    return [first, ...rest].flatMap((res) => (res.items ?? []).map(mapJDToJob));
-  };
+  const fetchAllMatching = (): Promise<Job[]> =>
+    fetchJobsInListOrder({ ...serverFilters, status_tab: statusTab, sort_by: sortBy, sort_order: sortOrder });
   const selectAllPages = async () => {
     if (selectingAll) return;
     setSelectingAll(true);
@@ -1148,6 +1147,31 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     // can retry with the same selection. No list refresh: export changes no data.
     clearSelection();
     setShowBulkActions(false);
+  };
+
+  /* Each JD is read in full (the list rows carry no description), then written
+     in the picked format: one file, or a ZIP with one file per JD. */
+  const runJDDownload = async (format: JDDownloadFormat, jobs: Job[], bulk: boolean) => {
+    const toastId = toast.loading(jobs.length === 1 ? 'Preparing the job description…' : `Preparing ${jobs.length} job descriptions…`);
+    try {
+      const jds = await Promise.all(jobs.map(job => jdService.get(job.id)));
+      let fileName: string;
+      if (jds.length === 1) {
+        const { title, markdown, sections, namePrefix } = savedJDDownloadContent(jds[0]);
+        fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix);
+      } else {
+        fileName = await downloadJobDescriptionsZip(format, jds);
+      }
+      toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
+      // Like Export: once the file is written, the selection and the actions bar clear.
+      if (bulk) {
+        clearSelection();
+        setShowBulkActions(false);
+      }
+    } catch (error) {
+      toast.dismiss(toastId);
+      showErrorToast(error, "Couldn't download the job description", { retry: () => runJDDownload(format, jobs, bulk) });
+    }
   };
 
   useEffect(() => {
@@ -1480,7 +1504,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
             <div className="flex items-start gap-3">
               <div className="hidden sm:flex h-9 w-9 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15">
-                <Briefcase className="h-4 w-4 text-brand-blue" />
+                <FileSignature className="h-4 w-4 text-brand-blue" />
               </div>
               <div>
                 <h1 className="tf-page-title mb-1">Jobs</h1>
@@ -1580,7 +1604,11 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
             Phones (globals.css, `.tf-jobs-toolbar`): search · filter icon, the
             Location / Industry / Creator pills (scrolling), the status tabs
             (underlined, scrolling), All / AI / Manual, then Select all · Sort ·
-            Refresh. From sm the layout below is unchanged. */}
+            Refresh. From sm the layout below is unchanged.
+            No jobs at all yet (unfiltered count 0, no search / filter / tab on)
+            → no toolbar: the empty state's Create New Job is the way forward.
+            A search or filter that matches nothing keeps it, to be cleared. */}
+        {!(cardStats?.total === 0 && currentJobs.length === 0 && !searchQuery && activeFiltersCount === 0 && !paged.loading) && (
         <div className="tf-jobs-toolbar tf-card p-3 sm:p-4 mb-4">
           {/* Row 1: Search + More Filters — the canonical toolbar, now shared
               via <ListToolbar> so other list pages match this one. */}
@@ -1658,34 +1686,6 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
                   {/* Location and Industry now live inline with Search (see the
                       toolbar's leadingActions above). Department was removed. */}
-                  {uniqueWorkModes.length > 0 && (
-                    <div>
-                      <label className="block tf-label mb-1.5">Work Mode</label>
-                      <SearchableSelect
-                        value={draft.workMode === 'all' ? '' : draft.workMode}
-                        onChange={(v) => search.setDraftFilter('workMode', v || 'all')}
-                        options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
-                        allLabel="All Modes"
-                        placeholder="All Modes"
-                        searchPlaceholder="Search mode..."
-                        ariaLabel="Filter by work mode"
-                      />
-                    </div>
-                  )}
-                  {uniqueEmploymentTypes.length > 0 && (
-                    <div>
-                      <label className="block tf-label mb-1.5">Job Type</label>
-                      <SearchableSelect
-                        value={draft.employmentType === 'all' ? '' : draft.employmentType}
-                        onChange={(v) => search.setDraftFilter('employmentType', v || 'all')}
-                        options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
-                        allLabel="All Types"
-                        placeholder="All Types"
-                        searchPlaceholder="Search type..."
-                        ariaLabel="Filter by job type"
-                      />
-                    </div>
-                  )}
                   <div>
                     <label className="block tf-label mb-1.5">Experience</label>
                     <SearchableSelect
@@ -1717,6 +1717,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       ariaLabel="Filter by job version"
                     />
                   </div>
+                  <FilterRangeRow>
                   <div>
                     <label className="block tf-label mb-1.5">Posted From</label>
                     {/* No className override — uses DateField's shared chrome, the
@@ -1738,39 +1739,73 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       aria-label="Posted To"
                     />
                   </div>
-                  <FilterDateRange
-                    idPrefix="jobs-updated"
-                    label="Last Updated"
-                    from={draft.updatedFrom}
-                    to={draft.updatedTo}
-                    onFromChange={(v) => search.setDraftFilter('updatedFrom', v)}
-                    onToChange={(v) => search.setDraftFilter('updatedTo', v)}
-                    latest={todayDay}
-                  />
-                  <FilterNumberRange
-                    idPrefix="jobs-salary"
-                    label="Salary"
-                    min={draft.salaryMin}
-                    max={draft.salaryMax}
-                    onMinChange={(v) => search.setDraftFilter('salaryMin', v.slice(0, 10))}
-                    onMaxChange={(v) => search.setDraftFilter('salaryMax', v.slice(0, 10))}
-                  />
-                  <FilterNumberRange
-                    idPrefix="jobs-assessed"
-                    label="Assessed"
-                    min={draft.assessedMin}
-                    max={draft.assessedMax}
-                    onMinChange={(v) => search.setDraftFilter('assessedMin', v.slice(0, 6))}
-                    onMaxChange={(v) => search.setDraftFilter('assessedMax', v.slice(0, 6))}
-                  />
-                  <FilterNumberRange
-                    idPrefix="jobs-interviewed"
-                    label="Interviewed"
-                    min={draft.interviewedMin}
-                    max={draft.interviewedMax}
-                    onMinChange={(v) => search.setDraftFilter('interviewedMin', v.slice(0, 6))}
-                    onMaxChange={(v) => search.setDraftFilter('interviewedMax', v.slice(0, 6))}
-                  />
+                  </FilterRangeRow>
+                  {/* The shared range fields, sized to this panel: tf-label's text-sm
+                      labels, and Last Updated across both columns so its two
+                      date boxes don't clip to "dd…". */}
+                  <div className="contents [&_label]:text-sm [&>div]:min-w-0 sm:[&>div:first-child]:col-span-2">
+                    <FilterDateRange
+                      idPrefix="jobs-updated"
+                      label="Last Updated"
+                      from={draft.updatedFrom}
+                      to={draft.updatedTo}
+                      onFromChange={(v) => search.setDraftFilter('updatedFrom', v)}
+                      onToChange={(v) => search.setDraftFilter('updatedTo', v)}
+                      latest={todayDay}
+                    />
+                    <FilterNumberRange
+                      idPrefix="jobs-salary"
+                      label="Salary"
+                      min={draft.salaryMin}
+                      max={draft.salaryMax}
+                      onMinChange={(v) => search.setDraftFilter('salaryMin', v.slice(0, 10))}
+                      onMaxChange={(v) => search.setDraftFilter('salaryMax', v.slice(0, 10))}
+                    />
+                    <FilterNumberRange
+                      idPrefix="jobs-assessed"
+                      label="Assessed"
+                      min={draft.assessedMin}
+                      max={draft.assessedMax}
+                      onMinChange={(v) => search.setDraftFilter('assessedMin', v.slice(0, 6))}
+                      onMaxChange={(v) => search.setDraftFilter('assessedMax', v.slice(0, 6))}
+                    />
+                    <FilterNumberRange
+                      idPrefix="jobs-interviewed"
+                      label="Interviewed"
+                      min={draft.interviewedMin}
+                      max={draft.interviewedMax}
+                      onMinChange={(v) => search.setDraftFilter('interviewedMin', v.slice(0, 6))}
+                      onMaxChange={(v) => search.setDraftFilter('interviewedMax', v.slice(0, 6))}
+                    />
+                  </div>
+                  {uniqueWorkModes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Work Mode</label>
+                      <SearchableSelect
+                        value={draft.workMode === 'all' ? '' : draft.workMode}
+                        onChange={(v) => search.setDraftFilter('workMode', v || 'all')}
+                        options={uniqueWorkModes.map((mode) => ({ value: String(mode), label: formatEmploymentType(mode) }))}
+                        allLabel="All Modes"
+                        placeholder="All Modes"
+                        searchPlaceholder="Search mode..."
+                        ariaLabel="Filter by work mode"
+                      />
+                    </div>
+                  )}
+                  {uniqueEmploymentTypes.length > 0 && (
+                    <div>
+                      <label className="block tf-label mb-1.5">Job Type</label>
+                      <SearchableSelect
+                        value={draft.employmentType === 'all' ? '' : draft.employmentType}
+                        onChange={(v) => search.setDraftFilter('employmentType', v || 'all')}
+                        options={uniqueEmploymentTypes.map((type) => ({ value: String(type), label: formatEmploymentType(type) }))}
+                        allLabel="All Types"
+                        placeholder="All Types"
+                        searchPlaceholder="Search type..."
+                        ariaLabel="Filter by job type"
+                      />
+                    </div>
+                  )}
                 </div>
                 {/* Active filter tags — phones / tablets (desktop shows them on hover). */}
                 <FilterChipsPanelLine chips={activeFilterChips} />
@@ -1817,6 +1852,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                     onChange={(v) => {
                       const value = v as JobSortBy;
                       setSortBy(value);
+                      setSortOrder(defaultSortOrder(value));
                     }}
                     ariaLabel="Sort jobs by"
                     className="w-auto data-[size=default]:h-7 sm:data-[size=default]:h-7 py-0 sm:py-0 pl-2.5 sm:pl-2.5 pr-2 sm:pr-2 bg-transparent dark:bg-transparent border-0 shadow-none rounded-md sm:rounded-md text-gray-700"
@@ -2064,6 +2100,23 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                           <Download className={`w-4 h-4 ${canExportJd ? 'text-gray-700' : 'text-gray-400'}`} />
                           Export Selected
                         </button>
+                        <button
+                          onClick={() => {
+                            if (!canExportJd) {
+                              return;
+                            }
+                            setShowBulkActions(false);
+                            setDownloadTargets({ jobs: selectedVisibleJobs, bulk: true });
+                          }}
+                          aria-disabled={!canExportJd}
+                          title={!canExportJd ? 'You do not have permission to export job descriptions' : ''}
+                          className={`w-full px-3 py-2 text-left text-sm flex items-center gap-2 ${
+                            canExportJd ? 'text-gray-700 hover:bg-gray-50' : 'text-gray-400 cursor-not-allowed opacity-60'
+                          }`}
+                        >
+                          <FileText className={`w-4 h-4 ${canExportJd ? 'text-gray-700' : 'text-gray-400'}`} />
+                          Download Selected
+                        </button>
                         {onBulkDelete && (
                           <button
                             onClick={() => {
@@ -2181,7 +2234,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56 bg-white dark:bg-slate-900">
                   <DropdownMenuLabel className="text-xs text-gray-500">Sort by</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup value={sortBy} onValueChange={(v) => setSortBy(v as JobSortBy)}>
+                  <DropdownMenuRadioGroup value={sortBy} onValueChange={(v) => { setSortBy(v as JobSortBy); setSortOrder(defaultSortOrder(v as JobSortBy)); }}>
                     {JOB_SORT_OPTIONS.map((o) => (
                       <DropdownMenuRadioItem key={o.value} value={o.value}>{o.label}</DropdownMenuRadioItem>
                     ))}
@@ -2206,6 +2259,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
           {/* Active filter tags: not shown in the card. Laptop / desktop see them by
               hovering More Filters; phones / tablets inside the More Filters panel. */}
         </div>
+        )}
 
         {/* Jobs Grid/List — `jobsListRef` is the phone scroll target. */}
         <div ref={jobsListRef} aria-hidden="true" />
@@ -2220,7 +2274,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                   ? versionLineage.lineages[versionKey]?.filter((v) => !deletedVersionIds.has(v.id))
                   : versionLineage.lineages[versionKey];
                 /* A Draft only opens in the JD editor, so without Edit permission
-                   the card and its View icon are greyed and do nothing (RBAC:
+                   the card is greyed and does nothing (RBAC:
                    tooltip only) — the user stays on this list. */
                 const draftLocked = job.status.toLowerCase() === 'draft' && !canUpdateJd;
                 const versionsExpanded = versionLineage.isExpanded(versionKey);
@@ -2296,16 +2350,16 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                       );
                     })()}
 
-                    {/* View Button - icon only. Shown on every row for a
-                        consistent action set. */}
-                    <IconButton label="View" tooltip={draftLocked ? 'You do not have permission to edit draft job descriptions' : 'View'}
-                      variant="secondary"
-                      onClick={(e) => { e.stopPropagation(); if (!draftLocked) onViewJob(job); }}
-                      aria-disabled={draftLocked || undefined}
-                      className={`!h-7 !w-7 !p-0 rounded-md ${draftLocked ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </IconButton>
+                    {/* View Button - icon only. Not shown on Draft rows. */}
+                    {job.status.toLowerCase() !== 'draft' && (
+                      <IconButton label="View" tooltip="View"
+                        variant="secondary"
+                        onClick={(e) => { e.stopPropagation(); onViewJob(job); }}
+                        className="!h-7 !w-7 !p-0 rounded-md"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </IconButton>
+                    )}
 
                     <div className="relative">
                       {/* Same Button (secondary, h-9 w-9) as Edit and View, so
@@ -2322,7 +2376,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                         <MoreVertical className="w-4 h-4" />
                       </IconButton>
                       {activeDropdown === job.id && (
-                        <div ref={centerMenuOnPhoneRef} className="absolute right-0 top-full mt-1 w-52 max-w-[calc(100vw-2rem)] bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-40">
+                        <RowActionsMenu onClose={() => setActiveDropdown(null)}>
                           {job.status.toLowerCase() !== 'draft' && (
                             <button
                               onClick={(e) => {
@@ -2457,24 +2511,45 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Archive Job</span>
                             </button>
                           )}
-                          {job.status === 'Archived' && onUnarchiveJob && (
+                          {job.status === 'Archived' && onUnarchiveJob && (() => {
+                            /* Unarchive is the Archive action, but it saves through the
+                               JD edit endpoint (PUT /jd/{id}, jd:update) — so it needs both. */
+                            const canUnarchiveJd = canArchiveJd && canUpdateJd;
+                            return (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                if (!canArchiveJd) {
+                                if (!canUnarchiveJd) {
                                   return;
                                 }
                                 onUnarchiveJob(job);
                                 setActiveDropdown(null);
                               }}
-                              aria-disabled={!canArchiveJd}
-                              title={!canArchiveJd ? 'You do not have permission to archive job descriptions' : undefined}
-                              className={`group w-full flex items-center gap-2 px-3 py-2 text-sm ${canArchiveJd ? 'text-success' : 'text-gray-400 cursor-not-allowed opacity-60'}`}
+                              aria-disabled={!canUnarchiveJd}
+                              title={!canArchiveJd ? 'You do not have permission to archive job descriptions' : !canUpdateJd ? 'Unarchiving also needs permission to edit job descriptions' : undefined}
+                              className={`group w-full flex items-center gap-2 px-3 py-2 text-sm ${canUnarchiveJd ? 'text-success' : 'text-gray-400 cursor-not-allowed opacity-60'}`}
                             >
                               <RefreshCw className="w-4 h-4" />
                               <span className={MENU_ITEM_SCALE_CLASS}>Unarchive Job</span>
                             </button>
-                          )}
+                            );
+                          })()}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (!canExportJd) {
+                                return;
+                              }
+                              setActiveDropdown(null);
+                              setDownloadTargets({ jobs: [job], bulk: false });
+                            }}
+                            aria-disabled={!canExportJd}
+                            title={!canExportJd ? 'You do not have permission to export job descriptions' : undefined}
+                            className={`group w-full flex items-center gap-2 px-3 py-2 text-sm ${canExportJd ? 'text-gray-700' : 'text-gray-400 cursor-not-allowed opacity-60'}`}
+                          >
+                            <Download className="w-4 h-4 text-menu-icon-secondary" />
+                            <span className={MENU_ITEM_SCALE_CLASS}>Download JD</span>
+                          </button>
                           {onDeleteJob && (
                             <button
                               onClick={(e) => {
@@ -2493,7 +2568,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               <span className={MENU_ITEM_SCALE_CLASS}>Delete Job</span>
                             </button>
                           )}
-                        </div>
+                        </RowActionsMenu>
                       )}
                     </div>
                   </div>
@@ -2946,6 +3021,21 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                     <span className={MENU_ITEM_SCALE_CLASS}>Unarchive Job</span>
                                   </DropdownMenuItem>
                                 )}
+                                <DropdownMenuItem
+                                  onSelect={(e) => {
+                                    if (!canExportJd) {
+                                      e.preventDefault();
+                                      return;
+                                    }
+                                    setDownloadTargets({ jobs: [versionJob], bulk: false });
+                                  }}
+                                  aria-disabled={!canExportJd}
+                                  title={!canExportJd ? 'You do not have permission to export job descriptions' : undefined}
+                                  className={canExportJd ? viewVersionsMenuItemClass : `${viewVersionsMenuItemClass} opacity-50 cursor-not-allowed`}
+                                >
+                                  <Download className="w-4 h-4 text-menu-icon-secondary" />
+                                  <span className={MENU_ITEM_SCALE_CLASS}>Download JD</span>
+                                </DropdownMenuItem>
                                 {onDeleteJob && (
                                   <DropdownMenuItem
                                     onSelect={(e) => {
@@ -3149,6 +3239,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         </div></ModalA11y>
       )}
 
+      <JDDownloadFormatDialog
+        open={!!downloadTargets}
+        onClose={() => setDownloadTargets(null)}
+        onPick={(format) => {
+          if (downloadTargets) void runJDDownload(format, downloadTargets.jobs, downloadTargets.bulk);
+        }}
+        title={downloadTargets && downloadTargets.jobs.length > 1 ? `Download ${downloadTargets.jobs.length} Job Descriptions` : 'Download Job Description'}
+        subtitle={downloadTargets && downloadTargets.jobs.length > 1 ? 'Choose a file format — saved as one ZIP file' : 'Choose a file format'}
+      />
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}

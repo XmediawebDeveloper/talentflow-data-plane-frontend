@@ -5,6 +5,7 @@ import { GitBranch } from 'lucide-react';
 import { jdService, JDLineageVersion } from '@/lib/services/jdService';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Collapse } from '@/components/ui/collapse';
 
 /**
  * "View Versions" for a job description card, with its history expanding in
@@ -98,7 +99,7 @@ export default function JDVersionHistory({ jdId, version, className = '' }: JDVe
         {expanded ? 'Hide Versions' : 'View Versions'}
       </button>
 
-      {expanded && (
+      <Collapse open={expanded}>
         <div className="mt-2">
           <p className="tf-caption mb-1">Version history</p>
           {loading && !lineage ? (
@@ -165,7 +166,7 @@ export default function JDVersionHistory({ jdId, version, className = '' }: JDVe
             </ul>
           )}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }

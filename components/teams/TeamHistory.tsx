@@ -1,13 +1,15 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Users, UserPlus, UserMinus, Pencil, Trash2, Clock, Loader2, AlertCircle, Search, Download, RefreshCw, X, List, Table2 } from 'lucide-react';
+import { Users, UserPlus, UserMinus, Pencil, Trash2, Clock, Loader2, AlertCircle, Search, Download, RefreshCw, X, List, Table2, Crown, ChevronDown } from 'lucide-react';
 import type { IconComponent } from '@/lib/types/icon';
-import teamService, { TeamHistoryEntry } from '@/lib/services/teamService';
+import teamService, { TeamHistoryEntry, type TeamHistoryFilterOptions, type TeamHistoryFilters, type TeamHistorySummary } from '@/lib/services/teamService';
+import { useDebounce } from '@/lib/hooks/useDebounce';
 import { formatIST, formatISTDate, formatISTTime, parseIST, toISODateIST } from '@/lib/utils/dateUtils';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import NameAvatar from '@/components/ui/name-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -17,18 +19,18 @@ import { toast } from '@/components/ui/enhanced-toast';
 import { useIsMobile } from '@/components/ui/use-mobile';
 import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import FilterSelect from '@/components/ui/filter-select';
+import SearchableSelect from '@/components/ui/searchable-select';
 import { IconButton } from '@/components/ui/icon-button';
 
 /* FilterSelect trigger sized to the filter row's h-9 band (grid cell on mobile). */
 const FILTER_TRIGGER = 'min-w-0 sm:w-full lg:w-auto py-0 sm:py-0 data-[size=default]:h-9 sm:data-[size=default]:h-9 rounded-lg sm:rounded-lg text-xs sm:text-sm';
 
-const PAGE_SIZES = [10, 25, 50];
+const PAGE_SIZES = [5, 10, 20, 40, 100]; // same as every other list
 
-/** The history API can't filter by team, person or date, so those filters (and
- *  the summary strip) work on the latest this-many entries, in the browser. */
-const BATCH_LIMIT = 500;
+/** Largest page the history API accepts (limit ≤ 200). */
+const HISTORY_PAGE = 200;
 /** Export reads pages of this size, up to EXPORT_CAP entries. */
-const EXPORT_PAGE = 500;
+const EXPORT_PAGE = HISTORY_PAGE;
 const EXPORT_CAP = 10_000;
 const EXPORT_HEADERS = ['Date & Time', 'Event', 'Team', 'Member', 'By', 'Details'];
 
@@ -39,14 +41,91 @@ export const EVENT_CONFIG: Record<string, { label: string; icon: IconComponent; 
   TEAM_DELETED: { label: 'Team Deleted', icon: Trash2, color: 'text-destructive', bg: 'bg-destructive-subtle ring-1 ring-destructive-line', dot: 'bg-destructive' },
   MEMBER_ADDED: { label: 'Member Added', icon: UserPlus, color: 'text-success', bg: 'bg-success-subtle ring-1 ring-success-line', dot: 'bg-success' },
   MEMBER_REMOVED: { label: 'Member Removed', icon: UserMinus, color: 'text-destructive', bg: 'bg-destructive-subtle ring-1 ring-destructive-line', dot: 'bg-destructive' },
+  LEAD_CHANGED: { label: 'Lead Changed', icon: Crown, color: 'text-brand-orange-deep', bg: 'bg-brand-orange/10 ring-1 ring-brand-orange/20', dot: 'bg-brand-orange' },
 };
 
-const FILTERS = ['ALL', 'TEAM_CREATED', 'TEAM_UPDATED', 'TEAM_DELETED', 'MEMBER_ADDED', 'MEMBER_REMOVED'] as const;
+const FILTERS = ['ALL', 'TEAM_CREATED', 'TEAM_UPDATED', 'TEAM_DELETED', 'MEMBER_ADDED', 'MEMBER_REMOVED', 'LEAD_CHANGED'] as const;
 /** Export reads this many pages at once. */
 const EXPORT_PARALLEL = 4;
 type HistoryView = 'timeline' | 'table';
+/** An actor id (vs. an actor name used as the key for rows without one). */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Shown when the backend has no name for the member (e.g. the user was deleted). */
 const UNKNOWN_USER = 'Unknown user';
+/** Team / person dropdowns get a search box past this many options. */
+const SEARCHABLE_AT = 8;
+
+/** Date presets: IST days, both ends inclusive. "custom" shows the from / to fields. */
+const DATE_PRESETS = [
+  { value: '', label: 'Any time' },
+  { value: 'today', label: 'Today' },
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: 'month', label: 'This month' },
+  { value: 'custom', label: 'Custom range' },
+] as const;
+type DatePreset = (typeof DATE_PRESETS)[number]['value'];
+const isDatePreset = (v: unknown): v is DatePreset => DATE_PRESETS.some((p) => p.value === v);
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** From / to IST days for a preset, computed from today; null for Any time / Custom. */
+function presetRange(preset: DatePreset): { from: string; to: string } | null {
+  const today = toISODateIST(new Date());
+  const daysAgo = (n: number) => {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - n);
+    return d.toISOString().slice(0, 10);
+  };
+  if (preset === 'today') return { from: today, to: today };
+  if (preset === '7d') return { from: daysAgo(6), to: today };
+  if (preset === '30d') return { from: daysAgo(29), to: today };
+  if (preset === 'month') return { from: `${today.slice(0, 7)}-01`, to: today };
+  return null;
+}
+
+/** Bulk actions: consecutive member adds / removes on one team by one person within
+ *  this long of the first one show as one card. Export stays one row per entry. */
+const GROUP_WINDOW_MS = 60_000;
+const GROUPABLE = new Set(['MEMBER_ADDED', 'MEMBER_REMOVED']);
+type HistoryRow = { key: string; entries: TeamHistoryEntry[] };
+
+function groupBulk(items: TeamHistoryEntry[]): HistoryRow[] {
+  const rows: HistoryRow[] = [];
+  const who = (e: TeamHistoryEntry) => e.actor_id || e.actor_name || '';
+  for (const e of items) {
+    const last = rows[rows.length - 1];
+    const head = last?.entries[0];
+    if (
+      head && GROUPABLE.has(e.event_type) && e.event_type === head.event_type && e.team_id === head.team_id
+      && who(e) !== '' && who(e) === who(head) && toISODateIST(e.event_at) === toISODateIST(head.event_at)
+      && Math.abs(parseIST(head.event_at).getTime() - parseIST(e.event_at).getTime()) <= GROUP_WINDOW_MS
+    ) {
+      last.entries.push(e);
+    } else {
+      rows.push({ key: e.id, entries: [e] });
+    }
+  }
+  return rows;
+}
+
+type PageRow = HistoryRow & { fromPrev?: boolean; toNext?: boolean };
+
+/** groupBulk for one page. `prev` / `next` are the entries just before / after the
+ *  page (fetched only for this): a bulk action split by the page break gets a
+ *  "continues" note on both sides instead of reading as two separate actions. */
+function groupPage(items: TeamHistoryEntry[], prev: TeamHistoryEntry | null, next: TeamHistoryEntry | null): PageRow[] {
+  if (items.length === 0) return [];
+  const rows: PageRow[] = groupBulk([...(prev ? [prev] : []), ...items, ...(next ? [next] : [])]);
+  if (prev) {
+    const first = rows.shift()!;
+    if (first.entries.length > 1) rows.unshift({ key: first.entries[1].id, entries: first.entries.slice(1), fromPrev: true });
+  }
+  if (next) {
+    const last = rows.pop()!;
+    if (last.entries.length > 1) rows.push({ ...last, entries: last.entries.slice(0, -1), toNext: true });
+  }
+  return rows;
+}
 
 /** "LEAD_CHANGED" → "Lead Changed" — for event types this screen doesn't know yet. */
 const humanize = (raw: string) =>
@@ -143,7 +222,67 @@ function readChanges(details: Record<string, unknown> | undefined): Change[] {
     .map((field) => ({ field }));
 }
 
-/** One line on what an entry changed: field changes for updates, initial members for creates. */
+/** Why a lead was cleared (LEAD_CHANGED details.reason). */
+const LEAD_REASONS: Record<string, string> = {
+  lead_deactivated: 'account deactivated',
+  lead_removed_from_team: 'removed from the team',
+  lead_moved_to_other_team: 'moved to another team',
+};
+
+const nameOf = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+
+/** What a LEAD_CHANGED entry did. Rows written before the previous lead's name was
+ *  stored fall back to the member name and "the previous lead". */
+type LeadChange =
+  | { kind: 'swap'; from: string; to: string }
+  | { kind: 'set'; to: string; replacedUnnamed: boolean }
+  | { kind: 'cleared'; who: string; why?: string };
+
+function leadChange(e: TeamHistoryEntry): LeadChange {
+  const d = e.details ?? {};
+  if (d.new_lead_id) {
+    const to = nameOf(d.new_lead_name) ?? e.target_user_name ?? UNKNOWN_USER;
+    const from = nameOf(d.old_lead_name);
+    return from ? { kind: 'swap', from, to } : { kind: 'set', to, replacedUnnamed: !!d.old_lead_id };
+  }
+  const why = typeof d.reason === 'string' ? LEAD_REASONS[d.reason] : undefined;
+  return { kind: 'cleared', who: nameOf(d.old_lead_name) ?? e.target_user_name ?? UNKNOWN_USER, why };
+}
+
+/** "Asha → Priya", "Priya became team lead", "Priya is no longer team lead (account deactivated)". */
+export function leadChangeText(e: TeamHistoryEntry): string {
+  const c = leadChange(e);
+  if (c.kind === 'swap') return `${c.from} → ${c.to}`;
+  if (c.kind === 'set') return `${c.to} became team lead${c.replacedUnnamed ? ', replacing the previous lead' : ''}`;
+  return `${c.who} is no longer team lead${c.why ? ` (${c.why})` : ''}`;
+}
+
+function LeadChangeLine({ entry }: { entry: TeamHistoryEntry }) {
+  const c = leadChange(entry);
+  if (c.kind === 'swap') {
+    return <>Team lead: <span className="font-medium">{c.from}</span> → <span className="font-medium">{c.to}</span></>;
+  }
+  if (c.kind === 'set') {
+    return <><span className="font-medium">{c.to}</span> became team lead{c.replacedUnnamed ? ', replacing the previous lead' : ''}</>;
+  }
+  return <><span className="font-medium">{c.who}</span> is no longer team lead{c.why ? ` (${c.why})` : ''}</>;
+}
+
+/** The sentence after the member's name, for member / lead events: "was moved to Sales". */
+export function memberEventText(e: TeamHistoryEntry): string {
+  const d = e.details ?? {};
+  if (e.event_type === 'MEMBER_ADDED') {
+    return d.reason === 'moved' ? `was moved in${d.from_team_name ? ` from ${d.from_team_name}` : ''}` : 'was added';
+  }
+  if (e.event_type === 'MEMBER_REMOVED') {
+    if (d.reason === 'moved') return `was moved${d.to_team_name ? ` to ${d.to_team_name}` : ' to another team'}`;
+    return d.reason === 'team_deleted' ? 'was removed (team deleted)' : 'was removed';
+  }
+  return '';
+}
+
+/** One line on what an entry changed: field changes for updates, initial members for
+ *  creates, moves / lead changes for member events. */
 export function describeEntryDetails(e: TeamHistoryEntry) {
   if (e.event_type === 'TEAM_UPDATED') {
     return readChanges(e.details)
@@ -151,6 +290,15 @@ export function describeEntryDetails(e: TeamHistoryEntry) {
       .join('; ');
   }
   if (e.event_type === 'TEAM_CREATED' && e.details?.member_count != null) return `${e.details.member_count} initial members`;
+  if (e.event_type === 'LEAD_CHANGED') return leadChangeText(e);
+  if (e.details?.reason) {
+    const text = memberEventText(e);
+    // "was moved to Sales" -> "Moved to Sales"; a plain add / remove says nothing extra.
+    if (text && text !== 'was added' && text !== 'was removed') {
+      const t = text.replace(/^(was|is) /, '');
+      return t[0].toUpperCase() + t.slice(1);
+    }
+  }
   return '';
 }
 
@@ -178,6 +326,102 @@ function ChangeList({ changes }: { changes: Change[] }) {
   );
 }
 
+/** A bulk action: "5 members added to Sales by Priya", with the names behind a toggle. */
+function BulkCard({ entries, open, onToggle, teamName }: {
+  entries: TeamHistoryEntry[];
+  open: boolean;
+  onToggle: () => void;
+  teamName: React.ReactNode;
+}) {
+  const head = entries[0];
+  const config = eventConfig(head.event_type);
+  const Icon = config.icon;
+  const listId = `team-history-group-${head.id}`;
+  const added = head.event_type === 'MEMBER_ADDED';
+  return (
+    <div className="flex items-start gap-3 sm:gap-4 tf-card-soft p-3 sm:p-4 transition-colors motion-reduce:transition-none hover:border-brand-blue/30">
+      <div className={`flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl ${config.bg}`}>
+        <Icon className={`h-4 w-4 ${config.color}`} aria-hidden="true" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <span className={`rounded-full px-2 py-0.5 sm:px-2.5 sm:py-1 text-2xs sm:text-xs font-medium ${config.bg} ${config.color}`}>
+          {config.label}
+        </span>
+        <p className="mt-1 tf-meta sm:text-sm">
+          <span className="font-medium">{entries.length} members</span> {added ? 'added to' : 'removed from'} {teamName}
+          {head.actor_name && <>{' '}by <span className="font-medium">{head.actor_name}</span></>}
+        </p>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={listId}
+          className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-brand-blue hover:underline"
+        >
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+          {open ? 'Hide names' : `Show ${entries.length} names`}
+        </button>
+        <ul id={listId} hidden={!open} className="mt-1.5 space-y-0.5">
+          {entries.map((e) => {
+            const extra = describeEntryDetails(e);
+            return (
+              <li key={e.id} className="tf-meta">
+                {e.target_user_name ? <span className="font-medium text-gray-800 dark:text-slate-200">{e.target_user_name}</span> : <span className="italic text-gray-500 dark:text-slate-500">{UNKNOWN_USER}</span>}
+                {extra && <span className="text-gray-500 dark:text-slate-500"> · {extra}</span>}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="mt-1.5 flex items-center gap-1.5 tf-micro-hint sm:hidden" title={formatDate(head.event_at)}>
+          {head.actor_name && <NameAvatar name={head.actor_name} size="sm" className="h-5 w-5 text-2xs" />}
+          {entryTime(head.event_at)}
+        </p>
+      </div>
+      <div className="hidden shrink-0 flex-col items-end gap-1 sm:flex">
+        {head.actor_name && <NameAvatar name={head.actor_name} size="sm" />}
+        <span className="whitespace-nowrap tf-hint" title={formatDate(head.event_at)}>{entryTime(head.event_at)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Team / person filter: a plain dropdown, or a searchable one when the list is long. */
+function OptionFilter({ value, onChange, options, allLabel, ariaLabel, noun, loading }: {
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+  allLabel: string;
+  ariaLabel: string;
+  noun: string;
+  loading: boolean;
+}) {
+  // A saved choice shows as "Loading…" until the options arrive, not as blank.
+  const shown = value && loading && !options.some((o) => o.value === value) ? [{ value, label: 'Loading…' }, ...options] : options;
+  if (shown.length > SEARCHABLE_AT) {
+    return (
+      <SearchableSelect
+        value={value}
+        onChange={onChange}
+        options={shown}
+        placeholder={allLabel}
+        allLabel={allLabel}
+        searchPlaceholder={`Search ${noun}…`}
+        emptyMessage={`No ${noun} match`}
+        ariaLabel={ariaLabel}
+        className="w-full min-w-0 lg:w-44"
+      />
+    );
+  }
+  return (
+    <FilterSelect
+      value={value}
+      onChange={onChange}
+      ariaLabel={ariaLabel}
+      options={[{ value: '', label: allLabel }, ...shown]}
+      className={`${FILTER_TRIGGER} lg:w-44`}
+    />
+  );
+}
 
 interface TeamHistoryProps {
   /** Opens a team's details popup. Only for teams that still exist (see `openableTeamIds`). */
@@ -192,6 +436,8 @@ interface TeamHistoryProps {
 
 export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId = null, onInitialTeamApplied }: TeamHistoryProps = {}) {
   const [serverItems, setItems] = useState<TeamHistoryEntry[]>([]);
+  // The entries either side of the page — only to spot a bulk action split by the page break.
+  const [pageEdges, setPageEdges] = useState<{ prev: TeamHistoryEntry | null; next: TeamHistoryEntry | null }>({ prev: null, next: null });
   const [serverTotal, setTotal] = useState(0);
   const [serverLoading, setLoading] = useState(true);
   // First load has no list to keep on screen; later loads keep it (dimmed).
@@ -199,19 +445,21 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
   const [serverError, setError] = useState(false);
   const [filter, setFilter] = useState<string>('ALL');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const [pageSize, setPageSize] = useState(10);
   // Timeline (cards by day) or Table. Phones always get the timeline.
   const [view, setView] = useState<HistoryView>('timeline');
   const isMobile = useIsMobile();
   const shownView: HistoryView = isMobile ? 'timeline' : view;
-  // Entries per filter, for the chip badges (null = not loaded).
-  const [counts, setCounts] = useState<Record<string, number> | null>(null);
+  // Counts per event type + most active person / team for the current filters (server).
+  const [summary, setSummary] = useState<TeamHistorySummary | null>(null);
+  const [summaryError, setSummaryError] = useState(false);
+  // Team / person dropdown options from all the history in scope (server).
+  const [filterOptions, setFilterOptions] = useState<TeamHistoryFilterOptions | null>(null);
+  // Bumped by Refresh to reload the summary and the dropdown options.
+  const [reloadKey, setReloadKey] = useState(0);
+  // Bulk-action cards that are expanded (by their first entry's id).
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
 
-  // ── Latest-activity batch: team / person / date filters, search, summary ──
-  const [batch, setBatch] = useState<TeamHistoryEntry[] | null>(null);
-  const [batchTotal, setBatchTotal] = useState(0);
-  const [batchLoading, setBatchLoading] = useState(true);
-  const [batchError, setBatchError] = useState(false);
   const [search, setSearch] = useState('');
   const [teamFilter, setTeamFilter] = useState(initialTeamId ?? '');
   useEffect(() => {
@@ -222,10 +470,11 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
   const [actorFilter, setActorFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState<DatePreset>('');
   const [showExport, setShowExport] = useState(false);
 
   // Remember the filters, search, page and page size for the session, like the other tabs.
-  useListStatePersistence('team-history', { filter, page, pageSize, view, search, teamFilter, actorFilter, dateFrom, dateTo }, (saved) => {
+  useListStatePersistence('team-history', { filter, page, pageSize, view, search, teamFilter, actorFilter, dateFrom, dateTo, datePreset }, (saved) => {
     if (typeof saved.filter === 'string' && (FILTERS as readonly string[]).includes(saved.filter)) setFilter(saved.filter);
     if (saved.view === 'timeline' || saved.view === 'table') setView(saved.view);
     if (typeof saved.page === 'number' && saved.page >= 1) setPage(Math.floor(saved.page));
@@ -234,97 +483,85 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
     // A team passed in by the caller (initialTeamId) wins over the saved one.
     if (!initialTeamId && typeof saved.teamFilter === 'string') setTeamFilter(saved.teamFilter);
     if (typeof saved.actorFilter === 'string') setActorFilter(saved.actorFilter);
-    if (typeof saved.dateFrom === 'string') setDateFrom(saved.dateFrom);
-    if (typeof saved.dateTo === 'string') setDateTo(saved.dateTo);
+    // A relative preset ("Last 7 days") is recomputed from today; otherwise the saved
+    // days, if they are valid days in order.
+    const preset = isDatePreset(saved.datePreset) ? saved.datePreset : '';
+    const range = presetRange(preset);
+    if (range) {
+      setDatePreset(preset);
+      setDateFrom(range.from);
+      setDateTo(range.to);
+    } else {
+      let from = typeof saved.dateFrom === 'string' && ISO_DAY.test(saved.dateFrom) ? saved.dateFrom : '';
+      let to = typeof saved.dateTo === 'string' && ISO_DAY.test(saved.dateTo) ? saved.dateTo : '';
+      if (from && to && from > to) { from = ''; to = ''; }
+      setDateFrom(from);
+      setDateTo(to);
+      setDatePreset(from || to || preset === 'custom' ? 'custom' : '');
+    }
   });
+  const applyDatePreset = (next: string) => {
+    if (!isDatePreset(next)) return;
+    setDatePreset(next);
+    const range = presetRange(next);
+    if (range) {
+      setDateFrom(range.from);
+      setDateTo(range.to);
+    } else if (next === '') {
+      setDateFrom('');
+      setDateTo('');
+    }
+    // "Custom range" keeps the current days for editing.
+    setPage(1);
+  };
+  // The API is asked once typing pauses; the page already went back to 1 on each keystroke.
+  const debouncedSearch = useDebounce(search.trim(), 300);
   const advancedOn = !!(search.trim() || teamFilter || actorFilter || dateFrom || dateTo);
+  // Every narrowing control, the event type included (for the Clear button's count).
+  const activeFilterCount = [search.trim(), teamFilter, actorFilter, dateFrom || dateTo, filter !== 'ALL' ? filter : ''].filter(Boolean).length;
   const clearAdvanced = () => {
-    setSearch(''); setTeamFilter(''); setActorFilter(''); setDateFrom(''); setDateTo(''); setPage(1);
+    setSearch(''); setTeamFilter(''); setActorFilter(''); setDateFrom(''); setDateTo(''); setDatePreset(''); setFilter('ALL'); setPage(1);
   };
 
-  const actorKey = (e: TeamHistoryEntry) => e.actor_id || e.actor_name || '';
-  const teamOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const e of batch ?? []) if (!seen.has(e.team_id)) seen.set(e.team_id, e.team_name);
-    return Array.from(seen, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-  }, [batch]);
-  const actorOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const e of batch ?? []) if (e.actor_name && !seen.has(actorKey(e))) seen.set(actorKey(e), e.actor_name);
-    return Array.from(seen, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
-  }, [batch]);
-
-  // Known event types first, then any others seen in the latest activity (e.g. a
-  // new LEAD_CHANGED type) — so they can be filtered too.
-  const chipFilters = useMemo(() => {
-    const extra = new Set<string>();
-    for (const e of batch ?? []) if (!(FILTERS as readonly string[]).includes(e.event_type)) extra.add(e.event_type);
-    return [...FILTERS, ...Array.from(extra).sort()];
-  }, [batch]);
-
-  /** Batch entries passing the team / person / date / search filters (any event type). */
-  const batchMatches = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (batch ?? []).filter((e) => {
-      if (teamFilter && e.team_id !== teamFilter) return false;
-      if (actorFilter && actorKey(e) !== actorFilter) return false;
-      const day = toISODateIST(e.event_at);
-      if (dateFrom && day < dateFrom) return false;
-      if (dateTo && day > dateTo) return false;
-      if (!q) return true;
-      return [e.team_name, e.actor_name, e.target_user_name, eventLabel(e.event_type)]
-        .some((v) => v && v.toLowerCase().includes(q));
-    });
-  }, [batch, search, teamFilter, actorFilter, dateFrom, dateTo]);
-  const batchFiltered = useMemo(
-    () => (filter === 'ALL' ? batchMatches : batchMatches.filter((e) => e.event_type === filter)),
-    [batchMatches, filter],
+  // What the API filters by (everything but the event type, sent separately). A person
+  // is keyed by user id (what they did or what happened to them), or by name for an
+  // actor without one (e.g. "System").
+  const serverFilters = useMemo<TeamHistoryFilters>(() => ({
+    teamId: teamFilter || undefined,
+    ...(UUID_RE.test(actorFilter) ? { personId: actorFilter } : { actorName: actorFilter || undefined }),
+    startDate: dateFrom || undefined,
+    endDate: dateTo || undefined,
+    search: debouncedSearch || undefined,
+  }), [teamFilter, actorFilter, dateFrom, dateTo, debouncedSearch]);
+  const teamOptions = useMemo(
+    () => (filterOptions?.teams ?? []).map((t) => ({ value: t.id, label: t.is_deleted ? `${t.name} (deleted)` : t.name })),
+    [filterOptions],
+  );
+  const actorOptions = useMemo(
+    () => (filterOptions?.people ?? []).map((p) => ({ value: p.id ?? p.name, label: p.name })),
+    [filterOptions],
   );
 
-  // What the list shows: server pages normally, the filtered batch when the
-  // team / person / date / search filters are on.
-  // A page restored from the session (or left from before a filter) can be past the
-  // end of the filtered batch — clamp it, rather than show "no matches".
-  const advancedPage = Math.min(page, Math.max(1, Math.ceil(batchFiltered.length / pageSize)));
-  const shownPage = advancedOn ? advancedPage : page;
-  const items = advancedOn ? batchFiltered.slice((advancedPage - 1) * pageSize, advancedPage * pageSize) : serverItems;
-  const total = advancedOn ? batchFiltered.length : serverTotal;
-  const loading = advancedOn ? batchLoading : serverLoading;
-  const loadedOnce = advancedOn ? batch !== null : serverLoadedOnce;
-  const error = advancedOn ? batchError && batch === null : serverError;
-  const batchIsPartial = batchTotal > (batch?.length ?? 0);
+  // Known event types first, then any others the summary found — so they can be filtered too.
+  const chipFilters = useMemo(() => {
+    const extra = Object.keys(summary?.counts ?? {}).filter((k) => !(FILTERS as readonly string[]).includes(k));
+    return [...FILTERS, ...extra.sort()];
+  }, [summary]);
+  const chipCounts = summary?.counts ?? null;
+  const summaryCount = summary?.counts.ALL ?? 0;
 
-  // Summary of what's in view (filters applied, every event type).
-  const summary = useMemo(() => {
-    const byType: Record<string, number> = {};
-    const byActor = new Map<string, { name: string; n: number }>();
-    const byTeam = new Map<string, { name: string; n: number }>();
-    for (const e of batchMatches) {
-      byType[e.event_type] = (byType[e.event_type] ?? 0) + 1;
-      const t = byTeam.get(e.team_id) ?? { name: e.team_name, n: 0 };
-      t.n += 1;
-      byTeam.set(e.team_id, t);
-      if (e.actor_name) {
-        const cur = byActor.get(actorKey(e)) ?? { name: e.actor_name, n: 0 };
-        cur.n += 1;
-        byActor.set(actorKey(e), cur);
-      }
-    }
-    const top = Array.from(byActor.values()).sort((a, b) => b.n - a.n)[0] ?? null;
-    // Only worth saying when more than one team is in view.
-    const topTeam = byTeam.size > 1 ? Array.from(byTeam.values()).sort((a, b) => b.n - a.n)[0] : null;
-    return { byType, top, topTeam, count: batchMatches.length };
-  }, [batchMatches]);
-
-  // Chip counts: server totals normally; with the extra filters on, counts of
-  // the filtered batch, so they match the list underneath.
-  const chipCounts = useMemo<Record<string, number> | null>(() => {
-    if (!advancedOn) return counts;
-    const out: Record<string, number> = { ALL: batchMatches.length };
-    for (const e of batchMatches) out[e.event_type] = (out[e.event_type] ?? 0) + 1;
-    for (const f of chipFilters) out[f] = out[f] ?? 0;
-    return out;
-  }, [advancedOn, counts, batchMatches, chipFilters]);
+  // The list is always the API's page, with every filter applied server-side.
+  const items = serverItems;
+  const total = serverTotal;
+  const loading = serverLoading;
+  const loadedOnce = serverLoadedOnce;
+  const error = serverError;
+  const rows = useMemo(() => groupPage(items, pageEdges.prev, pageEdges.next), [items, pageEdges]);
+  const toggleGroup = (key: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
 
   // Each request gets a number; a response for a filter / page the user has
   // already left is dropped instead of overwriting the newer one.
@@ -335,7 +572,11 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
     setLoading(true);
     setError(false);
     try {
-      const result = await teamService.getTeamsHistory(pageSize, (page - 1) * pageSize, filter);
+      // One extra entry each side of the page (not shown, not counted) tells
+      // whether the first / last card carries on across the page break.
+      const offset = (page - 1) * pageSize;
+      const before = offset > 0 ? 1 : 0;
+      const result = await teamService.getTeamsHistory(pageSize + before + 1, offset - before, filter, serverFilters);
       if (seq !== fetchSeq.current) return;
       // A restored page past the end (history shrank) falls back to the last one.
       const lastPage = Math.max(1, Math.ceil(result.total / pageSize));
@@ -343,7 +584,11 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
         setPage(lastPage);
         return;
       }
-      setItems(result.items);
+      setItems(result.items.slice(before, before + pageSize));
+      setPageEdges({
+        prev: before ? result.items[0] ?? null : null,
+        next: result.items[before + pageSize] ?? null,
+      });
       setTotal(result.total);
       setLoadedOnce(true);
     } catch {
@@ -353,67 +598,47 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [page, pageSize, filter]);
+  }, [page, pageSize, filter, serverFilters]);
 
   useEffect(() => {
     void fetchHistory();
   }, [fetchHistory]);
 
-  // Chip counts: one tiny request per filter (limit 1, read `total`) — only when the
-  // history is longer than the batch. Best effort.
-  const fetchCounts = useCallback(async () => {
-    const results = await Promise.allSettled(FILTERS.map((f) => teamService.getTeamsHistory(1, 0, f)));
-    const next: Record<string, number> = {};
-    results.forEach((r, i) => { if (r.status === 'fulfilled') next[FILTERS[i]] = r.value.total; });
-    setCounts(Object.keys(next).length > 0 ? next : null);
-  }, []);
-
-  const fetchBatch = useCallback(async () => {
-    setBatchLoading(true);
-    setBatchError(false);
-    try {
-      const result = await teamService.getTeamsHistory(BATCH_LIMIT, 0, 'ALL');
-      setBatch(result.items);
-      setBatchTotal(result.total);
-      if (result.total > result.items.length) {
-        void fetchCounts();
-      } else {
-        // Everything is in the batch: count it here instead of six more requests.
-        const next: Record<string, number> = { ALL: result.items.length };
-        for (const k of FILTERS) next[k] = next[k] ?? 0;
-        for (const e of result.items) next[e.event_type] = (next[e.event_type] ?? 0) + 1;
-        setCounts(next);
-      }
-    } catch {
-      setBatchError(true);
-    } finally {
-      setBatchLoading(false);
-    }
-  }, [fetchCounts]);
+  // Summary strip + event-type counts for the current filters (every event type).
   useEffect(() => {
-    void fetchBatch();
-  }, [fetchBatch]);
+    let live = true;
+    teamService.getTeamHistorySummary(serverFilters).then(
+      (next) => { if (live) { setSummary(next); setSummaryError(false); } },
+      () => { if (live) setSummaryError(true); },
+    );
+    return () => { live = false; };
+  }, [serverFilters, reloadKey]);
+
+  // Team / person dropdown options (all history in scope, not just this page).
+  useEffect(() => {
+    let live = true;
+    teamService.getTeamHistoryFilterOptions().then(
+      (next) => { if (live) setFilterOptions(next); },
+      () => { /* best effort: the dropdowns keep their last options */ },
+    );
+    return () => { live = false; };
+  }, [reloadKey]);
 
   const refreshAll = () => {
     void fetchHistory();
-    void fetchBatch();
+    setReloadKey((k) => k + 1);
   };
 
-  // ── Export: what the list shows, every page (filters applied) ──
+  // ── Export: what the list shows, every page (all filters applied by the API) ──
   const describeForExport = describeEntryDetails;
   const runExport = async (format: ExportFileFormat, pickedColumns?: string[]) => {
-    let rows: TeamHistoryEntry[];
-    if (advancedOn) {
-      rows = batchFiltered;
-    } else {
-      rows = [];
-      const offsets: number[] = [];
-      for (let offset = 0; offset < Math.min(serverTotal, EXPORT_CAP); offset += EXPORT_PAGE) offsets.push(offset);
-      // A few pages at a time (was one by one); results keep their order.
-      for (let i = 0; i < offsets.length; i += EXPORT_PARALLEL) {
-        const pages = await Promise.all(offsets.slice(i, i + EXPORT_PARALLEL).map((o) => teamService.getTeamsHistory(EXPORT_PAGE, o, filter)));
-        for (const p of pages) rows.push(...p.items);
-      }
+    const rows: TeamHistoryEntry[] = [];
+    const offsets: number[] = [];
+    for (let offset = 0; offset < Math.min(serverTotal, EXPORT_CAP); offset += EXPORT_PAGE) offsets.push(offset);
+    // A few pages at a time (was one by one); results keep their order.
+    for (let i = 0; i < offsets.length; i += EXPORT_PARALLEL) {
+      const pages = await Promise.all(offsets.slice(i, i + EXPORT_PARALLEL).map((o) => teamService.getTeamsHistory(EXPORT_PAGE, o, filter, serverFilters)));
+      for (const p of pages) rows.push(...p.items);
     }
     const date = toISODateIST(new Date());
     // Only the columns ticked in the export popup, in their usual order.
@@ -422,17 +647,17 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
       format,
       keep.map((i) => EXPORT_HEADERS[i]),
       rows.map((e) => {
-        const cells = [formatIST(e.event_at), eventLabel(e.event_type), e.team_name, e.target_user_name ?? (e.event_type.startsWith('MEMBER_') ? UNKNOWN_USER : ''), e.actor_name ?? '', describeForExport(e)];
+        const cells = [formatIST(e.event_at), eventLabel(e.event_type), e.team_name, e.target_user_name ?? (e.event_type.startsWith('MEMBER_') || e.event_type === 'LEAD_CHANGED' ? UNKNOWN_USER : ''), e.actor_name ?? '', describeForExport(e)];
         return keep.map((i) => cells[i]);
       }),
       `teams-history-${date}`,
       { sheetName: 'Teams History' },
     );
     setShowExport(false);
-    if (!advancedOn && serverTotal > EXPORT_CAP) {
+    if (serverTotal > EXPORT_CAP) {
       toast.warning({
         title: `Exported the latest ${EXPORT_CAP.toLocaleString()} activities`,
-        description: `There are ${serverTotal.toLocaleString()} in all — narrow it with an event type to export older ones.`,
+        description: `There are ${serverTotal.toLocaleString()} in all — narrow it with the filters to export older ones.`,
       });
     }
   };
@@ -498,7 +723,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
         {/* Later loads keep the current list (dimmed) instead of swapping it for a
             big spinner, so the page doesn't jump on every page change. */}
         {shownView === 'table' ? (
-          <div className={`relative overflow-hidden tf-card transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
+          <KeepHeight settled={!loading} resetKey={`${pageSize}-${total}`} className={`relative overflow-hidden tf-card transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
             <div className="overflow-x-auto tf-table-shell">
               <table className="w-full min-w-[900px]">
                 <thead className="border-b border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
@@ -513,7 +738,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
                     const config = eventConfig(entry.event_type);
                     const teamOpenable = !!onOpenTeam && entry.event_type !== 'TEAM_DELETED' && !!openableTeamIds?.has(entry.team_id);
                     const details = describeForExport(entry);
-                    const memberEvent = entry.event_type.startsWith('MEMBER_');
+                    const memberEvent = entry.event_type.startsWith('MEMBER_') || entry.event_type === 'LEAD_CHANGED';
                     return (
                       <tr key={entry.id} className="align-top hover:bg-brand-blue/[0.02]">
                         <td className="tf-td whitespace-nowrap tf-meta tabular-nums">{formatDate(entry.event_at)}</td>
@@ -549,9 +774,9 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
                 </tbody>
               </table>
             </div>
-          </div>
+          </KeepHeight>
         ) : (
-        <div className={`relative space-y-2 sm:space-y-3 transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
+        <KeepHeight settled={!loading} resetKey={`${pageSize}-${total}`} className={`relative space-y-2 sm:space-y-3 transition-opacity ${loading ? 'pointer-events-none opacity-50' : ''}`} aria-busy={loading}>
           {loading && (
             <div className="absolute inset-x-0 top-6 z-10 flex justify-center">
               <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1.5 tf-meta shadow-md ring-1 ring-gray-200 dark:bg-slate-800 dark:ring-slate-700">
@@ -559,10 +784,12 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
               </span>
             </div>
           )}
-          {items.map((entry, index) => {
+          {rows.map((row, index) => {
+            // One entry, or a bulk action (row.entries.length > 1) shown as one card.
+            const entry = row.entries[0];
             // Day heading whenever the day changes (entries come newest first).
             const day = toISODateIST(entry.event_at);
-            const newDay = index === 0 || toISODateIST(items[index - 1].event_at) !== day;
+            const newDay = index === 0 || toISODateIST(rows[index - 1].entries[0].event_at) !== day;
             const teamOpenable = !!onOpenTeam && entry.event_type !== 'TEAM_DELETED' && !!openableTeamIds?.has(entry.team_id);
             const config = eventConfig(entry.event_type);
             const Icon = config.icon;
@@ -575,15 +802,28 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             );
 
             return (
-              <Fragment key={entry.id}>
+              <Fragment key={row.key}>
               {newDay && (
                 <h3 className={`flex items-center gap-2 text-2xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500 ${index === 0 ? '' : 'pt-2'}`}>
                   {dayLabel(entry.event_at)}
                   <span className="h-px flex-1 bg-gray-100 dark:bg-slate-700/60" />
                 </h3>
               )}
+              {row.fromPrev && <p className="pl-1 tf-micro-hint italic">…continued from the previous page</p>}
+              {row.entries.length > 1 ? (
+                <BulkCard
+                  entries={row.entries}
+                  open={expanded.has(row.key)}
+                  onToggle={() => toggleGroup(row.key)}
+                  teamName={teamOpenable ? (
+                    <button type="button" onClick={() => onOpenTeam!(entry.team_id)} title="Open team details" className="font-medium text-gray-900 hover:text-brand-blue hover:underline dark:text-slate-50">
+                      {entry.team_name}
+                    </button>
+                  ) : <span className="font-medium">{entry.team_name}</span>}
+                />
+              ) : (
               <div
-                className="flex items-start gap-3 sm:flex-wrap sm:gap-4 tf-card-soft p-3 sm:p-4 transition-colors hover:border-brand-blue/30"
+                className="flex items-start gap-3 sm:flex-wrap sm:gap-4 tf-card-soft p-3 sm:p-4 transition-colors motion-reduce:transition-none hover:border-brand-blue/30"
               >
                 <div className={`flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl ${config.bg}`}>
                   <Icon className={`h-4 w-4 ${config.color}`} />
@@ -613,14 +853,17 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
                     )}
                   </div>
                   <div className="mt-1 tf-meta sm:text-sm">
-                    {entry.event_type === 'MEMBER_ADDED' && (
+                    {(entry.event_type === 'MEMBER_ADDED' || entry.event_type === 'MEMBER_REMOVED') && (
                       <span>
-                        {entry.target_user_name ? <span className="font-medium">{entry.target_user_name}</span> : <span className="italic text-gray-500 dark:text-slate-500">{UNKNOWN_USER}</span>} was added{byActor}
+                        {entry.target_user_name ? <span className="font-medium">{entry.target_user_name}</span> : <span className="italic text-gray-500 dark:text-slate-500">{UNKNOWN_USER}</span>} {memberEventText(entry)}
+                        {byActor}
                       </span>
                     )}
-                    {entry.event_type === 'MEMBER_REMOVED' && (
+                    {entry.event_type === 'LEAD_CHANGED' && (
                       <span>
-                        {entry.target_user_name ? <span className="font-medium">{entry.target_user_name}</span> : <span className="italic text-gray-500 dark:text-slate-500">{UNKNOWN_USER}</span>} was removed{byActor}
+                        <LeadChangeLine entry={entry} />
+                        {/* "… no longer team lead (reason) · by System" reads better than a trailing "by". */}
+                        {byActor && <>{' ·'}{byActor}</>}
                       </span>
                     )}
                     {isTeamEvent && (
@@ -637,7 +880,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
                       </span>
                     )}
                     {/* Event types this screen doesn't know: still say who did it. */}
-                    {!isTeamEvent && entry.event_type !== 'MEMBER_ADDED' && entry.event_type !== 'MEMBER_REMOVED' && (
+                    {!isTeamEvent && !(entry.event_type in EVENT_CONFIG) && (
                       <span>
                         {entry.target_user_name && <span className="font-medium">{entry.target_user_name}</span>}
                         {byActor && <>{entry.target_user_name ? '' : 'Changed'}{byActor}</>}
@@ -658,16 +901,18 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
                   <span className="whitespace-nowrap tf-hint" title={formatDate(entry.event_at)}>{entryTime(entry.event_at)}</span>
                 </div>
               </div>
+              )}
+              {row.toNext && <p className="-mt-1 pl-1 tf-micro-hint italic">Continues on the next page…</p>}
               </Fragment>
             );
           })}
-        </div>
+        </KeepHeight>
 
         )}
 
         <div className="mt-4">
           <ListPagination
-            currentPage={shownPage}
+            currentPage={page}
             itemsPerPage={pageSize}
             totalItems={total}
             onPageChange={setPage}
@@ -684,9 +929,12 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* Controls: search + filters on top; event chips, view, Refresh and Export below. */}
+      {/* Controls: search + filters on top; event chips, view, Refresh and Export below.
+          No team activity at all (loaded, nothing narrowing) → no controls:
+          the empty state stands alone. */}
+      {!(loadedOnce && !loading && !error && total === 0 && !advancedOn && filter === 'ALL') && (
       <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
-        {/* Search (wide) + team / person / dates — over the latest activity batch. */}
+        {/* Search (wide) + team / person / dates — all applied by the API. */}
         <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
         <div className="relative w-full min-w-0 lg:flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" />
@@ -696,10 +944,19 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search team, member or person…"
             aria-label="Search history"
-            className="tf-input pl-8 pr-2 text-xs sm:text-sm"
+            className="tf-input pl-8 pr-8 text-xs sm:text-sm [&::-webkit-search-cancel-button]:hidden"
           />
+          {search && (
+            <IconButton bare label="Clear search" tooltip="Clear search"
+              type="button"
+              onClick={() => { setSearch(''); setPage(1); }}
+              className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:text-brand-blue dark:text-slate-400"
+            >
+              <X className="h-3.5 w-3.5" />
+            </IconButton>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:flex max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
           {/* Event type — was a row of chips; the counts moved into the options. */}
           <FilterSelect
             value={filter}
@@ -711,21 +968,33 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             }))}
             className={`${FILTER_TRIGGER} lg:w-48 ${filter !== 'ALL' ? 'border-brand-blue/40 text-brand-blue' : ''}`}
           />
-          <FilterSelect
+          <OptionFilter
             value={teamFilter}
             onChange={(v) => { setTeamFilter(v); setPage(1); }}
             ariaLabel="Filter by team"
-            options={[{ value: '', label: 'All teams' }, ...teamOptions.map((t) => ({ value: t.id, label: t.name }))]}
-            className={`${FILTER_TRIGGER} lg:w-44`}
+            allLabel="All teams"
+            noun="teams"
+            options={teamOptions}
+            loading={filterOptions === null}
           />
-          <FilterSelect
+          <OptionFilter
             value={actorFilter}
             onChange={(v) => { setActorFilter(v); setPage(1); }}
             ariaLabel="Filter by person"
-            options={[{ value: '', label: 'Anyone' }, ...actorOptions.map((a) => ({ value: a.id, label: a.name }))]}
-            className={`${FILTER_TRIGGER} lg:w-44`}
+            allLabel="Anyone"
+            noun="people"
+            options={actorOptions}
+            loading={filterOptions === null}
+          />
+          <FilterSelect
+            value={datePreset}
+            onChange={applyDatePreset}
+            ariaLabel="Filter by date"
+            options={DATE_PRESETS.map((p) => ({ value: p.value, label: p.label }))}
+            className={`${FILTER_TRIGGER} lg:w-36 ${datePreset ? 'border-brand-blue/40 text-brand-blue' : ''}`}
           />
         </div>
+        {datePreset === 'custom' && (
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 lg:flex">
           <DateField
             aria-label="History from date"
@@ -743,21 +1012,22 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             className="w-full lg:w-[140px] max-sm:px-2 max-sm:!text-xs"
           />
         </div>
-        {advancedOn && (
-          <button type="button" onClick={clearAdvanced} className="inline-flex items-center gap-1 self-start text-xs font-semibold text-brand-blue hover:underline lg:self-center">
-            <X className="h-3.5 w-3.5" /> Clear filters
+        )}
+        {activeFilterCount > 0 && (
+          <button type="button" onClick={clearAdvanced} className="inline-flex shrink-0 items-center gap-1 self-start whitespace-nowrap text-xs font-semibold text-brand-blue hover:underline lg:self-center">
+            <X className="h-3.5 w-3.5" /> Clear filters ({activeFilterCount})
           </button>
         )}
         </div>
         <div className="flex flex-col gap-3 border-t border-gray-200/70 pt-3 dark:border-slate-700/60 lg:flex-row lg:items-center lg:justify-between">
           {/* What's in view (filters applied, every event type). */}
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 tf-meta">
-            {batch && summary.count > 0 ? (
+            {summary && !summaryError && summaryCount > 0 ? (
               <>
                 <span className="font-semibold text-gray-900 dark:text-slate-50">
-                  {batchIsPartial ? `Latest ${summary.count.toLocaleString()}` : summary.count.toLocaleString()} {summary.count === 1 ? 'activity' : 'activities'}
+                  {summaryCount.toLocaleString()} {summaryCount === 1 ? 'activity' : 'activities'}
                 </span>
-                {chipFilters.filter((f) => f !== 'ALL' && summary.byType[f]).map((f) => (
+                {chipFilters.filter((f) => f !== 'ALL' && summary.counts[f]).map((f) => (
                   <button
                     key={f}
                     type="button"
@@ -767,22 +1037,22 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
                     className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors ${filter === f ? 'bg-brand-blue/10 text-brand-blue' : 'hover:text-brand-blue'}`}
                   >
                     <span className={`h-1.5 w-1.5 rounded-full ${eventConfig(f).dot}`} />
-                    {summary.byType[f]} {eventLabel(f).toLowerCase()}
+                    {summary.counts[f].toLocaleString()} {eventLabel(f).toLowerCase()}
                   </button>
                 ))}
-                {summary.top && (
+                {summary.top_actor && (
                   <span className="text-gray-500 dark:text-slate-400">
-                    · Most active: <span className="font-medium text-gray-800 dark:text-slate-200">{summary.top.name}</span> ({summary.top.n})
+                    · Most active: <span className="font-medium text-gray-800 dark:text-slate-200">{summary.top_actor.name}</span> ({summary.top_actor.count})
                   </span>
                 )}
-                {summary.topTeam && (
+                {summary.top_team && (
                   <span className="text-gray-500 dark:text-slate-400">
-                    · Most changed team: <span className="font-medium text-gray-800 dark:text-slate-200">{summary.topTeam.name}</span> ({summary.topTeam.n})
+                    · Most changed team: <span className="font-medium text-gray-800 dark:text-slate-200">{summary.top_team.name}</span> ({summary.top_team.count})
                   </span>
                 )}
               </>
             ) : (
-              <span className="text-gray-500 dark:text-slate-500">{batchLoading ? 'Loading activity…' : 'No activity in view'}</span>
+              <span className="text-gray-500 dark:text-slate-500">{summaryError ? "Couldn't load the activity summary" : summary === null ? 'Loading activity…' : 'No activity in view'}</span>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2 self-end lg:self-auto">
@@ -822,12 +1092,6 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
           </div>
         </div>
       </div>
-
-      {/* An honest note when the summary and filters see the latest batch only. */}
-      {(advancedOn || summary.count > 0) && batchIsPartial && (
-        <p className="-mt-2 tf-micro-hint">
-          Search, team, person and date filters and this summary cover the latest {(batch?.length ?? 0).toLocaleString()} of {batchTotal.toLocaleString()} activities.
-        </p>
       )}
 
       {body}
@@ -837,7 +1101,7 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
         open={showExport}
         onClose={() => setShowExport(false)}
         title="Export Teams History"
-        recordCount={advancedOn ? total : Math.min(serverTotal, EXPORT_CAP)}
+        recordCount={Math.min(serverTotal, EXPORT_CAP)}
         columns={EXPORT_HEADERS}
         // Pick the columns, as on the other exports; remembered for next time.
         columnPrefsKey="teamsHistoryExportColumns"

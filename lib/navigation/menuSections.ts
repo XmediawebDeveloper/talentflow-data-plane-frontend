@@ -123,7 +123,7 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       label: 'SUBSCRIPTION & BILLING',
       items: [
         { id: 'current-plan', label: 'Current Plan', icon: CreditCard, href: '/subscription/current-plan', permission: 'canViewCurrentPlan' },
-        // Usage & Quotas, Payment Methods, Billing History, Refund History, Payment Disputes and Unit Disputes
+        // Usage & Quotas, Payment Methods, Billing History, Add-on Purchases, Refund History, Payment Disputes and Unit Disputes
         // are reached from the quick links on the Current Plan (/subscription/current-plan) page.
       ],
     },
@@ -142,7 +142,7 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       items: [
         { id: 'general-settings', label: 'Profile Settings', icon: Settings, href: '/settings/general-settings' },
         // Permissions & Roles, API Management, Branding & White Label, Security Settings and Legal & Compliance
-        // are reached from the "Workspace & Admin" links inside the Profile Settings (/settings/general-settings) page.
+        // are reached from the links in the left menu of the Profile Settings (/settings/general-settings) page.
       ],
     },
 

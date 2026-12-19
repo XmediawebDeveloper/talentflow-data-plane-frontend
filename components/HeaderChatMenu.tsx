@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ArrowUpRight, CheckCheck, Hash, Loader2, Lock, Reply, Send } from 'lucide-react';
 import { ChatAnimatedIcon } from '@/components/icons/HeaderAnimatedIcons';
 import { toast } from 'sonner';
@@ -63,6 +63,7 @@ interface HeaderChatMenuProps {
 
 export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, currentUserId }: HeaderChatMenuProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -187,7 +188,11 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
 
   const openConversation = (conv?: Channel) => {
     close();
-    router.push(chatHref(conv?.id));
+    /* Already on Chat: the page opens `?channel=` and then takes it off the
+       address, so a push would leave a second `/chat` entry that Back seems
+       to ignore. Replace in place there. */
+    if (pathname === '/chat') router.replace(chatHref(conv?.id));
+    else router.push(chatHref(conv?.id));
   };
 
   const partnerOf = (conv: Channel) =>
@@ -218,7 +223,8 @@ export default function HeaderChatMenu({ unread, onUnreadChanged, onActivate, cu
           <span className="absolute top-0 right-0 flex items-center justify-center">
             <span className="absolute inset-0 rounded-full bg-brand-blue/60 animate-ping motion-reduce:hidden" aria-hidden="true" />
             <span
-              className="relative flex items-center justify-center min-w-[0.875rem] sm:min-w-[1rem] h-3.5 sm:h-4 px-0.5 sm:px-1 bg-brand-blue text-white rounded-full ring-1 ring-white dark:ring-slate-900 font-semibold text-2xs leading-none tabular-nums"
+              key={unread}
+              className="animate-[tf-pop_.4s_ease-out] motion-reduce:animate-none relative flex items-center justify-center min-w-[0.875rem] sm:min-w-[1rem] h-3.5 sm:h-4 px-0.5 sm:px-1 bg-brand-blue text-white rounded-full ring-1 ring-white dark:ring-slate-900 font-semibold text-2xs leading-none tabular-nums"
               aria-hidden="true"
             >
               {unread > MAX_BADGE_COUNT ? `${MAX_BADGE_COUNT}+` : unread}

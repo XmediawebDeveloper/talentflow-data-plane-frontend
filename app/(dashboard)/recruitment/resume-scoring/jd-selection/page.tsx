@@ -1,7 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import ResumeScoringJDSelection from '@/components/resume-scoring/ResumeScoringJDSelection';
-
+// Old job-picker route: Score Resumes now lives in the Resume Scoring page.
 export default function ResumeScoringJDSelectionPage() {
-  return <ResumeScoringJDSelection />;
+  redirect('/recruitment/resume-scoring?mode=new');
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
-import { Ban, CheckCircle, ChevronDown, Clock, History, Layers, Lightbulb, Loader2, Mail, Play, Undo2, Users, X, type LucideIcon } from 'lucide-react';
+import { Ban, CheckCircle, ChevronDown, Clock, History, Layers, Lightbulb, Loader2, Mail, Play, RefreshCw, Undo2, Users, X, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { tabPill } from '@/components/ui/filter-pills';
 import { STATUS_HELP } from '@/components/ui/guided-tracker';
@@ -124,7 +124,7 @@ export function TrackerSelectAll({ selected, groups, onChange, allPages }: {
 /** Once something is ticked: the count, a Revoke button for its Invited rows
  *  and a Resend button for its Expired rows — each acting on its own rows, so
  *  a mixed selection (Select all pages) still has both actions — and Clear. */
-export function TrackerBulkBar({ count, revokeCount, resendCount, onRevoke, onResend, revoking, resending, onClear, revokeTitle, inline = false }: {
+export function TrackerBulkBar({ count, revokeCount, resendCount, onRevoke, onResend, revoking, resending, onClear, revokeTitle, inline = false, reshareCount = 0, onReshare }: {
   count: number;
   revokeCount: number;
   resendCount: number;
@@ -137,9 +137,19 @@ export function TrackerBulkBar({ count, revokeCount, resendCount, onRevoke, onRe
   /** Inside the filter line, right after Select All (which already shows the
    *  count): just the buttons — "Revoke (4)" / "Resend (2)" — and a ✕. */
   inline?: boolean;
+  /** Completed / Terminated rows that can get a fresh attempt (Re-share). */
+  reshareCount?: number;
+  onReshare?: () => void;
 }) {
   if (count === 0) return null;
   const both = revokeCount > 0 && resendCount > 0;
+  const reshareButton = reshareCount > 0 && onReshare ? (
+    <Button variant="secondary" size="sm" type="button" onClick={onReshare} className={inline ? 'h-9 whitespace-nowrap' : undefined}
+      title={`Re-share the ${reshareCount} selected Completed / Terminated candidate${reshareCount === 1 ? '' : 's'} with a fresh attempt`}
+      icon={<RefreshCw className="w-3.5 h-3.5" />}>
+      {`Re-share (${reshareCount})`}
+    </Button>
+  ) : null;
   if (inline) {
     return (
       <div className="flex items-center gap-1.5 shrink-0">
@@ -157,6 +167,7 @@ export function TrackerBulkBar({ count, revokeCount, resendCount, onRevoke, onRe
             {resending ? 'Sending…' : `Resend (${resendCount})`}
           </Button>
         )}
+        {reshareButton}
         <IconButton bare label="Clear selection" type="button" onClick={onClear}
           className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-gray-500 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-800">
           <X className="w-4 h-4" />
@@ -180,6 +191,7 @@ export function TrackerBulkBar({ count, revokeCount, resendCount, onRevoke, onRe
           {resending ? 'Sending…' : both ? `Resend ${resendCount} Expired` : `Resend (${resendCount})`}
         </Button>
       )}
+      {reshareButton}
       <button type="button" onClick={onClear} className="ml-auto inline-flex items-center gap-1 text-xs text-gray-500 dark:text-slate-400 hover:underline">
         <X className="w-3 h-3" />Clear
       </button>

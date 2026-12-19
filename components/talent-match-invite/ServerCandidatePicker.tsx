@@ -6,18 +6,10 @@ import { AlertTriangle, Archive, ArchiveRestore, Briefcase, Download, Eye, Info,
 import { toast } from 'sonner';
 import { SourceIcon } from './inviteSources';
 import InviteFolderTree, { flattenTree, isArchivedFolder, isRootFolder } from './InviteFolderTree';
+import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import ResumeRowMenu, { type ResumeRowAction } from './ResumeRowMenu';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
 import type { ExtraMode } from './ExtraCandidatesInput';
 import { useAuth } from '@/lib/hooks/useAuth';
 import FilterSelect from '@/components/ui/filter-select';
@@ -443,7 +435,9 @@ export default function ServerCandidatePicker({
     // AI Talent Match's own Invite permission for this kind, which the server
     // also enforces for talent-match candidates (2026-11-10).
     'talent-match': !!(isTenantAdmin || hasPermissionCode(kind === 'interview' ? 'ai_match:invite_ai_interview' : 'ai_match:invite_assessment')),
-    'score-resume': true,
+    // Resume Scoring View + its own Invite permission for this kind — what the
+    // send checks (it was always open, so a send could fail at the end).
+    'score-resume': !!(isTenantAdmin || (hasPermissionCode('scoring:read') && hasPermissionCode(kind === 'interview' ? 'scoring:invite_ai_interview' : 'scoring:invite_assessment'))),
     // Tenant admin sees everything — same rule as usePermissions' menu
     // visibility — so it never depends on the per-flag values being loaded.
     'my-resumes': !!(isTenantAdmin || perms?.canUploadResumes || perms?.canViewResumes || perms?.canUpdateResumes || perms?.canDeleteResumes),
@@ -455,7 +449,7 @@ export default function ServerCandidatePicker({
     const next = (['talent-match', 'score-resume', 'my-resumes', 'internal-db'] as InviteCandidateSourceTab[]).find((t) => tabAccess[t]);
     if (next && next !== source) setSource(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [permissionsVerified, source, tabAccess['talent-match'], tabAccess['my-resumes'], tabAccess['internal-db']]);
+  }, [permissionsVerified, source, tabAccess['talent-match'], tabAccess['score-resume'], tabAccess['my-resumes'], tabAccess['internal-db']]);
   /* My Resumes' folders, read once the tab is first opened. */
   const [folders, setFolders] = useState<Folder[] | null>(null);
   const flatFolders = useMemo(() => flattenTree(folders ?? []), [folders]);
@@ -514,6 +508,21 @@ export default function ServerCandidatePicker({
   const loading = loaded?.key !== filterKey;
   const loadingMore = !loading && (loaded?.page ?? 0) < page;
   const nextPage = () => setPageState((p) => ({ key: filterKey, page: (p.key === filterKey ? p.page : 1) + 1 }));
+  /* My Resumes / Shared Database: how many matching rows are not invited yet —
+     the count "Select all matching" shows and selects (see selectableTotal). */
+  const [dbSelectable, setDbSelectable] = useState<{ key: string; count: number } | null>(null);
+  useEffect(() => {
+    if (!isDbTab(source) || !versionId || filters.exclude_invited) return;
+    const controller = new AbortController();
+    loadListPage(jdId, {
+      source, kind, version_id: versionId, ...filters, exclude_invited: true, page: 1, page_size: 1,
+    }, controller.signal)
+      .then((res) => { if (!controller.signal.aborted) setDbSelectable({ key: filterKey, count: res.total }); })
+      .catch(() => { /* unknown: the button stays hidden */ });
+    return () => controller.abort();
+    // filterKey stands for source / filters / version / reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey]);
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
@@ -621,6 +630,19 @@ export default function ServerCandidatePicker({
     && (selection.mode === 'ids' || selection.source === source)
     && (isOn(r) || !addedDirectly(r));
   const canTick = (r: ServerInviteCandidate) => canTickBase(r) && (isOn(r) || canAdd);
+  /* Could this row be invited at all — what "Select all matching" may add.
+     Already invited, no email, archived or a team member's email: never. */
+  const invitable = (r: ServerInviteCandidate) =>
+    !!r.email && !r.already_invited && !r.archived && !r.is_tenant_user_email && !addedDirectly(r);
+  /* How many of the matching rows "Select all matching" would really add.
+     AI Talent Match / Scored Resumes hold their whole list, so it is counted
+     here; My Resumes / Shared Database are paged, so the server counts them
+     with already-invited left out (null until it answers). */
+  const selectableTotal: number | null = !isDbTab(source)
+    ? rows.filter(invitable).length
+    : filters.exclude_invited || !versionId
+      ? total
+      : dbSelectable?.key === filterKey ? dbSelectable.count : null;
   const toggle = (r: ServerInviteCandidate) => {
     if (!canTick(r)) return;
     const entry: PickedCandidate = { resumeId: r.resume_id, name: r.name, email: r.email, source: r.source };
@@ -637,12 +659,28 @@ export default function ServerCandidatePicker({
   };
   const [selectingAll, setSelectingAll] = useState(false);
   const selectAllMatching = async () => {
-    if (pickingDisabled || total === 0 || (listRoom !== null && total > listRoom) || selectingAll) return;
+    if (pickingDisabled || !selectableTotal || (listRoom !== null && selectableTotal > listRoom) || selectingAll) return;
     // "Select all matching" never includes rows the send would skip anyway.
     const f: InviteCandidateFilters = { ...filters, exclude_invited: true };
     const params: ListParams = { source, kind, version_id: versionId, ...f };
+    /* AI Talent Match is filtered here, in the browser (loadTalentMatchTab),
+       not by the server's list filters — a server "filter" selection would
+       resolve a different set (its search also reads title / match name).
+       The whole filtered list is already loaded, so pick exactly the
+       invitable rows on screen, by id: the count shown is the count sent. */
+    if (source === 'talent-match') {
+      if (loading) return; // rows are still the previous filters' list
+      const picked: Record<string, PickedCandidate> = {};
+      for (const r of rows) {
+        if (!invitable(r)) continue;
+        picked[r.resume_id] = { resumeId: r.resume_id, name: r.name, email: r.email, source: r.source };
+      }
+      onSelectionChange({ mode: 'ids', picked });
+      if (!filters.exclude_invited) setFilters(f);
+      return;
+    }
     if (source !== 'score-resume') {
-      onSelectionChange({ mode: 'filter', source, filters: f, total, excluded: {} });
+      onSelectionChange({ mode: 'filter', source, filters: f, total: selectableTotal, excluded: {} });
       if (!filters.exclude_invited) setFilters(f);
       return;
     }
@@ -938,6 +976,24 @@ export default function ServerCandidatePicker({
     onOverlayChange?.(() => { set(null); onOverlayChange?.(null); });
   };
   const doneAsking = <T,>(set: (v: T | null) => void) => { set(null); onOverlayChange?.(null); };
+  /* A folder's ⋮ → Delete Folder — the Resume Database page's dialog. After
+     it, the tree and the list are read again; a deleted folder that was open
+     or ticked is let go. */
+  const [deleteFolderAsk, setDeleteFolderAsk] = useState<DeleteFolderTarget | null>(null);
+  const askDeleteFolder = (id: string) => {
+    const target = flatFolders.find((f) => f.id === id);
+    if (!target) return;
+    const parent = target.parent_id ? flatFolders.find((f) => f.id === target.parent_id) : undefined;
+    askFor(setDeleteFolderAsk)({ id, name: target.name, parentId: parent?.id ?? null, parentName: parent?.name ?? null });
+  };
+  const folderDeleted = (_result: unknown, folderId: string) => {
+    const deleted = flatFolders.find((f) => f.id === folderId);
+    const gone = new Set(deleted ? flattenTree([deleted]).map((f) => f.id) : [folderId]);
+    if (filters.folder_id && gone.has(filters.folder_id)) openFolder('');
+    if (selection.mode === 'filter' && selection.filters.folder_id && gone.has(selection.filters.folder_id)) onSelectionChange(EMPTY_SELECTION);
+    setReloadTick((n) => n + 1);
+    void reloadFolders();
+  };
   /* A resume gone from the list (archived / deleted) leaves the picks too. */
   const unpick = (id: string) => {
     if (selection.mode !== 'ids') return;
@@ -975,27 +1031,30 @@ export default function ServerCandidatePicker({
       });
     }
   };
-  const archiveResume = async (id: string) => {
+  // `version`: one version picked in the Archive popup — only it is archived;
+  // the candidate stays, another version becomes the latest (as Delete).
+  const archiveResume = async (id: string, versions?: ArchiveResumeVersionTarget[]) => {
     try {
       // Where it lived, so Unarchive can put it back (the page's stash).
       let from: string | undefined = filters.folder_id || undefined;
       if (!from) { try { from = (await resumeService.get(id)).folder_id; } catch { /* unknown: unarchive goes to root */ } }
-      await archiveResumeToArchivedFolder(id, from, archivedFolderId ?? undefined);
+      if (versions?.length) await archiveResumeVersions(versions, from, archivedFolderId ?? undefined);
+      else await archiveResumeToArchivedFolder(id, from, archivedFolderId ?? undefined, { onlyThisVersion: false });
       unpick(id);
-      toast.success('Resume archived successfully');
+      toast.success(versions?.length ? `${versionsLabel(versions)} archived` : 'Resume archived successfully');
     } catch (err) {
-      showErrorToast(err, "Couldn't archive resume");
+      showErrorToast(err, versions?.length ? `Couldn't archive ${versionsLabel(versions).toLowerCase()}` : "Couldn't archive resume");
     } finally {
       setReloadTick((n) => n + 1);
       void reloadFolders();
     }
   };
-  const deleteResume = async (id: string, archived: boolean, version?: DeleteResumeVersionTarget) => {
+  const deleteResume = async (id: string, archived: boolean, versions?: DeleteResumeVersionTarget[]) => {
     try {
-      if (version) {
-        // Just one version: the candidate stays, another version becomes the latest.
-        await resumeService.delete(version.id, { onlyThisVersion: true });
-        toast.success(`Version ${version.version} deleted`);
+      if (versions?.length) {
+        // Some versions: the candidate stays, another version becomes the latest.
+        await deleteResumeVersions(versions);
+        toast.success(`${versionsLabel(versions)} deleted`);
       } else {
         await resumeService.delete(id);
         unpick(id);
@@ -1099,6 +1158,8 @@ export default function ServerCandidatePicker({
     return out;
   }, [selection]);
   const loadedEligible = rows.filter(canTickBase);
+  /* Loaded rows that could be invited at all — the Select loaded count. */
+  const loadedInvitable = rows.filter(invitable).length;
   const loadedAllOn = loadedEligible.length > 0 && loadedEligible.every(isOn);
   const noEmailLoaded = rows.filter((r) => !r.email).length;
 
@@ -1112,6 +1173,14 @@ export default function ServerCandidatePicker({
     // The folder belongs to My Resumes; the rating to AI Talent Match.
     if (s !== 'my-resumes' && filters.folder_id) setFilter('folder_id', undefined);
     if (s !== 'talent-match' && filters.min_rating) setFilter('min_rating', undefined);
+    // Scoring filters/sorts belong to Score Resume — not offered on AI Talent Match.
+    if (s === 'talent-match') {
+      setFilters((f) => ({
+        ...f,
+        match_status: undefined, scored: undefined, min_score: undefined,
+        sort: f.sort === 'score' || f.sort === 'recent' ? 'best' : f.sort,
+      }));
+    }
     if (isDbTab(s)) {
       setFilters((f) => ({
         ...f,
@@ -1221,8 +1290,13 @@ export default function ServerCandidatePicker({
      invite-eligible, so these must never add them to the selection. */
   const pickControls = archivedHere ? null : (
     <>
-      {!inFilterMode && (
-        <label className={`inline-flex items-center gap-1.5 text-xs font-medium ${pickingDisabled || loadedEligible.length === 0 ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 dark:text-slate-300 cursor-pointer'}`}>
+      {/* Counts only the loaded rows that can be selected — already invited
+          (and other uninvitable) rows are left out; none left, no control. */}
+      {!inFilterMode && loadedInvitable > 0 && (
+        <label
+          title={pickingDisabled ? 'Pick a version first' : loadedInvitable !== rows.length ? 'Already invited candidates are left out' : undefined}
+          className={`inline-flex items-center gap-1.5 text-xs font-medium ${pickingDisabled ? 'text-gray-400 cursor-not-allowed' : 'text-gray-700 dark:text-slate-300 cursor-pointer'}`}
+        >
           <input
             type="checkbox"
             checked={loadedAllOn}
@@ -1231,20 +1305,25 @@ export default function ServerCandidatePicker({
             onChange={tickLoaded}
             className="m-0 rounded border-gray-300 cursor-pointer disabled:cursor-not-allowed"
           />
-          Select loaded ({fmt(rows.length)})
+          Select loaded ({fmt(loadedInvitable)})
         </label>
       )}
+      {/* Only when there is someone left to add: matching rows that are all
+          already invited (or otherwise not invitable) get no button. */}
+      {(filterModeHere || (selectableTotal ?? 0) > 0) && (
       <button
         type="button"
         onClick={selectAllMatching}
-        disabled={pickingDisabled || total === 0 || filterModeHere || selectingAll || (listRoom !== null && total > listRoom)}
+        disabled={pickingDisabled || filterModeHere || selectingAll || (listRoom !== null && (selectableTotal ?? 0) > listRoom)}
         title={pickingDisabled ? 'Pick a version first'
-          : listRoom !== null && total > listRoom && !filterModeHere ? `${fmt(total)} matching — units: ${fmt(listRoom)} left` : undefined}
+          : listRoom !== null && (selectableTotal ?? 0) > listRoom && !filterModeHere ? `${fmt(selectableTotal ?? 0)} matching — units: ${fmt(listRoom)} left`
+          : !filterModeHere && selectableTotal !== total ? 'Already invited candidates are left out' : undefined}
         className="inline-flex items-center px-2.5 py-1 max-sm:basis-full max-sm:justify-center max-sm:py-1.5 rounded-md text-xs font-semibold border border-brand-blue/30 bg-brand-blue/10 text-brand-blue hover:bg-brand-blue/15 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {selectingAll && <Loader2 className="w-3 h-3 mr-1 animate-spin" aria-hidden="true" />}
-        {filterModeHere ? `All ${fmt(selection.total)} matching selected` : `Select all ${fmt(total)} matching`}
+        {filterModeHere ? `All ${fmt(selection.total)} matching selected` : `Select all ${fmt(selectableTotal ?? 0)} matching`}
       </button>
+      )}
       {onClearSelection && selectedTotal > 0 && (
         <button
           type="button"
@@ -1387,7 +1466,9 @@ export default function ServerCandidatePicker({
             className={`${CONTROL} w-full pl-8`}
           />
         </div>
-        {!isDbTab(source) && (<>
+        {/* Match status / Scored / Score are the Score Resume tab's (resume
+            scoring results); AI Talent Match filters by its own Rating. */}
+        {source === 'score-resume' && (<>
         <FilterSelect
           ariaLabel="Match status"
           value={filters.match_status ?? ''}
@@ -1411,6 +1492,7 @@ export default function ServerCandidatePicker({
           ]}
           className={SELECT_CONTROL}
         />
+        </>)}
         {source === 'talent-match' && (
           <FilterSelect
             ariaLabel="Minimum rating"
@@ -1423,6 +1505,7 @@ export default function ServerCandidatePicker({
             className={SELECT_CONTROL}
           />
         )}
+        {source === 'score-resume' && (
         <FilterSelect
           ariaLabel="Minimum score"
           value={filters.min_score != null ? String(filters.min_score) : ''}
@@ -1433,16 +1516,16 @@ export default function ServerCandidatePicker({
           ]}
           className={SELECT_CONTROL}
         />
-        </>)}
+        )}
         <FilterSelect
           ariaLabel="Sort"
           value={filters.sort ?? 'best'}
           onChange={(v) => setFilter('sort', v as InviteCandidateSort)}
           options={[
             { value: 'best', label: isDbTab(source) ? 'Newest first' : 'Best first' },
-            ...(!isDbTab(source) ? [{ value: 'score', label: 'Score' }] : []),
+            ...(source === 'score-resume' ? [{ value: 'score', label: 'Score' }] : []),
             ...(source === 'talent-match' ? [{ value: 'rating', label: 'Rating' }] : []),
-            ...(!isDbTab(source) ? [{ value: 'recent', label: 'Recently scored' }] : []),
+            ...(source === 'score-resume' ? [{ value: 'recent', label: 'Recently scored' }] : []),
             { value: 'name', label: 'Name' },
           ]}
           className={SELECT_CONTROL}
@@ -1474,9 +1557,11 @@ export default function ServerCandidatePicker({
             canCreate: canUploadMyResumes,
             canRename: canUpdateMyResumes,
             canUpload: canUploadMyResumes,
+            canDelete: canDeleteMyResumes,
             onCreate: createFolder,
             onRename: renameFolder,
             onUploadTo: (id) => { openFolder(id); openUpload(id); },
+            onDelete: askDeleteFolder,
           }}
           onOverlayChange={onOverlayChange}
         />
@@ -1712,28 +1797,29 @@ export default function ServerCandidatePicker({
       </div>
       {footer}
       {typeof document !== 'undefined' && createPortal(uploadFlowElements, document.body)}
-      <AlertDialog open={!!archiveAsk} onOpenChange={(open) => { if (!open) doneAsking(setArchiveAsk); }}>
-        <AlertDialogContent className="sm:max-w-md">
-          <AlertDialogHeader className="text-left">
-            <AlertDialogTitle className="flex items-center gap-2"><Archive className="w-5 h-5 text-amber-600" />Archive Resume</AlertDialogTitle>
-            <AlertDialogDescription>
-              Archive {archiveAsk?.name ? <b className="font-semibold">{archiveAsk.name}</b> : 'this resume'}? It moves to Archived Resumes and cannot be invited until it is unarchived.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => { const a = archiveAsk; doneAsking(setArchiveAsk); if (a) void archiveResume(a.id); }}>
-              Archive
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* Archive: the Resume Database page's own popup, over this one. */}
+      {archiveAsk && typeof document !== 'undefined' && createPortal(
+        <ArchiveResumeDialog
+          name={archiveAsk.name || 'this candidate'}
+          resumeId={archiveAsk.id}
+          onCancel={() => doneAsking(setArchiveAsk)}
+          onConfirm={(versions) => { const a = archiveAsk; doneAsking(setArchiveAsk); void archiveResume(a.id, versions); }}
+        />,
+        document.body,
+      )}
       <DeleteResumeDialog
         open={!!deleteAsk}
         names={deleteAsk ? [deleteAsk.name] : []}
         resumeId={deleteAsk?.id}
         onCancel={() => doneAsking(setDeleteAsk)}
-        onConfirm={(version) => { const d = deleteAsk; doneAsking(setDeleteAsk); if (d) void deleteResume(d.id, d.archived, version); }}
+        onConfirm={(versions) => { const d = deleteAsk; doneAsking(setDeleteAsk); if (d) void deleteResume(d.id, d.archived, versions); }}
+      />
+      <DeleteFolderDialog
+        target={deleteFolderAsk}
+        rootFolderId={flatFolders.find(isRootFolder)?.id ?? null}
+        canDeleteResumes={canDeleteMyResumes}
+        onClose={() => doneAsking(setDeleteFolderAsk)}
+        onDeleted={folderDeleted}
       />
       {previewing && (
         <ResumeTextPreviewModal

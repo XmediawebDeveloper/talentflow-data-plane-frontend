@@ -96,6 +96,11 @@ export default function LogVerificationPage() {
     return { pending: pendingCount, match: matchCount, mismatch: mismatchCount, notFound: notFoundCount, error: errorCount };
   }, [pending]);
 
+  // No entries queued and nothing narrowing: the action bar and search/filter
+  // row have nothing to act on, so only the empty state shows.
+  const isNarrowed = !!searchQuery || !!statusFilter;
+  const noEntriesYet = pending.length === 0 && !isNarrowed;
+
   const filteredEntries = useMemo(() => {
     let entries = [...pending].reverse(); // newest first
 
@@ -406,6 +411,8 @@ export default function LogVerificationPage() {
         {pageView === 'list' && (
         <>
         <div className="tf-card-soft overflow-hidden">
+          {!noEntriesYet && (
+          <>
           <div className="px-3 sm:px-5 pt-4 sm:pt-5 pb-3 sm:pb-4 border-b border-gray-100 dark:border-slate-700/60">
             <div className="flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
@@ -486,16 +493,34 @@ export default function LogVerificationPage() {
               />
             </div>
           </div>
+          </>
+          )}
 
           {filteredEntries.length === 0 ? (
             <div className="p-16 text-center">
               <div className="w-16 h-16 bg-gray-100 dark:bg-slate-800 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <ShieldCheck className="w-8 h-8 text-gray-500 dark:text-slate-500" />
               </div>
-              <p className="text-gray-600 dark:text-slate-400 font-medium">No verification entries</p>
-              <p className="tf-body-muted mt-1">
-                Entries are auto-queued when usage is recorded, or you can add them manually
-              </p>
+              {isNarrowed ? (
+                <>
+                  <p className="text-gray-600 dark:text-slate-400 font-medium">No matching entries</p>
+                  <p className="tf-body-muted mt-1">Nothing matches this search and status filter.</p>
+                  <button
+                    type="button"
+                    onClick={() => { setSearchQuery(''); setStatusFilter(''); }}
+                    className="mt-4 inline-flex items-center justify-center gap-2 h-10 px-4 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-lg sm:rounded-xl hover:bg-gray-50 dark:hover:bg-slate-800 transition-all shadow-sm text-sm font-medium"
+                  >
+                    Clear filters
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-gray-600 dark:text-slate-400 font-medium">No verification entries</p>
+                  <p className="tf-body-muted mt-1">
+                    Entries are auto-queued when usage is recorded, or you can add them manually
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <>

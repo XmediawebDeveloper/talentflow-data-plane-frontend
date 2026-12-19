@@ -146,6 +146,12 @@ export async function exportRows(
   else throw new Error(`exportRows does not write ${format} files`);
 }
 
+/** Only the columns ticked in an `ExportFormatModal` (`columnPrefsKey`), in their usual order. No pick = every column. */
+export function pickExportColumns(headers: string[], rows: unknown[][], picked?: string[]): { headers: string[]; rows: unknown[][] } {
+  const keep = headers.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter(i => i >= 0);
+  return { headers: keep.map(i => headers[i]), rows: rows.map(r => keep.map(i => r[i])) };
+}
+
 /** `exportToCSV`'s column-config shape, in either format. */
 export async function exportData<T extends Record<string, any>>(
   format: ExportFileFormat,
@@ -255,7 +261,7 @@ export function formatMemberUsageForExport(members: any[]): any[] {
 // Units for the four unit modules (each is 1 unit per action, so no Actions columns).
 export const TEAM_USAGE_COLUMNS: ExportColumn[] = [
   { key: 'team_name', header: 'Team Name' },
-  { key: 'resume_upload_units', header: 'Resume Units' },
+  { key: 'resume_upload_units', header: 'Resume Storage' },
   { key: 'resume_scoring_units', header: 'Resume Scoring' },
   { key: 'assessment_units', header: 'AI Assessment' },
   { key: 'ai_interview_units', header: 'AI Interview' },
@@ -274,8 +280,8 @@ export const MEMBER_USAGE_COLUMNS: ExportColumn[] = [
   { key: 'assessment_actions', header: 'AI Assessment (Actions)' },
   { key: 'ai_interview_units', header: 'AI Interview (Units)' },
   { key: 'ai_interview_actions', header: 'AI Interview (Actions)' },
-  { key: 'resume_upload_units', header: 'Resume Units (Units)' },
-  { key: 'resume_upload_actions', header: 'Resume Units (Actions)' },
+  { key: 'resume_upload_units', header: 'Resume Storage (Units)' },
+  { key: 'resume_upload_actions', header: 'Resume Storage (Actions)' },
   { key: 'jds_created', header: 'JDs Created' },
   { key: 'assessments_created', header: 'Assessments Created' },
   { key: 'total_units', header: 'Total Units' },

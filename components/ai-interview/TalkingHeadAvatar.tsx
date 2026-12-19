@@ -61,6 +61,8 @@ export interface TalkingHeadHandle {
   getCaptionReveal(text: string, leadMs: number): number | "hold" | null;
   /** Per-utterance sync diagnostics for the turn summary log. */
   getSyncStats(): (SpeechSyncStats & { clock: string }) | null;
+  /** Bina's loudness (0..1) at what the candidate hears now; 0 when silent or unknown. */
+  getVoiceLevel?(): number;
 }
 
 interface Props {
@@ -1342,6 +1344,11 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
         const pos = speechPosMs();
         if (pos === null || pos === "hold") return pos;
         return syncRef.current.revealChars(text, pos, leadMs);
+      },
+
+      getVoiceLevel() {
+        const pos = speechPosMs();
+        return typeof pos === "number" ? syncRef.current.voiceGainAt(pos) : 0;
       },
 
       getSyncStats() {

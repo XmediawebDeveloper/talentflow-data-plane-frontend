@@ -10,8 +10,14 @@ import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useLi
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { IconButton } from '@/components/ui/icon-button';
+import { useAuth } from '@/components/providers/AuthProvider';
 
 export default function IntegrationsPage() {
+  // Settings View opens this page; Connect / Disconnect need Settings Manage
+  // (settings:general), the same code the server checks.
+  const { isTenantAdmin, hasPermissionCode } = useAuth();
+  const canManage = isTenantAdmin || hasPermissionCode('settings:general');
+  const deniedTitle = canManage ? undefined : "You can view integrations, but your role can't change them";
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState('all');
@@ -49,6 +55,8 @@ export default function IntegrationsPage() {
   const filteredIntegrations = filter === 'all'
     ? integrations
     : integrations.filter(i => i.category === filter);
+  // Nothing to filter: hide the category pills and show only the empty state.
+  const noIntegrations = integrations.length === 0;
 
   const connectIntegration = async (integrationType: string) => {
     setConnectingId(integrationType);
@@ -147,6 +155,7 @@ export default function IntegrationsPage() {
           </div>
         </section>
 
+        {!noIntegrations && (
         <div className="flex flex-wrap gap-2 mb-4 sm:mb-6 overflow-x-auto scrollbar-hide">
           {categories.map((category) => (
             <button
@@ -162,6 +171,7 @@ export default function IntegrationsPage() {
             </button>
           ))}
         </div>
+        )}
 
         <div className="tf-grid-2">
           {filteredIntegrations.length === 0 ? (
@@ -170,7 +180,7 @@ export default function IntegrationsPage() {
                 <LinkIcon className="w-6 h-6 text-brand-blue" />
               </span>
               <h3 className="tf-section-title mb-1">No integrations found</h3>
-              <p className="tf-body-muted">No integrations available in this category.</p>
+              <p className="tf-body-muted">{noIntegrations ? 'No integrations available.' : 'No integrations available in this category.'}</p>
             </div>
           ) : (
             filteredIntegrations.map((integration) => (
@@ -206,11 +216,11 @@ export default function IntegrationsPage() {
                         <IconButton label="Settings" variant="secondary" size="sm">
                           <Settings className="w-4 h-4" />
                         </IconButton>
-                        <IconButton label="Disconnect"
+                        <IconButton label={deniedTitle ?? 'Disconnect'}
                           variant="destructive"
                           size="sm"
-                          onClick={() => disconnectIntegration(integration.integration_type)}
-                          disabled={disconnectingId === integration.integration_type}
+                          onClick={() => { if (canManage) disconnectIntegration(integration.integration_type); }}
+                          disabled={!canManage || disconnectingId === integration.integration_type}
                           className=""
                         >
                           {disconnectingId === integration.integration_type ? (
@@ -223,8 +233,9 @@ export default function IntegrationsPage() {
                     ) : (
                       <Button
                         variant="primary"
-                        onClick={() => connectIntegration(integration.integration_type)}
-                        disabled={connectingId === integration.integration_type}
+                        onClick={() => { if (canManage) connectIntegration(integration.integration_type); }}
+                        disabled={!canManage || connectingId === integration.integration_type}
+                        title={deniedTitle}
                       >
                         {connectingId === integration.integration_type ? (
                           <Loader2 className="w-4 h-4 animate-spin" />

@@ -47,8 +47,8 @@ export default function BulkInviteResultsDialog({
     `${job.total} candidate${job.total === 1 ? '' : 's'}`,
     sentAt && !Number.isNaN(sentAt.getTime()) ? `Sent ${sentAt.toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : null,
     job.sender_name ? `by ${job.sender_name}` : null,
-    job.mode === 'resend' ? 'New links by email' : job.delivery === 'link' ? 'Links only' : 'By email',
-    job.mode === 'resend' || job.expiry_days == null ? null : job.expiry_days === 0 ? 'No expiry' : `Links expire in ${job.expiry_days} day${job.expiry_days === 1 ? '' : 's'}`,
+    job.mode === 'resend' ? 'New links by email' : job.mode === 'reshare' ? 'Fresh attempts by email' : job.delivery === 'link' ? 'Links only' : 'By email',
+    job.mode === 'resend' || job.mode === 'reshare' || job.expiry_days == null ? null : job.expiry_days === 0 ? 'No expiry' : `Links expire in ${job.expiry_days} day${job.expiry_days === 1 ? '' : 's'}`,
   ].filter(Boolean).join(' · ');
   /* Runs tracked before the versions were recorded: read the version from the
      label the backend keeps ("… - Version 1"). */
@@ -63,6 +63,7 @@ export default function BulkInviteResultsDialog({
           <span className="whitespace-nowrap text-gray-900 dark:text-slate-100">- {kindLabel}</span>
           {version ? <VersionPill kind="assessment" version={version} /> : null}
           {job.mode === 'resend' && <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-2xs font-medium text-gray-700 dark:text-slate-300">Resend</span>}
+          {job.mode === 'reshare' && <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-2xs font-medium text-gray-700 dark:text-slate-300">Re-share</span>}
         </span>
       ) : (job.version_label || null)}
       <span className="mt-1 block tf-meta">{meta}</span>
@@ -76,7 +77,7 @@ export default function BulkInviteResultsDialog({
       size="xl"
       tone="plain"
       icon={<Send className="w-4 h-4 text-brand-blue" />}
-      title={job.mode === 'resend' ? `${kindLabel} — new links` : `${kindLabel} invitations`}
+      title={job.mode === 'resend' ? `${kindLabel} — new links` : job.mode === 'reshare' ? `${kindLabel} — re-share` : `${kindLabel} invitations`}
       subtitle={subtitle}
       zIndexClass="z-[70]"
       headerStart={onBack ? (

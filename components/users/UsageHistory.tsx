@@ -21,8 +21,6 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
-  CheckCircle2,
-  XCircle,
   Clock,
   Layers,
   Shield,
@@ -51,8 +49,10 @@ import { featurePermissionService, UserLimitsResponse } from '@/lib/services/fea
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { Skeleton } from '@/components/ui/skeleton';
+import KeepHeight from '@/components/ui/keep-height';
 import { DateField } from '@/components/ui/date-field';
 import FilterSelect from '@/components/ui/filter-select';
+import SearchableSelect from '@/components/ui/searchable-select';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -65,6 +65,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import ListPagination from '@/components/ListPagination';
 import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
 import { exportRows } from '@/lib/utils/exportUtils';
+import { useDebounce } from '@/lib/hooks/useDebounce';
 import FileDisputeModal, { useCanFileDispute, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
 /** Charges a Unit Dispute can be filed for (Unit Disputes' own types). */
@@ -187,8 +188,8 @@ const CONSUMPTION_COLUMNS: Array<{
   icon: LucideIcon;
   iconClass: string;
 }> = [
-  // Display order on every tab: Resume Units, Resume Scoring, AI Assessment, AI Interview.
-  { key: 'RU', label: 'Resume Units', icon: Upload, iconClass: 'text-brand-orange' },
+  // Display order on every tab: Resume Storage, Resume Scoring, AI Assessment, AI Interview.
+  { key: 'RU', label: 'Resume Storage', icon: Upload, iconClass: 'text-brand-orange' },
   { key: 'RS', label: 'Resume Scoring', icon: ClipboardList, iconClass: 'text-brand-blue' },
   { key: 'AS', label: 'AI Assessment', icon: ClipboardCheck, iconClass: 'text-brand-cyan' },
   { key: 'AIU', label: 'AI Interview', icon: Video, iconClass: 'text-brand-orange-deep' },
@@ -310,7 +311,7 @@ function AnalyticsCards({
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {/* One card per row on phones, as the Job Openings stat cards; 2 / 3 / 5 as it widens.
           (A sideways-swiping strip hid the later cards.) */}
-      {/* RU — Resume Storage card, first: the tables' order (Resume Units, Scoring, Assessment, Interview) */}
+      {/* RU — Resume Storage card, first: the tables' order (Resume Storage, Scoring, Assessment, Interview) */}
       {(() => {
         const ru = subscriptionUnits?.RU;
         const pct = ru ? (ru.is_unlimited ? 0 : Math.min(100, Math.round(ru.percentage_used))) : 0;
@@ -323,7 +324,7 @@ function AnalyticsCards({
               </div>
               <span className="tf-badge text-2xs ring-1 ring-brand-orange/30 bg-brand-orange/10 text-brand-orange-deep">RU</span>
             </div>
-            <h3 className="tf-label mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike Resume Units usage.">Resume Storage <span className="font-normal">(stored now)</span></h3>
+            <h3 className="tf-label mb-2 truncate" title="Resumes stored right now. Goes down when resumes are deleted, unlike the Resume Storage usage counted in the tables.">Resume Storage <span className="font-normal">(stored now)</span></h3>
             <div className="grid grid-cols-3 gap-1.5 mb-2.5">
               <div className="min-w-0">
                 <p className="truncate tf-micro-hint">Limit</p>
@@ -512,7 +513,7 @@ function FeatureWiseTab({
     />
   );
 
-  if (isLoading) {
+  if (isLoading && !items.length) {
     // Feature, User, Entity, Units, Status, Balance After, Date & Time (+ action).
     return <UsageTableSkeleton cols={['w-24', 'w-24', 'w-20', 'w-12', 'w-16', 'w-20', 'w-24', ...(canFileDispute ? ['w-16'] : [])]} />;
   }
@@ -528,7 +529,8 @@ function FeatureWiseTab({
   }
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${total}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
+      <p className="tf-hint px-1 pb-3">Every single charge, one row each.{canFileDispute && ' Use Dispute on a row to report a wrong charge.'}</p>
       <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
         <table className="w-full text-sm">
           <thead>
@@ -618,10 +620,13 @@ function FeatureWiseTab({
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={total} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="records" />
       )}
       {disputeModal}
-    </div>
+    </KeepHeight>
   );
 }
 
+
+// Rows without a real user id (e.g. "Unknown") have no charges to filter to.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function UserWiseTab({
   data,
@@ -630,6 +635,7 @@ function UserWiseTab({
   pageSize,
   onPageSizeChange,
   isLoading,
+  onViewCharges,
 }: {
   data: UsersUsageResponse | null;
   page: number;
@@ -637,9 +643,11 @@ function UserWiseTab({
   pageSize: number;
   onPageSizeChange: (n: number) => void;
   isLoading: boolean;
+  /** Opens All Charges filtered to this user. */
+  onViewCharges: (userId: string) => void;
 }) {
-  const sort = useTableSort<'userName' | UnitKey | 'total' | 'successCount' | 'lastUsed'>({
-    descFirst: [...UNIT_KEYS, 'total', 'successCount', 'lastUsed'],
+  const sort = useTableSort<'userName' | UnitKey | 'total' | 'lastUsed'>({
+    descFirst: [...UNIT_KEYS, 'total', 'lastUsed'],
   });
   const handleSort = (key: Parameters<typeof sort.toggleSort>[0]) => {
     sort.toggleSort(key);
@@ -654,8 +662,6 @@ function UserWiseTab({
     userEmail: string;
     byType: Record<string, number>;
     total: number;
-    successCount: number;
-    failedCount: number;
     lastUsed: string;
     isExistingUser: boolean;
   }>();
@@ -666,8 +672,6 @@ function UserWiseTab({
       userEmail: row.user_email || '—',
       byType: row.by_type as Record<string, number>,
       total: row.total,
-      successCount: row.success_count,
-      failedCount: row.failed_count,
       lastUsed: row.last_active || '',
       isExistingUser: row.is_existing_user,
     });
@@ -699,14 +703,13 @@ function UserWiseTab({
     AIU: (u) => u.byType.AIU ?? 0,
     RU: (u) => u.byType.RU ?? 0,
     total: (u) => u.total,
-    successCount: (u) => u.successCount,
     lastUsed: (u) => u.lastUsed,
   });
   const paginatedUsers = users.slice((page - 1) * pageSize, page * pageSize);
 
-  if (isLoading) {
-    // #, User, RU, RS, AS, AIU, Total, Success / Failed, Last Active.
-    return <UsageTableSkeleton cols={['w-6', 'w-24', 'w-14', 'w-14', 'w-14', 'w-14', 'w-14', 'w-20', 'w-20']} />;
+  if (isLoading && !users.length) {
+    // #, User, RU, RS, AS, AIU, Total, Last Active.
+    return <UsageTableSkeleton cols={['w-6', 'w-24', 'w-14', 'w-14', 'w-14', 'w-14', 'w-14', 'w-20']} />;
   }
 
   if (!users.length) {
@@ -720,9 +723,10 @@ function UserWiseTab({
   }
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${users.length}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
+      <p className="tf-hint px-1 pb-3">Units used by each person in this period.</p>
       {/* Below lg: one card per user — name + total, the 4-unit breakdown,
-          then success/failed and last active. */}
+          then last active. */}
       <MobileRecordList className={`p-3 ${PHONE_CARD_TEXT}`}>
         {paginatedUsers.map((u) => (
           <MobileRecordCard
@@ -733,16 +737,6 @@ function UserWiseTab({
                 <span className="min-w-0 truncate">{u.userName}</span>
               </span>
             }
-            badges={
-              <>
-                <Badge variant="success">
-                  <CheckCircle2 className="w-3 h-3" />{u.successCount}
-                </Badge>
-                <Badge variant="destructive">
-                  <XCircle className="w-3 h-3" />{u.failedCount}
-                </Badge>
-              </>
-            }
             meta={[
               { icon: <User className="h-3.5 w-3.5" />, label: u.userEmail },
               { icon: <Clock className="h-3.5 w-3.5" />, label: u.lastUsed ? `Last active ${formatIST(u.lastUsed)}` : 'No activity yet' },
@@ -750,6 +744,11 @@ function UserWiseTab({
             footer={
               <>
                 <UnitChips values={u.byType} />
+                {UUID_RE.test(u.userId) && (
+                  <button type="button" onClick={() => onViewCharges(u.userId)} className="text-xs font-semibold text-brand-blue hover:underline">
+                    View charges
+                  </button>
+                )}
               </>
             }
           />
@@ -759,7 +758,7 @@ function UserWiseTab({
       {/* Clear-sort bar — only while a column is sorted (desktop table). */}
       {sort.sortKey && (
         <div className="hidden items-center justify-end border-b border-gray-100 px-4 py-2 lg:flex">
-          <ClearSortChip sort={sort} labels={{ userName: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units', total: 'Total', successCount: 'Success', lastUsed: 'Last Active' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
+          <ClearSortChip sort={sort} labels={{ userName: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Storage', total: 'Total', lastUsed: 'Last Active' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
         </div>
       )}
       <div className="hidden overflow-x-auto tf-table-shell lg:block">
@@ -792,12 +791,7 @@ function UserWiseTab({
               <th aria-sort={ariaSort(tableSort, 'total')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="Total" column="total" sort={tableSort} align="right" />
               </th>
-              <th aria-sort={ariaSort(tableSort, 'successCount')} className="tf-th-cell text-center tf-th tf-wrap">
-                <SortableHeader label="Success / Failed" column="successCount" sort={tableSort} align="center" />
-              </th>
-              {/* Last Active from xl: at 1024 the table ran past the card and
-                  Success / Failed was cut at the edge. */}
-              <th aria-sort={ariaSort(tableSort, 'lastUsed')} className="tf-th-cell text-left tf-th hidden xl:table-cell">
+              <th aria-sort={ariaSort(tableSort, 'lastUsed')} className="tf-th-cell text-left tf-th">
                 <SortableHeader label="Last Active" column="lastUsed" sort={tableSort} />
               </th>
             </tr>
@@ -812,6 +806,16 @@ function UserWiseTab({
                     <div>
                       <p className="tf-label">{u.userName}</p>
                       <p className="tf-hint">{u.userEmail}</p>
+                      {UUID_RE.test(u.userId) && (
+                        <button
+                          type="button"
+                          onClick={() => onViewCharges(u.userId)}
+                          aria-label={`View charges for ${u.userName || u.userEmail}`}
+                          className="text-xs font-semibold text-brand-blue hover:underline"
+                        >
+                          View charges
+                        </button>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -823,17 +827,7 @@ function UserWiseTab({
                 <td className="tf-td text-right">
                   <span className="font-bold text-brand-blue">{u.total.toLocaleString()}</span>
                 </td>
-                <td className="tf-td">
-                  <div className="flex items-center justify-center gap-2">
-                    <Badge variant="success">
-                      <CheckCircle2 className="w-3 h-3" />{u.successCount}
-                    </Badge>
-                    <Badge variant="destructive">
-                      <XCircle className="w-3 h-3" />{u.failedCount}
-                    </Badge>
-                  </div>
-                </td>
-                <td className="tf-td tf-meta hidden xl:table-cell">{u.lastUsed ? formatIST(u.lastUsed) : '—'}</td>
+                <td className="tf-td tf-meta">{u.lastUsed ? formatIST(u.lastUsed) : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -853,7 +847,6 @@ function UserWiseTab({
                 <span className="font-bold text-brand-blue">{grandTotal.toLocaleString()}</span>
               </td>
               <td className="tf-td" />
-              <td className="tf-td hidden xl:table-cell" />
             </tr>
           </tfoot>
         </table>
@@ -862,20 +855,15 @@ function UserWiseTab({
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" aria-hidden="true" />
         <div className="space-y-1">
           <p>
-            <span className="font-semibold text-gray-800 dark:text-slate-100">This table is usage</span> — units each user
-            used; a charge stays counted. <span className="font-semibold text-gray-800 dark:text-slate-100">The cards above are your quota balance</span>,
-            which goes back up when a unit is returned (e.g. a deleted resume gives its unit back).
-          </p>
-          <p>
-            So <span className="font-semibold text-gray-800 dark:text-slate-100">card “Used” = units used − units returned</span>, and
-            the two won&apos;t always match. Every deduction and return is listed in the audit logs.
+            This table counts every unit used. The cards above show your balance, which goes back up when a unit is
+            returned (for example, a deleted resume), so the two may not match. Returns are listed under Balance Changes.
           </p>
         </div>
       </div>
       {(
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={users.length} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="users" />
       )}
-    </div>
+    </KeepHeight>
   );
 }
 
@@ -890,6 +878,7 @@ function TeamWiseTab({
   endDate,
   isBilling,
   isLoading,
+  searchQuery,
 }: {
   teamsData: AllTeamsUsageSummary | null;
   page: number;
@@ -900,6 +889,8 @@ function TeamWiseTab({
   endDate: string;
   isBilling?: boolean;
   isLoading: boolean;
+  /** Name search in use: an empty list then means "no match", not "no data". */
+  searchQuery?: string;
 }) {
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
   const sort = useTableSort<'team_name' | UnitKey>({
@@ -911,11 +902,14 @@ function TeamWiseTab({
   };
   const tableSort = { ...sort, toggleSort: handleSort };
 
-  if (isLoading) {
+  if (isLoading && !teamsData?.teams?.length) {
     return <UsageTableSkeleton cols={['w-6', 'w-28', 'w-14', 'w-14', 'w-14', 'w-14']} />;
   }
 
   if (!teamsData?.teams?.length) {
+    if (searchQuery) {
+      return <EmptyState icon={Users} title="No teams match your search" description={`Nothing found for "${searchQuery}". Try another name.`} />;
+    }
     return (
       <EmptyState
         icon={Users}
@@ -949,7 +943,8 @@ function TeamWiseTab({
   );
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${teamsData?.teams?.length}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
+      <p className="tf-hint px-1 pb-3">Units used by each team in this period, with JDs and assessments created.</p>
       {/* Below lg: one card per team. Tap to open its members (also cards);
           a totals card closes the list. */}
       <div className={`tf-record-list p-3 lg:hidden ${PHONE_CARD_TEXT}`}>
@@ -1010,7 +1005,7 @@ function TeamWiseTab({
       {/* Clear-sort bar — only while a column is sorted (desktop table). */}
       {sort.sortKey && (
         <div className="hidden items-center justify-end border-b border-gray-100 px-4 py-2 lg:flex">
-          <ClearSortChip sort={sort} labels={{ team_name: 'Team', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
+          <ClearSortChip sort={sort} labels={{ team_name: 'Team', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Storage' }} onClear={() => { sort.clearSort?.(); onPageChange(1); }} />
         </div>
       )}
       <div className="hidden overflow-x-auto tf-table-shell lg:block">
@@ -1114,7 +1109,7 @@ function TeamWiseTab({
       {(
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={totalTeams} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="teams" />
       )}
-    </div>
+    </KeepHeight>
   );
 }
 
@@ -1276,7 +1271,7 @@ function InlineTeamMembersUsage({
       {/* Clear-sort bar — only while a column is sorted (desktop table). */}
       {sort.sortKey && (
         <div className="hidden items-center justify-end border-b border-gray-100 px-4 py-2 lg:flex">
-          <ClearSortChip sort={sort} labels={{ user_name: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Units', total: 'Total', last_activity: 'Last Active' }} onClear={() => { sort.clearSort?.(); }} />
+          <ClearSortChip sort={sort} labels={{ user_name: 'User', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview', RU: 'Resume Storage', total: 'Total', last_activity: 'Last Active' }} onClear={() => { sort.clearSort?.(); }} />
         </div>
       )}
       <div className="hidden overflow-x-auto tf-table-shell lg:block">
@@ -1287,7 +1282,7 @@ function InlineTeamMembersUsage({
                 <SortableHeader label="User" column="user_name" sort={sort} />
               </th>
               <th aria-sort={ariaSort(sort, 'RU')} className="tf-th-cell text-right tf-th">
-                <SortableHeader label="Resume Units" column="RU" sort={sort} align="right" />
+                <SortableHeader label="Resume Storage" column="RU" sort={sort} align="right" />
               </th>
               <th aria-sort={ariaSort(sort, 'RS')} className="tf-th-cell text-right tf-th">
                 <SortableHeader label="Resume Scoring" column="RS" sort={sort} align="right" />
@@ -1341,6 +1336,22 @@ function InlineTeamMembersUsage({
 }
 
 
+// Balance Changes: one plain label per adjustment type. "positive" = units put back into the pool (+).
+const BALANCE_CHANGE_TYPES: Record<string, { label: string; variant: BadgeVariant; positive: boolean }> = {
+  INIT: { label: 'Plan started', variant: 'muted', positive: true },
+  REPLENISH: { label: 'Plan renewed', variant: 'default', positive: true },
+  UPGRADE: { label: 'Plan upgraded', variant: 'secondary', positive: true },
+  ADD_ON: { label: 'Add-on purchased', variant: 'success', positive: true },
+  REFUND: { label: 'Refunded', variant: 'secondary', positive: true },
+  ADJUST_ADD: { label: 'Units added', variant: 'success', positive: true },
+  ADJUST_DEDUCT: { label: 'Units removed', variant: 'destructive', positive: false },
+  EXPIRE: { label: 'Units expired', variant: 'muted', positive: false },
+};
+const balanceChangeType = (action: string) =>
+  BALANCE_CHANGE_TYPES[action] ?? { label: action, variant: 'muted' as BadgeVariant, positive: false };
+const signedUnits = (entry: AdjustmentLogEntry) =>
+  `${balanceChangeType(entry.action_type).positive ? '+' : '−'}${Math.abs(entry.units_amount).toLocaleString()}`;
+
 function RefundsTab({
   items,
   total,
@@ -1361,26 +1372,16 @@ function RefundsTab({
   unavailable?: boolean;
 }) {
 
-  const ACTION_CONFIG: Record<string, { label: string; variant: BadgeVariant }> = {
-    REFUND: { label: 'Refund', variant: 'secondary' },
-    ADJUST_ADD: { label: 'Added', variant: 'success' },
-    ADJUST_DEDUCT: { label: 'Deduct', variant: 'destructive' },
-    REPLENISH: { label: 'Replenish', variant: 'default' },
-    UPGRADE: { label: 'Upgrade', variant: 'secondary' },
-    EXPIRE: { label: 'Expired', variant: 'muted' },
-    INIT: { label: 'Init', variant: 'muted' },
-    CONSUME: { label: 'Consume', variant: 'warning' },
-  };
 
-  if (isLoading) {
-    return <UsageTableSkeleton cols={['w-16', 'w-20', 'w-12', 'w-14', 'w-14', 'w-24', 'w-28', 'w-20']} />;
+  if (isLoading && !items.length) {
+    return <UsageTableSkeleton cols={['w-20', 'w-20', 'w-12', 'w-14', 'w-24', 'w-28', 'w-20']} />;
   }
 
   if (unavailable) {
     return (
       <EmptyState
         icon={AlertTriangle}
-        title="Refunds & Adjustments Not Yet Available"
+        title="Balance Changes Not Yet Available"
         description="This feature requires a database migration that hasn't been applied to your tenant yet. Please contact your system administrator."
       />
     );
@@ -1390,14 +1391,15 @@ function RefundsTab({
     return (
       <EmptyState
         icon={RefreshCw}
-        title="No refunds or adjustments found"
-        description="Unit adjustments and refunds will appear here"
+        title="No balance changes in this period"
+        description="Plan renewals, add-ons, refunds and expired units will appear here"
       />
     );
   }
 
   return (
-    <div>
+    <KeepHeight settled={!isLoading} resetKey={`${pageSize}-${total}`} className={isLoading ? 'tf-table-refreshing' : undefined} aria-busy={isLoading || undefined}>
+      <p className="tf-hint px-1 pb-3">Every time your unit balance changed outside normal usage: plan renewals, add-ons, refunds, manual changes and expired units.</p>
       <div className={`overflow-x-auto tf-table-shell ${DESKTOP_TABLE_ONLY}`}>
         <table className="w-full text-sm">
           <thead>
@@ -1405,17 +1407,15 @@ function RefundsTab({
               <th className="tf-th-cell text-left tf-th">Type</th>
               <th className="tf-th-cell text-left tf-th">Feature</th>
               <th className="tf-th-cell text-right tf-th">Units</th>
-              <th className="tf-th-cell text-right tf-th">Before</th>
-              <th className="tf-th-cell text-right tf-th">After</th>
-              <th className="tf-th-cell text-left tf-th">Actor</th>
+              <th className="tf-th-cell text-right tf-th">Balance after</th>
+              <th className="tf-th-cell text-left tf-th">By</th>
               <th className="tf-th-cell text-left tf-th">Reason</th>
               <th className="tf-th-cell text-left tf-th">Date</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {items.map((entry) => {
-              const acfg = ACTION_CONFIG[entry.action_type] ?? { label: entry.action_type, variant: 'muted' as BadgeVariant };
-              const isPositive = ['REFUND', 'ADJUST_ADD', 'REPLENISH', 'UPGRADE', 'INIT'].includes(entry.action_type);
+              const acfg = balanceChangeType(entry.action_type);
               return (
                 <tr key={entry.id} className="hover:bg-brand-blue/[0.03] transition-colors">
                   <td className="tf-td">
@@ -1425,12 +1425,14 @@ function RefundsTab({
                     <UnitTypeBadge type={entry.unit_type} />
                   </td>
                   <td className="tf-td text-right">
-                    <span className={`font-bold ${isPositive ? 'text-success' : 'text-destructive'}`}>
-                      {isPositive ? '+' : '-'}{Math.abs(entry.units_amount).toLocaleString()}
+                    <span className={`font-bold ${acfg.positive ? 'text-success' : 'text-destructive'}`}>
+                      {signedUnits(entry)}
                     </span>
                   </td>
-                  <td className="tf-td text-right tf-body-muted">{entry.balance_before.toLocaleString()}</td>
-                  <td className="tf-td text-right tf-label">{entry.balance_after.toLocaleString()}</td>
+                  <td className="tf-td text-right" title={`Before: ${entry.balance_before.toLocaleString()} → After: ${entry.balance_after.toLocaleString()}`}>
+                    <p className="tf-label">{entry.balance_after.toLocaleString()}</p>
+                    <p className="tf-hint">was {entry.balance_before.toLocaleString()}</p>
+                  </td>
                   <td className="tf-td">
                     <p className="tf-body">{entry.actor_name || entry.actor_email || '—'}</p>
                     <p className="tf-hint capitalize">{entry.actor_type?.toLowerCase()}</p>
@@ -1448,8 +1450,7 @@ function RefundsTab({
       </div>
       <MobileRecordList>
         {items.map((entry) => {
-          const acfg = ACTION_CONFIG[entry.action_type] ?? { label: entry.action_type, variant: 'muted' as BadgeVariant };
-          const isPositive = ['REFUND', 'ADJUST_ADD', 'REPLENISH', 'UPGRADE', 'INIT'].includes(entry.action_type);
+          const acfg = balanceChangeType(entry.action_type);
           return (
             <MobileRecordCard
               key={entry.id}
@@ -1466,13 +1467,12 @@ function RefundsTab({
               ]}
               fields={[
                 { label: 'Notes', value: entry.notes },
-                { label: 'Before', value: entry.balance_before.toLocaleString() },
-                { label: 'After', value: entry.balance_after.toLocaleString() },
+                { label: 'Balance', value: `${entry.balance_before.toLocaleString()} → ${entry.balance_after.toLocaleString()}` },
                 { label: 'Date', value: formatISTDate(entry.created_at) },
               ]}
               footer={
-                <MobileStatChip tone={isPositive ? 'success' : 'danger'}>
-                  {isPositive ? '+' : '-'}{Math.abs(entry.units_amount).toLocaleString()} units
+                <MobileStatChip tone={acfg.positive ? 'success' : 'danger'}>
+                  {signedUnits(entry)} units
                 </MobileStatChip>
               }
             />
@@ -1482,7 +1482,7 @@ function RefundsTab({
       {(
         <ListPagination attached minimalOnMobile currentPage={page} itemsPerPage={pageSize} totalItems={total} onPageChange={onPageChange} onItemsPerPageChange={onPageSizeChange} pageSizeOptions={[10, 25, 50, 100]} itemLabel="entries" />
       )}
-    </div>
+    </KeepHeight>
   );
 }
 
@@ -1497,15 +1497,26 @@ export default function UsageHistory() {
   const defaultEndDate = useMemo(() => formatDateForInput(today), [today]);
 
   const [activeTab, setActiveTab] = useState<TabId>('user');
+  // "See all" on the Top users card scrolls here.
+  const usageTableRef = useRef<HTMLDivElement>(null);
 
   const [startDateInput, setStartDateInput] = useState<string>('');
   const [endDateInput, setEndDateInput] = useState<string>('');
   // Default = the cards' period, so the table adds up to the cards on arrival.
   const [quickPeriod, setQuickPeriod] = useState<string>('billing');
-  // No Unit type control on the page, so it stays 'all' and is not restored from a saved view —
-  // an old saved value used to filter the data with nothing on screen to show or change it.
-  const [filterUnitType] = useState<UnitType | 'all'>('all');
+  // Feature filter: shown (and applied) on All Charges and Balance Changes only.
+  const [filterUnitType, setFilterUnitType] = useState<UnitType | 'RU' | 'all'>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  // All Charges only: one user, and a text search (candidate / JD / file, user name or email).
+  const [filterUserId, setFilterUserId] = useState<string>('all');
+  const [searchInput, setSearchInput] = useState<string>('');
+  const debouncedSearch = useDebounce(searchInput.trim(), 350);
+  // Balance Changes only: one change type.
+  const [filterChangeType, setFilterChangeType] = useState<string>('all');
+  // User-Wise / Team-Wise: name search over the loaded rows (no server call).
+  const [listSearch, setListSearch] = useState<string>('');
+  // "How Usage History works" panel: closed by default, opened from its header.
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const [featurePage, setFeaturePage] = useState(1);
   const [userPage, setUserPage] = useState(1);
@@ -1520,6 +1531,18 @@ export default function UsageHistory() {
   const [adjustmentTotal, setAdjustmentTotal] = useState(0);
   const [existingUsers, setExistingUsers] = useState<ExistingUser[]>([]);
   const [usersUsage, setUsersUsage] = useState<UsersUsageResponse | null>(null);
+  // What User-Wise / Team-Wise show (and export): the loaded rows narrowed by the name search.
+  const listQuery = listSearch.trim().toLowerCase();
+  const shownUsersUsage = useMemo(() => (
+    usersUsage && listQuery
+      ? { ...usersUsage, users: usersUsage.users.filter((u) => `${u.user_name ?? ''} ${u.user_email ?? ''}`.toLowerCase().includes(listQuery)) }
+      : usersUsage
+  ), [usersUsage, listQuery]);
+  const shownTeamsData = useMemo(() => (
+    teamsData && listQuery
+      ? { ...teamsData, teams: teamsData.teams.filter((t) => (t.team_name ?? '').toLowerCase().includes(listQuery)) }
+      : teamsData
+  ), [teamsData, listQuery]);
   // Tab flags start true: each tab's first render comes before its load effect,
   // so it would otherwise flash its empty state.
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
@@ -1575,7 +1598,7 @@ export default function UsageHistory() {
   const rootRef = useScrollRestoration('org-usage-history', !isLoadingPools, [activeTab]);
   const listStateRestored = useListStatePersistence(
     'org-usage-history',
-    { activeTab, startDateInput, endDateInput, quickPeriod, filterStatus, featurePage, userPage, teamPage, refundsPage, pageSize },
+    { activeTab, startDateInput, endDateInput, quickPeriod, filterStatus, filterUnitType, filterUserId, searchInput, filterChangeType, listSearch, featurePage, userPage, teamPage, refundsPage, pageSize },
     (s) => {
       if (s.activeTab === 'feature' || s.activeTab === 'user' || s.activeTab === 'team' || s.activeTab === 'refunds') {
         setActiveTab(s.activeTab as TabId);
@@ -1584,6 +1607,11 @@ export default function UsageHistory() {
       if (typeof s.endDateInput === 'string') setEndDateInput(s.endDateInput);
       if (typeof s.quickPeriod === 'string') setQuickPeriod(s.quickPeriod);
       if (typeof s.filterStatus === 'string') setFilterStatus(s.filterStatus);
+      if (s.filterUnitType === 'all' || s.filterUnitType === 'RU' || s.filterUnitType === 'RS' || s.filterUnitType === 'AS' || s.filterUnitType === 'AIU') setFilterUnitType(s.filterUnitType);
+      if (typeof s.filterUserId === 'string') setFilterUserId(s.filterUserId);
+      if (typeof s.searchInput === 'string') setSearchInput(s.searchInput);
+      if (typeof s.filterChangeType === 'string') setFilterChangeType(s.filterChangeType);
+      if (typeof s.listSearch === 'string') setListSearch(s.listSearch);
       if (typeof s.featurePage === 'number' && s.featurePage >= 1) setFeaturePage(s.featurePage);
       if (typeof s.userPage === 'number' && s.userPage >= 1) setUserPage(s.userPage);
       if (typeof s.teamPage === 'number' && s.teamPage >= 1) setTeamPage(s.teamPage);
@@ -1646,6 +1674,8 @@ export default function UsageHistory() {
       const res = await unitPoolService.getConsumptionHistory({
         unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
         status: filterStatus === 'all' ? undefined : filterStatus,
+        user_id: filterUserId === 'all' ? undefined : filterUserId,
+        search: debouncedSearch || undefined,
         start_date: startDateInput || undefined,
         end_date: endDateInput || undefined,
         limit: mode === 'user' ? 10000 : pageSize,
@@ -1661,7 +1691,7 @@ export default function UsageHistory() {
     } finally {
       if (!isStale()) setIsLoadingConsumption(false);
     }
-  }, [filterUnitType, filterStatus, dateStart, dateEnd, pageSize]);
+  }, [filterUnitType, filterStatus, filterUserId, debouncedSearch, dateStart, dateEnd, pageSize]);
 
   // ── Load per-user usage (User-Wise) ───────────────────────────────────────
   // In billing mode the dates are display-only, so they don't trigger a reload.
@@ -1710,8 +1740,12 @@ export default function UsageHistory() {
     if (!user?.tenantId) return;
     setIsLoadingAdjustments(true);
     try {
+      // Same range as the other tabs: an empty From is All Time, an empty To is today.
       const res = await unitPoolService.getAdjustmentHistory(user.tenantId, {
         unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
+        start_date: startDateInput || undefined,
+        end_date: endDateInput || undefined,
+        action_type: filterChangeType === 'all' ? undefined : filterChangeType,
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
@@ -1719,8 +1753,10 @@ export default function UsageHistory() {
       setAdjustmentTotal(res.total);
       setAdjustmentsUnavailable(false);
     } catch (err: any) {
-      // Table may not exist yet on this tenant — show unavailable state instead of error toast
-      if (err?.response?.status === 500 || err?.status === 500 || err?.message?.includes('500')) {
+      // Only a missing table (migration not applied) shows the "not yet available" state;
+      // any other server error is a normal error toast.
+      const detail = `${err?.response?.data?.detail ?? ''} ${err?.message ?? ''}`.toLowerCase();
+      if (detail.includes('unit_adjustment_logs') || detail.includes('does not exist') || detail.includes('undefinedtable')) {
         setAdjustmentsUnavailable(true);
       } else {
         showErrorToast(err, "Couldn't load adjustments", { id: 'usage-adjustments' });
@@ -1728,7 +1764,7 @@ export default function UsageHistory() {
     } finally {
       setIsLoadingAdjustments(false);
     }
-  }, [user?.tenantId, filterUnitType, pageSize]);
+  }, [user?.tenantId, filterUnitType, filterChangeType, startDateInput, endDateInput, pageSize]);
 
 
   useEffect(() => {
@@ -1737,7 +1773,7 @@ export default function UsageHistory() {
 
   // Reset pages when filters/dates change (no API call here). Each tab keeps its
   // own page across a tab switch, and the saved pages survive the restore (see the hook).
-  useResetPageOnChange([filterUnitType, filterStatus, dateStart, dateEnd, pageSize], () => {
+  useResetPageOnChange([filterUnitType, filterStatus, filterUserId, debouncedSearch, listQuery, dateStart, dateEnd, pageSize], () => {
     setFeaturePage(1);
     setUserPage(1);
     setTeamPage(1);
@@ -1767,7 +1803,7 @@ export default function UsageHistory() {
     if (activeTab === 'team') loadTeams();
   }, [loadTeams, activeTab]);
 
-  useResetPageOnChange([filterUnitType, dateStart, dateEnd, pageSize], () => setRefundsPage(1), listStateRestored);
+  useResetPageOnChange([filterUnitType, filterChangeType, dateStart, dateEnd, pageSize], () => setRefundsPage(1), listStateRestored);
 
   useEffect(() => {
     if (activeTab === 'refunds') loadAdjustments(refundsPage);
@@ -1790,13 +1826,13 @@ export default function UsageHistory() {
   };
 
   // ── Export ─────────────────────────────────────────────────────────────────
-  // Export follows the open tab: Feature-Wise = every charge (server file); the summaries = their own rows.
+  // Export follows the open tab: All Charges = every charge (server file); the summaries = their own rows.
   const unitCols = ['RU', 'RS', 'AS', 'AIU'] as const;
-  const unitNames: Record<string, string> = { RU: 'Resume Units', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview' };
+  const unitNames: Record<string, string> = { RU: 'Resume Storage', RS: 'Resume Scoring', AS: 'AI Assessment', AIU: 'AI Interview' };
   const EXPORT_HEADERS: Record<'user' | 'team' | 'refunds', string[]> = {
-    user: ['Name', 'Email', ...unitCols.map((k) => unitNames[k]), 'Total', 'Success', 'Failed', 'Last active'],
+    user: ['Name', 'Email', ...unitCols.map((k) => unitNames[k]), 'Total', 'Last active'],
     team: ['Team', ...unitCols.map((k) => unitNames[k]), 'JDs created', 'Assessments created', 'Seats used'],
-    refunds: ['Type', 'Unit', 'Units', 'Balance before', 'Balance after', 'By', 'Reason', 'Date'],
+    refunds: ['Change', 'Unit', 'Units', 'Balance before', 'Balance after', 'By', 'Reason', 'Date'],
   };
   // The range the list shows: an empty From is All Time, an empty To is today.
   const exportStart = startDateInput || ALL_TIME_START;
@@ -1809,6 +1845,8 @@ export default function UsageHistory() {
         format: format === 'xlsx' ? 'excel' : 'csv',
         unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
         status: filterStatus === 'all' ? undefined : filterStatus,
+        user_id: filterUserId === 'all' ? undefined : filterUserId,
+        search: debouncedSearch || undefined,
         start_date: exportStart,
         end_date: exportEnd,
       });
@@ -1824,27 +1862,30 @@ export default function UsageHistory() {
       const headers = EXPORT_HEADERS[activeTab];
       let rows: unknown[][] = [];
       if (activeTab === 'user') {
-        rows = (usersUsage?.users ?? []).map((u) => [
-          u.user_name || '', u.user_email || '', ...unitCols.map((k) => u.by_type[k] ?? 0), u.total, u.success_count, u.failed_count,
+        rows = (shownUsersUsage?.users ?? []).map((u) => [
+          u.user_name || '', u.user_email || '', ...unitCols.map((k) => u.by_type[k] ?? 0), u.total,
           u.last_active ? formatIST(u.last_active) : '',
         ]);
       } else if (activeTab === 'team') {
-        rows = (teamsData?.teams ?? []).map((t) => [
+        rows = (shownTeamsData?.teams ?? []).map((t) => [
           t.team_name || '', ...unitCols.map((k) => t.by_type[k]?.net_consumed ?? t.by_type[k]?.total_consumed ?? 0), t.jds_created, t.assessments_created, t.seats_used,
         ]);
       } else if (user?.tenantId) {
         const all = await unitPoolService.getAdjustmentHistory(user.tenantId, {
           unit_type: filterUnitType === 'all' ? undefined : filterUnitType,
+          start_date: startDateInput || undefined,
+          end_date: endDateInput || undefined,
+          action_type: filterChangeType === 'all' ? undefined : filterChangeType,
           limit: 10000,
           offset: 0,
         });
         rows = all.items.map((r) => [
-          r.action_type, r.unit_type, r.units_amount, r.balance_before, r.balance_after, r.actor_name || r.actor_email || r.actor_type, r.reason, formatIST(r.created_at),
+          balanceChangeType(r.action_type).label, unitNames[r.unit_type] ?? r.unit_type, (balanceChangeType(r.action_type).positive ? 1 : -1) * Math.abs(r.units_amount), r.balance_before, r.balance_after, r.actor_name || r.actor_email || r.actor_type, r.reason, formatIST(r.created_at),
         ]);
       }
       const keep = headers.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter((i) => i >= 0);
       await exportRows(format, keep.map((i) => headers[i]), rows.map((r) => keep.map((i) => r[i])), `usage-${activeTab}-${rangeLabel}`,
-        { sheetName: { user: 'User-Wise', team: 'Team-Wise', refunds: 'Refunds' }[activeTab] });
+        { sheetName: { user: 'User-Wise', team: 'Team-Wise', refunds: 'Balance Changes' }[activeTab] });
     }
     toast.success(`Exported as ${format === 'xlsx' ? 'Excel' : 'CSV'}`);
   };
@@ -1856,9 +1897,9 @@ export default function UsageHistory() {
     { id: 'user', label: 'User-Wise', mid: 'User-Wise', phone: 'Users', icon: User },
     { id: 'team', label: 'Team-Wise', mid: 'Team-Wise', phone: 'Teams', icon: Users },
     // Every charge, one row each — where a single charge can be disputed.
-    { id: 'feature', label: 'Feature-Wise', mid: 'Feature-Wise', phone: 'Features', icon: Layers },
-    // Not only refunds: credits, deductions, renewals, upgrades and expiries too.
-    { id: 'refunds', label: 'Refunds & Adjustments', mid: 'Refunds', phone: 'Refunds', icon: RefreshCw },
+    { id: 'feature', label: 'All Charges', mid: 'All Charges', phone: 'Charges', icon: Layers },
+    // Every balance change outside usage: renewals, add-ons, refunds, manual changes, expiries.
+    { id: 'refunds', label: 'Balance Changes', mid: 'Balance', phone: 'Balance', icon: RefreshCw },
   ];
 
 
@@ -1870,7 +1911,7 @@ export default function UsageHistory() {
         icon={<TrendingDown className="h-5 w-5" />}
         title="Usage History"
         // Hidden on phones — saves a row; the title says enough there.
-        description={<span className="hidden sm:inline">Comprehensive feature-wise, user-wise, and team-wise consumption tracking for your organization.</span>}
+        description={<span className="hidden sm:inline">See who used units, which team, every single charge, and why your balance changed.</span>}
         actions={
           <div className="flex items-center gap-2 flex-shrink-0">
             <Button
@@ -1895,6 +1936,34 @@ export default function UsageHistory() {
         }
       />
 
+      {/* ── How Usage History works: closed by default, a click opens it ── */}
+      <section className="rounded-xl border border-brand-blue/15 bg-brand-blue/[0.04] dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+        <button
+          type="button"
+          onClick={() => setGuideOpen((o) => !o)}
+          aria-expanded={guideOpen}
+          aria-controls="usage-guide-body"
+          className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left"
+        >
+          <Info className="h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+          <span className="tf-label flex-1">How Usage History works</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-brand-blue transition-transform duration-200 motion-reduce:transition-none ${guideOpen ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+        {guideOpen && (
+          <div id="usage-guide-body" className="px-4 pb-4">
+            <p className="tf-hint mb-3">Every feature uses units from your plan. This page shows where they went.</p>
+            <ul className="grid gap-2 text-xs text-gray-600 dark:text-slate-300 sm:grid-cols-2">
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">Cards at the top:</span> units left for each feature in your plan, and how long they will last.</li>
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">User-Wise:</span> how many units each person used.</li>
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">Team-Wise:</span> how many units each team used.</li>
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">All Charges:</span> every single charge (who, what, when). Report a wrong one with Dispute.</li>
+              <li className="sm:col-span-2"><span className="font-semibold text-gray-800 dark:text-slate-100">Balance Changes:</span> why your balance went up or down outside normal use: plan renewals, add-ons, refunds and expired units.</li>
+            </ul>
+            <p className="tf-hint mt-3">Units are charged only when an action completes. To see failed or blocked attempts, use Status in All Charges. Period sets the dates for every tab.</p>
+          </div>
+        )}
+      </section>
+
       <AnalyticsCards
         pools={isLoadingPools ? null : pools}
         subscriptionUnits={subscriptionUnits}
@@ -1909,7 +1978,18 @@ export default function UsageHistory() {
         <div className="tf-card-soft p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3 className="tf-label">Top users {quickPeriod === 'billing' ? 'this billing period' : 'in this range'}</h3>
-            <button type="button" onClick={() => setActiveTab('user')} className="text-xs font-semibold text-brand-blue hover:underline">See all</button>
+            <button
+              type="button"
+              onClick={() => {
+                // User-Wise is often already open, so also bring the table into view.
+                setActiveTab('user');
+                const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                usageTableRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+              }}
+              className="text-xs font-semibold text-brand-blue hover:underline"
+            >
+              See all
+            </button>
           </div>
           <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
             {[...usersUsage.users].sort((a, b) => b.total - a.total).slice(0, 5).map((u, i) => (
@@ -1926,7 +2006,7 @@ export default function UsageHistory() {
         </div>
       )}
 
-      <div className="tf-card-soft overflow-hidden">
+      <div ref={usageTableRef} className="tf-card-soft overflow-hidden scroll-mt-4">
         {/* Toolbar: the view toggle on its own row (four tabs, too wide to
             share a row with the filters), the filters under it. */}
         <div className="flex flex-col gap-2.5 border-b border-gray-200 px-3 py-3 sm:gap-3 sm:px-4">
@@ -1995,6 +2075,90 @@ export default function UsageHistory() {
               />
             </div>
 
+            {(activeTab === 'user' || activeTab === 'team') && (
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
+                <input
+                  type="search"
+                  value={listSearch}
+                  onChange={(e) => setListSearch(e.target.value)}
+                  maxLength={100}
+                  placeholder={activeTab === 'user' ? 'Search name or email' : 'Search team name'}
+                  aria-label={activeTab === 'user' ? 'Search users by name or email' : 'Search teams by name'}
+                  className="tf-input h-9 w-full pl-8 placeholder:text-gray-500"
+                />
+              </div>
+            )}
+
+            {(activeTab === 'feature' || activeTab === 'refunds') && (
+              <label className="flex items-center gap-2 tf-label">
+                Feature
+                <FilterSelect
+                  value={filterUnitType}
+                  onChange={(v) => setFilterUnitType(v as UnitType | 'RU' | 'all')}
+                  ariaLabel="Feature"
+                  options={[
+                    { value: 'all', label: 'All Features' },
+                    ...CONSUMPTION_COLUMNS.map((c) => ({ value: c.key, label: c.label })),
+                  ]}
+                  className="h-9 data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 w-auto flex-1 sm:flex-none text-sm font-normal rounded-lg sm:rounded-lg px-3 sm:px-3 text-gray-700 hover:border-brand-blue/40"
+                />
+              </label>
+            )}
+
+            {activeTab === 'feature' && (
+              <label className="flex items-center gap-2 tf-label">
+                User
+                <SearchableSelect
+                  value={filterUserId === 'all' ? '' : filterUserId}
+                  onChange={(v) => setFilterUserId(v || 'all')}
+                  allLabel="All Users"
+                  placeholder="All Users"
+                  searchPlaceholder="Search users..."
+                  ariaLabel="Filter by user"
+                  emptyMessage="No user found"
+                  options={[
+                    ...(filterUserId !== 'all' && !existingUsers.some((u) => u.id === filterUserId)
+                      ? [{ value: filterUserId, label: usersUsage?.users.find((u) => u.user_id === filterUserId)?.user_name || 'Selected user' }]
+                      : []),
+                    ...existingUsers.map((u) => ({ value: u.id, label: u.name || u.email, hint: u.name ? u.email : undefined })),
+                  ]}
+                  className="w-full sm:w-52"
+                />
+              </label>
+            )}
+
+            {activeTab === 'refunds' && (
+              <label className="flex items-center gap-2 tf-label">
+                Type
+                <FilterSelect
+                  value={filterChangeType}
+                  onChange={(v) => setFilterChangeType(v)}
+                  ariaLabel="Change type"
+                  options={[
+                    { value: 'all', label: 'All Types' },
+                    ...Object.entries(BALANCE_CHANGE_TYPES).map(([value, t]) => ({ value, label: t.label })),
+                  ]}
+                  className="h-9 data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 w-auto flex-1 sm:flex-none text-sm font-normal rounded-lg sm:rounded-lg px-3 sm:px-3 text-gray-700 hover:border-brand-blue/40"
+                />
+              </label>
+            )}
+
+            {activeTab === 'feature' && (
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  maxLength={100}
+                  placeholder="Search candidate, JD, file or user"
+                  aria-label="Search charges by candidate, JD, file or user"
+                  className="tf-input h-9 w-full pl-8 placeholder:text-gray-500"
+                />
+              </div>
+            )}
+
             {(activeTab === 'feature') && (
               <label className="flex items-center gap-2 tf-label">
                 Status
@@ -2018,7 +2182,11 @@ export default function UsageHistory() {
           </div>
 
           {/* Filters in use, as chips — anything that differs from the default view. */}
-          {(quickPeriod !== 'billing' || (activeTab === 'feature' && filterStatus !== 'all')) && (
+          {(quickPeriod !== 'billing'
+            || ((activeTab === 'user' || activeTab === 'team') && !!listQuery)
+            || (activeTab === 'feature' && (filterStatus !== 'all' || filterUserId !== 'all' || !!searchInput.trim()))
+            || ((activeTab === 'feature' || activeTab === 'refunds') && filterUnitType !== 'all')
+            || (activeTab === 'refunds' && filterChangeType !== 'all')) && (
             <div className="flex flex-wrap items-center gap-1.5">
               {quickPeriod !== 'billing' && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
@@ -2036,9 +2204,49 @@ export default function UsageHistory() {
                   </IconButton>
                 </span>
               )}
+              {(activeTab === 'user' || activeTab === 'team') && !!listQuery && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                  Search: {listSearch.trim()}
+                  <IconButton bare label="Clear the search" type="button" onClick={() => setListSearch('')} className="grid h-4 w-4 place-items-center rounded hover:bg-brand-blue/15">
+                    <X className="h-3 w-3" />
+                  </IconButton>
+                </span>
+              )}
+              {(activeTab === 'feature' || activeTab === 'refunds') && filterUnitType !== 'all' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                  Feature: {CONSUMPTION_COLUMNS.find((c) => c.key === filterUnitType)?.label ?? filterUnitType}
+                  <IconButton bare label="Clear the feature filter" type="button" onClick={() => setFilterUnitType('all')} className="grid h-4 w-4 place-items-center rounded hover:bg-brand-blue/15">
+                    <X className="h-3 w-3" />
+                  </IconButton>
+                </span>
+              )}
+              {activeTab === 'feature' && filterUserId !== 'all' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                  User: {existingUsers.find((u) => u.id === filterUserId)?.name || usersUsage?.users.find((u) => u.user_id === filterUserId)?.user_name || 'Selected user'}
+                  <IconButton bare label="Clear the user filter" type="button" onClick={() => setFilterUserId('all')} className="grid h-4 w-4 place-items-center rounded hover:bg-brand-blue/15">
+                    <X className="h-3 w-3" />
+                  </IconButton>
+                </span>
+              )}
+              {activeTab === 'feature' && !!searchInput.trim() && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                  Search: {searchInput.trim()}
+                  <IconButton bare label="Clear the search" type="button" onClick={() => setSearchInput('')} className="grid h-4 w-4 place-items-center rounded hover:bg-brand-blue/15">
+                    <X className="h-3 w-3" />
+                  </IconButton>
+                </span>
+              )}
+              {activeTab === 'refunds' && filterChangeType !== 'all' && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                  Type: {balanceChangeType(filterChangeType).label}
+                  <IconButton bare label="Clear the type filter" type="button" onClick={() => setFilterChangeType('all')} className="grid h-4 w-4 place-items-center rounded hover:bg-brand-blue/15">
+                    <X className="h-3 w-3" />
+                  </IconButton>
+                </span>
+              )}
               <button
                 type="button"
-                onClick={() => { setQuickPeriod('billing'); setStartDateInput(billingPeriod?.start ? billingPeriod.start.slice(0, 10) : ''); setEndDateInput(billingPeriod?.start ? formatDateForInput(new Date()) : ''); setFilterStatus('all'); }}
+                onClick={() => { setQuickPeriod('billing'); setStartDateInput(billingPeriod?.start ? billingPeriod.start.slice(0, 10) : ''); setEndDateInput(billingPeriod?.start ? formatDateForInput(new Date()) : ''); setFilterStatus('all'); setFilterUnitType('all'); setFilterUserId('all'); setSearchInput(''); setFilterChangeType('all'); setListSearch(''); }}
                 className="text-xs font-semibold text-brand-blue hover:underline"
               >
                 Clear all
@@ -2102,17 +2310,22 @@ export default function UsageHistory() {
           )}
           {activeTab === 'user' && (
             <UserWiseTab
-              data={usersUsage}
+              data={shownUsersUsage}
               page={userPage}
               onPageChange={setUserPage}
               pageSize={pageSize}
               onPageSizeChange={setPageSize}
               isLoading={isLoadingUsers}
+              onViewCharges={(id) => {
+                setFilterUserId(id);
+                setActiveTab('feature');
+                usageTableRef.current?.scrollIntoView({ block: 'start' });
+              }}
             />
           )}
           {activeTab === 'team' && (
             <TeamWiseTab
-              teamsData={teamsData}
+              teamsData={shownTeamsData}
               page={teamPage}
               onPageChange={setTeamPage}
               pageSize={pageSize}
@@ -2121,6 +2334,7 @@ export default function UsageHistory() {
               endDate={teamRangeEnd}
               isBilling={quickPeriod === 'billing'}
               isLoading={isLoadingTeams}
+              searchQuery={listSearch.trim() || undefined}
             />
           )}
           {activeTab === 'refunds' && (
@@ -2149,8 +2363,8 @@ export default function UsageHistory() {
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
-        title={`Export ${{ user: 'User-Wise Usage', team: 'Team-Wise Usage', feature: 'Feature-Wise Usage (every charge)', refunds: 'Refunds & Adjustments' }[activeTab]}`}
-        recordCount={activeTab === 'user' ? usersUsage?.users.length : activeTab === 'team' ? teamsData?.teams.length : activeTab === 'feature' ? consumptionTotal : adjustmentTotal}
+        title={`Export ${{ user: 'User-Wise Usage', team: 'Team-Wise Usage', feature: 'All Charges', refunds: 'Balance Changes' }[activeTab]}`}
+        recordCount={activeTab === 'user' ? shownUsersUsage?.users.length : activeTab === 'team' ? shownTeamsData?.teams.length : activeTab === 'feature' ? consumptionTotal : adjustmentTotal}
         columns={activeTab === 'feature' ? undefined : EXPORT_HEADERS[activeTab]}
         columnPrefsKey={activeTab === 'feature' ? undefined : `usageHistoryExport:${activeTab}`}
         defaultFormat="xlsx"

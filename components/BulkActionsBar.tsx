@@ -5,6 +5,7 @@ import { Folder } from '@/lib/types/types';
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { RESUME_DELETE_OWNER_ONLY_REASON } from '@/lib/permissions/resumeDelete';
+import MoveToFolderList from '@/components/resumes/MoveToFolderList';
 
 // Geometry for the portalled folder-picker menu — mirrors FolderTree's
 // folder-actions menu and ResumeTable's row-actions menu.
@@ -28,6 +29,12 @@ interface BulkActionsBarProps {
    * the button stays visible and shows this reason instead of firing. */
   onMoveToFolderDisabled?: boolean;
   onMoveToFolderDisabledReason?: string;
+  /** Menu variant: Move to Folder also offers "New folder" and, on each of
+   *  the recruiter's folders, "+" for a subfolder — made, then the selection
+   *  moved into it. Resolves true once both are done. Omitted: no create. */
+  onCreateFolderAndMove?: (name: string, parentId?: string) => Promise<boolean>;
+  /** Whether a subfolder can go inside this folder (folder depth limit). */
+  canCreateSubfolderIn?: (folderId: string) => boolean;
   /** Scores the selected resumes against a job — surfaced as "Score Resume". */
   onApplyToJob?: () => void;
   onApplyToJobDisabled?: boolean;
@@ -66,6 +73,8 @@ export default function BulkActionsBar({
   onMoveToFolder,
   onMoveToFolderDisabled,
   onMoveToFolderDisabledReason,
+  onCreateFolderAndMove,
+  canCreateSubfolderIn,
   onApplyToJob,
   onApplyToJobDisabled,
   onApplyToJobDisabledReason,
@@ -486,32 +495,20 @@ export default function BulkActionsBar({
               <ChevronRight className={`w-4 h-4 transition-transform ${showMoveList ? 'rotate-90' : ''}`} />
             </button>
             {showMoveList && (
-              <div className="max-h-56 overflow-y-auto border-y border-gray-100 dark:border-slate-700/60 bg-gray-50/60 dark:bg-slate-800/40 py-1">
-                {moveTargets.length === 0 ? (
-                  <p className="px-3 py-2 tf-meta">No folders available</p>
-                ) : moveTargets.map(({ folder, depth }) => {
-                  const isRoot = !folder.parentId && folder.name.toLowerCase() === 'root';
-                  const isArchived = folder.name === 'Archived Resumes' && !folder.parentId;
-                  return (
-                    <button
-                      key={folder.id}
-                      type="button"
-                      onClick={() => { onMoveToFolder(folder.id); setShowMoveList(false); onAction?.(); }}
-                      className="w-full py-1.5 pr-3 text-left text-sm text-foreground hover:bg-accent/50 transition-colors flex items-center gap-2"
-                      style={{ paddingLeft: `${1.75 + Math.min(depth, 3) * 0.75}rem` }}
-                      title={folder.name}
-                    >
-                      {isRoot
-                        ? <FolderRoot className="w-4 h-4 shrink-0 text-brand-cyan" />
-                        : isArchived
-                          ? <Archive className="w-4 h-4 shrink-0 text-amber-600" />
-                          : <FolderInput className="w-4 h-4 shrink-0 text-brand-orange" />}
-                      <span className="truncate flex-1">{isRoot ? 'Root (Default)' : folder.name}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">({folder.count})</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <MoveToFolderList
+                targets={moveTargets.map(({ folder, depth }) => ({
+                  id: folder.id,
+                  name: folder.name,
+                  count: folder.count,
+                  depth,
+                  isRoot: !folder.parentId && folder.name.toLowerCase() === 'root',
+                  isArchived: folder.name === 'Archived Resumes' && !folder.parentId,
+                }))}
+                onMove={(id) => { onMoveToFolder(id); setShowMoveList(false); onAction?.(); }}
+                onCreate={moveOk ? onCreateFolderAndMove : undefined}
+                canCreateIn={canCreateSubfolderIn}
+                onCreated={() => { setShowMoveList(false); onAction?.(); }}
+              />
             )}
           </>
         )}

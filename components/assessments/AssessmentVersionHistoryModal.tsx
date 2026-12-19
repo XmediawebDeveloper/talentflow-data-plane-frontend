@@ -7,7 +7,8 @@ import {
   RefreshCw, X
 } from 'lucide-react';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts';
+import { Cell, Pie, PieChart } from 'recharts';
+import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { assessmentService, type AssessmentResponse } from '@/lib/services/assessmentService';
 import { loadJobAssessmentHierarchy } from '@/lib/utils/jobAssessmentHierarchy';
 import { formatISTDate, formatISTTime } from '@/lib/utils/dateUtils';
@@ -110,6 +111,8 @@ async function loadStats(a: AssessmentResponse): Promise<VersionStats> {
     const res = await assessmentService.listResults(a.id, { page, page_size: 100, status_filter: 'completed' });
     const items = (res as unknown as { items?: Record<string, unknown>[] }).items || [];
     for (const r of items) {
+      // One count per candidate: an earlier attempt of a re-shared candidate is listed, not counted.
+      if (r.is_previous_attempt) continue;
       // Each enabled round: pass at a score >= the pass mark.
       for (const k of rounds) {
         const raw = r[`${k}_score`];
@@ -376,10 +379,10 @@ export default function AssessmentVersionHistoryModal({
               </label>
               <div>
                 <span className="block tf-caption mb-1">Date Range</span>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <DateField value={dateFrom} max={dateTo || undefined} onChange={setDateFrom} className="sm:flex-1 sm:min-w-0" aria-label="Created from" />
-                  <span className="tf-hint text-center sm:text-left sm:flex-shrink-0">to</span>
-                  <DateField value={dateTo} min={dateFrom || undefined} onChange={setDateTo} className="sm:flex-1 sm:min-w-0" aria-label="Created to" />
+                <div className="flex items-center gap-2">
+                  <DateField value={dateFrom} max={dateTo || undefined} onChange={setDateFrom} className="flex-1 min-w-0" aria-label="Created from" />
+                  <span className="tf-hint flex-shrink-0">to</span>
+                  <DateField value={dateTo} min={dateFrom || undefined} onChange={setDateTo} className="flex-1 min-w-0" aria-label="Created to" />
                 </div>
               </div>
             </div>
@@ -594,7 +597,7 @@ export default function AssessmentVersionHistoryModal({
                             <span className={`text-base font-bold tabular-nums ${r.text}`}>{r.value}%</span>
                           </div>
                           <div className="mt-1.5 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <div className={`h-full rounded-full ${r.bar}`} style={{ width: `${Math.min(100, r.value)}%` }} />
+                            <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full ${r.bar}`} style={{ width: `${Math.min(100, r.value)}%` }} />
                           </div>
                           <div className="tf-meta mt-1">{r.sub}</div>
                         </div>
@@ -632,7 +635,7 @@ export default function AssessmentVersionHistoryModal({
                       <div className="flex flex-col items-center gap-4 flex-1 justify-center">
                         <div className="relative w-[210px] h-[210px] shrink-0">
                           {donutTotal > 0 ? (
-                            <ResponsiveContainer width="100%" height="100%">
+                            <InViewResponsiveContainer width="100%" height="100%">
                               <PieChart>
                                 <Pie
                                   data={RESULT_SEGMENTS.filter((seg) => sel[seg.key] > 0).map((seg) => ({ key: seg.key, name: seg.label, value: sel[seg.key] }))}
@@ -655,7 +658,7 @@ export default function AssessmentVersionHistoryModal({
                                   ))}
                                 </Pie>
                               </PieChart>
-                            </ResponsiveContainer>
+                            </InViewResponsiveContainer>
                           ) : (
                             <div className="w-full h-full rounded-full border-[22px] border-slate-100 dark:border-slate-800" />
                           )}

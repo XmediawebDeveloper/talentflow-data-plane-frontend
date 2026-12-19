@@ -14,7 +14,7 @@ export const UNIT_LABELS: Record<UnitKey, string> = {
   RS: 'Resume Scoring',
   AS: 'AI Assessment',
   AIU: 'AI Interview',
-  RU: 'Resume Units',
+  RU: 'Resume Storage',
 };
 
 /** Fill colour for charts (CSS colour values, so they work as SVG fills). */

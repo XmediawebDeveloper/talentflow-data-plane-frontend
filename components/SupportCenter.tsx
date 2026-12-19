@@ -17,12 +17,15 @@ import {
   Users, UserCheck, RefreshCw, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, MoreVertical, Lock,
   Headphones, CircleDashed, BarChart3, Eye, ChevronRight, Check, ChevronLeft, Copy, Flag, Settings2, Info, UploadCloud, History, Bold, Italic, List, ListOrdered, Link2, Smile, Forward, Shield
 } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import { internalTicketService, InternalTicket, InternalTicketAdminStats, InternalTicketPriority } from '@/lib/services';
 import type { InternalTicketFilterParams } from '@/lib/services/internalTicketService';
 import ListPagination from '@/components/ListPagination';
+import KeepHeight from '@/components/ui/keep-height';
 import FeatureGate from '@/components/shared/FeatureGate';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -45,6 +48,8 @@ import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
 import UnitDisputesView from '@/components/subscription/unit-disputes/UnitDisputesView';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
+import { CountUp } from '@/components/ui/count-up';
 
 // Main API - Local backend handles everything including support tickets
 // Character limits for the Create Support Ticket form.
@@ -380,6 +385,7 @@ interface SupportCenterProps {
 }
 
 export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
+  const [ticketIdCopied, flashTicketId] = useCopiedFlag();
   // Active tab: 'external' for Talent72 support, 'team' for internal team tickets,
   // 'unit-disputes' for the shared Unit Disputes screen (also under Subscription).
   const [activeTab, setActiveTab] = useState<'external' | 'team' | 'unit-disputes'>('external');
@@ -1371,7 +1377,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
      and the internal cards to 0, then jump once stats landed. Placeholder
      until they arrive; '—' if the stats call failed. */
   const statCount = (value: number | undefined, failed: boolean) =>
-    value !== undefined ? value : failed ? '—' : <StatValuePlaceholder />;
+    value !== undefined ? <CountUp value={value} /> : failed ? '—' : <StatValuePlaceholder />;
   const openTickets = statCount(stats?.open_tickets, statsFailed);
   const inProgressTickets = statCount(stats?.in_progress_tickets, statsFailed);
   const resolvedTickets = statCount(stats?.resolved_tickets, statsFailed);
@@ -1726,7 +1732,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 <span className="tf-section-title">Help &amp; Resources</span>
                 <ChevronDown className={`h-5 w-5 shrink-0 text-gray-500 transition-transform duration-200 ${helpOpen ? 'rotate-180' : ''}`} />
               </button>
-              {helpOpen && (
+              <Collapse open={helpOpen}>
             <div id="support-help-resources" className="space-y-4 border-t border-gray-100 p-4 sm:p-5 dark:border-slate-700/60">
             <div className="tf-grid-3">
               {[
@@ -1794,7 +1800,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               </div>
             </div>
             </div>
-              )}
+              </Collapse>
             </div>
           </div>
         )}
@@ -2312,7 +2318,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               </div>
 
-              {loading ? (
+              {loading && tickets.length === 0 ? (
                 <div className="space-y-2 p-3 sm:p-4">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex items-center gap-4 rounded-lg border border-gray-100 px-4 py-3 dark:border-slate-700/60">
@@ -2324,7 +2330,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   ))}
                 </div>
               ) : (
-                <>
+                <KeepHeight settled={!loading} resetKey={`${myItemsPerPage}-${myTotal}`} className={loading ? 'tf-table-refreshing' : undefined} aria-busy={loading || undefined}>
                   <MobileRecordList className="p-3">
                     {paginatedTickets.map(ticket => {
                       const CategoryIcon = getCategoryIcon(ticket.category);
@@ -2431,12 +2437,12 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   ) : filteredTickets.length === 0 && (
                     <div className="p-4"><NoTicketsFoundState /></div>
                   )}
-                </>
+                </KeepHeight>
               )}
             </div>
 
             {/* Pagination — My Support Tickets (server total, not just this page) */}
-            {!loading && myTotal > 0 && (
+            {(!loading || tickets.length > 0) && myTotal > 0 && (
               <ListPagination
                 currentPage={myCurrentPage}
                 itemsPerPage={myItemsPerPage}
@@ -2460,7 +2466,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
           };
           const copyTicketId = () => {
             navigator.clipboard?.writeText(selectedTicket.ticketNumber)
-              .then(() => toast.success('Ticket ID copied'))
+              .then(() => { flashTicketId(); toast.success('Ticket ID copied'); })
               .catch((err) => showErrorToast(err, "Couldn't copy the ticket ID"));
           };
           const detailTab = detailTabState.id === selectedTicket.id ? detailTabState.tab : 'conversation';
@@ -2628,7 +2634,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     <div className="flex items-center gap-1.5 tf-meta">
                       <span>{selectedTicket.ticketNumber}</span>
                       <IconButton bare label="Copy ticket ID" type="button" onClick={copyTicketId} className="rounded p-0.5 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                        <Copy className="h-3.5 w-3.5" />
+                        <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                       </IconButton>
                     </div>
                     <h2 className="mt-1 break-words text-xl font-bold tracking-tight text-gray-900 dark:text-slate-50 sm:text-2xl">{selectedTicket.title}</h2>
@@ -3009,7 +3015,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       <span className="inline-flex items-center gap-1.5">
                         <span className="truncate">{selectedTicket.ticketNumber}</span>
                         <IconButton bare label="Copy ticket ID" type="button" onClick={copyTicketId} className="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                          <Copy className="h-3.5 w-3.5" />
+                          <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                         </IconButton>
                       </span>
                     ))}
@@ -3271,8 +3277,13 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
               </div>
 
               {internalLoading ? (
-                <div className="flex items-center justify-center py-8 sm:py-12 tf-loader-center">
-                  <Loader2 className="w-6 h-6 sm:w-8 sm:h-8 animate-spin text-brand-blue" />
+                <div className="space-y-3 py-2" role="status" aria-label="Loading team tickets">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="space-y-2 rounded-lg border border-gray-100 p-3 dark:border-slate-800">
+                      <Skeleton className="h-4 w-2/5" />
+                      <Skeleton className="h-3 w-4/5" />
+                    </div>
+                  ))}
                 </div>
               ) : internalTickets.length === 0 ? (
                 <NoTeamTicketsState />
@@ -3474,7 +3485,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                 </div>
               </div>
 
-              {internalLoading ? (
+              {internalLoading && internalTickets.length === 0 ? (
                 <div className="space-y-2 p-3 sm:p-4">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <div key={i} className="flex items-center gap-4 rounded-lg border border-gray-100 px-4 py-3 dark:border-slate-700/60">
@@ -3487,7 +3498,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                   ))}
                 </div>
               ) : (
-                <>
+                <KeepHeight settled={!internalLoading} resetKey={`${teamItemsPerPage}-${teamTotal}`} className={internalLoading ? 'tf-table-refreshing' : undefined} aria-busy={internalLoading || undefined}>
                   <MobileRecordList className="p-3">
                     {paginatedInternalTickets.map(ticket => {
                       const CategoryIcon = getInternalCategoryIcon(ticket.category);
@@ -3629,11 +3640,11 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                           : <NoTicketsFoundState title="No tickets match these filters" />}
                     </div>
                   )}
-                </>
+                </KeepHeight>
               )}
             </div>
 
-            {!internalLoading && teamTotal > 0 && (
+            {(!internalLoading || internalTickets.length > 0) && teamTotal > 0 && (
               <ListPagination
                 currentPage={teamCurrentPage}
                 itemsPerPage={teamItemsPerPage}
@@ -3670,7 +3681,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
 
           const copyId = () => {
             navigator.clipboard?.writeText(t.ticket_number)
-              .then(() => toast.success('Ticket ID copied'))
+              .then(() => { flashTicketId(); toast.success('Ticket ID copied'); })
               .catch((err) => showErrorToast(err, "Couldn't copy the ticket ID"));
           };
           const downloadInternalTranscript = () => {
@@ -3801,7 +3812,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                     <div className="flex items-center gap-1.5 tf-meta">
                       <span>{t.ticket_number}</span>
                       <IconButton bare label="Copy ticket ID" type="button" onClick={copyId} className="rounded p-0.5 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                        <Copy className="h-3.5 w-3.5" />
+                        <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                       </IconButton>
                     </div>
                     <h2 className="mt-1 break-words text-xl font-bold tracking-tight text-gray-900 dark:text-slate-50 sm:text-2xl">{t.title}</h2>
@@ -4090,7 +4101,7 @@ export default function SupportCenter({ isAdmin = false }: SupportCenterProps) {
                       <span className="inline-flex items-center gap-1.5">
                         <span className="truncate">{t.ticket_number}</span>
                         <IconButton bare label="Copy ticket ID" type="button" onClick={copyId} className="rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-brand-blue dark:hover:bg-slate-800">
-                          <Copy className="h-3.5 w-3.5" />
+                          <CopyIcon copied={ticketIdCopied} className="h-3.5 w-3.5" checkClassName="text-emerald-600" />
                         </IconButton>
                       </span>
                     ))}

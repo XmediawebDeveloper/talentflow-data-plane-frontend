@@ -85,7 +85,7 @@ export function AIInterviewStepIndicator({ currentStep, topOffset = 0, clickable
               <>
                 <div className="relative">
                   <div
-                    className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-sm font-semibold shrink-0 transition-all duration-300 z-10 relative ${
+                    className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full text-sm font-semibold shrink-0 transition-all duration-300 motion-reduce:transition-none z-10 relative ${
                       isCompleted
                         // Solid dark brand blue + white tick — the same completed
                         // step as the candidate interview flow's progress bar.
@@ -109,9 +109,10 @@ export function AIInterviewStepIndicator({ currentStep, topOffset = 0, clickable
                   )}
                 </div>
                 <div
-                  /* sm–md: only the current step's label, so the strip fits;
-                     every label from md. */
-                  className={`hidden ${isCurrent ? 'sm:block' : 'md:block'} text-sm whitespace-nowrap font-medium transition-colors duration-300 ${
+                  /* Phones: screen-reader text only (the line under the strip
+                     names the current step); sm–md: only the current step's
+                     label, so the strip fits; every label from md. */
+                  className={`sr-only ${isCurrent ? 'sm:not-sr-only sm:block' : 'md:not-sr-only md:block'} text-sm whitespace-nowrap font-medium transition-colors duration-300 motion-reduce:transition-none ${
                     isCurrent
                       ? 'text-brand-blue-deep'
                       : isCompleted
@@ -147,7 +148,7 @@ export function AIInterviewStepIndicator({ currentStep, topOffset = 0, clickable
                 {/* Connector line — between steps, full color when previous is done */}
                 {!isLast && (
                   <div
-                    className={`flex-1 min-w-3 lg:flex-none lg:w-24 h-0.5 rounded-full transition-colors duration-500 ${
+                    className={`flex-1 min-w-3 lg:flex-none lg:w-24 h-0.5 rounded-full transition-colors duration-500 motion-reduce:transition-none ${
                       isCompleted ? 'bg-brand-blue' : 'bg-gray-200'
                     }`}
                   />
@@ -156,6 +157,10 @@ export function AIInterviewStepIndicator({ currentStep, topOffset = 0, clickable
             );
           })}
         </div>
+        {/* Phones show only the numbers above — name the current step here. */}
+        <p aria-hidden="true" className="sm:hidden mt-2 text-center text-xs font-semibold text-brand-blue-deep">
+          Step {currentStep} of {AI_INTERVIEW_STEPS.length} · {AI_INTERVIEW_STEPS[currentStep - 1]}
+        </p>
       </div>
     </div>
   );

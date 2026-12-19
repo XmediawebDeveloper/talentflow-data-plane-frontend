@@ -32,6 +32,10 @@ interface ResumeVersion {
   current_company?: string;
   location?: string;
   professional_summary?: string;
+  /** Archived on its own or with the resume (GET /resumes/{id}/versions). */
+  is_archived?: boolean;
+  /** The row the lists show for this candidate. */
+  is_latest_version?: boolean;
 }
 
 interface MatchedCandidate {
@@ -73,6 +77,11 @@ export default function ResumeVersionsModal({
   selectedVersionId,
 }: ResumeVersionsModalProps) {
   const { isTenantAdmin, hasPermissionCode } = useAuth();
+  /* "All versions" archives the resume by flagging only its latest row; the
+     older versions ride along unflagged. So an archived latest row means
+     every version is archived: tagged as such, and not applied to a job. */
+  const wholeResumeArchived = versions.some((v) => v.is_latest_version && v.is_archived);
+  const isArchivedVersion = (v: ResumeVersion) => !!v.is_archived || wholeResumeArchived;
   // Viewing isn't downloading (2026-11-10).
   const canDownload = canDownloadSomeResumes({ isTenantAdmin, hasPermissionCode });
   /* Choosing is offered whenever a handler exists and the whole dialog isn't
@@ -119,7 +128,7 @@ export default function ResumeVersionsModal({
       a.download = version.file_name || `${candidate.name}_v${version.version}.pdf`;
       document.body.appendChild(a);
       a.click();
-      window.URL.revokeObjectURL(url);
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000); // revoking at once can cancel the download (Firefox/Safari)
       document.body.removeChild(a);
     } catch (error) {
       console.error('Download failed:', error);
@@ -144,14 +153,11 @@ export default function ResumeVersionsModal({
   /** Extracted text lives on the version-detail endpoint, not the list one. */
   const textFor = async (version: ResumeVersion): Promise<string> => {
     if (version.extracted_text) return version.extracted_text;
-    try {
-      // Only reached from a user-initiated Compare click, so this counts as
-      // the user viewing that version's content.
-      const detail = await resumeService.get(version.id, true);
-      return detail?.extracted_text || '';
-    } catch {
-      return '';
-    }
+    // Only reached from a user-initiated Compare click, so this counts as
+    // the user viewing that version's content. A failure is left to
+    // openComparison, which shows the error toast with a Retry.
+    const detail = await resumeService.get(version.id, true);
+    return detail?.extracted_text || '';
   };
 
   const openComparison = async (a: ResumeVersion, b: ResumeVersion) => {
@@ -309,6 +315,11 @@ export default function ResumeVersionsModal({
                               Latest
                             </span>
                           )}
+                          {isArchivedVersion(version) && (
+                            <span className="px-2 py-0.5 bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/30 rounded text-xs font-medium dark:text-orange-300">
+                              Archived
+                            </span>
+                          )}
                         </div>
                         {version.file_name && (
                           <p className="tf-body-secondary truncate">{version.file_name}</p>
@@ -370,8 +381,9 @@ export default function ResumeVersionsModal({
                         >
                           <Eye className="w-4 h-4" />
                         </IconButton>
-                        {/* Read it, then act on it — the eye leads. */}
-                        {onApplyToJob && (
+                        {/* Read it, then act on it — the eye leads. Not for an
+                            archived version: unarchive it first. */}
+                        {onApplyToJob && !isArchivedVersion(version) && (
                           <IconButton bare label="Apply to Job" tooltip={onApplyToJobDisabled ? (onApplyToJobDisabledReason || 'You do not have permission to score resumes') : 'Apply to Job'}
                             onClick={(e) => {
                               e.stopPropagation();

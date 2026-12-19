@@ -166,7 +166,7 @@ export default function RecruiterDashboard({ user, tenant }: RecruiterDashboardP
                     <div className={`w-28 text-xs font-medium text-gray-700 dark:text-slate-300`}>{stage.label}</div>
                     <div className={`flex-1 h-7 rounded-lg ${stage.bg} relative overflow-hidden`}>
                       <div
-                        className={`absolute inset-y-0 left-0 ${stage.color} rounded-lg transition-all`}
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none absolute inset-y-0 left-0 ${stage.color} rounded-lg transition-all`}
                         style={{ width: `${widthPct}%` }}
                       />
                     </div>
@@ -430,7 +430,7 @@ function QuotaBar({ label, used, limit, color }: { label: string; used: number; 
         </span>
       </div>
       <div className="h-2 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
-        <div className={`h-full ${isLow ? 'bg-brand-orange' : color} transition-all`} style={{ width: `${pct}%` }} />
+        <div className={`animate-bar-grow origin-left motion-reduce:animate-none h-full ${isLow ? 'bg-brand-orange' : color} transition-all`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

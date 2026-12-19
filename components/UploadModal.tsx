@@ -28,11 +28,10 @@ const ALLOWED_FORMATS = [
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/rtf',
-  'text/rtf',
-  'text/plain'
 ];
-const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.rtf', '.txt'];
+const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx'];
+// Accepted before, now blocked (plain text / RTF resumes parse poorly).
+const BLOCKED_EXTENSIONS = ['.txt', '.rtf'];
 
 // Geometry for the portalled folder-picker dropdown and its cascading
 // flyouts — same treatment as the "Move to Folder" picker in BulkActionsBar.
@@ -398,6 +397,9 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
   const [showCreateFolder, setShowCreateFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [validationErrors, setValidationErrors] = useState<FileValidationError[]>([]);
+  // Only errors about a specific file count as "skipped"; storage / quota /
+  // limit messages are about the whole upload.
+  const skippedFileCount = validationErrors.filter(e => e.fileName).length;
   const [isValidating, setIsValidating] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isCheckingQuota, setIsCheckingQuota] = useState(false);
@@ -577,22 +579,29 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
       });
     }
 
-    if (activeTab === 'bulk' && files.length > MAX_BULK_FILES) {
-      errors.push({
-        fileName: '',
-        error: `You can upload a maximum of ${MAX_BULK_FILES} files at once. You selected ${files.length} files.`,
-        type: 'limit'
-      });
-    }
+    // Bulk cap counts files already in the list too, so adding a second
+    // batch can't push the total past the limit. Files past it are not added.
+    let overLimit = 0;
 
     files.forEach(file => {
       const fileExtension = '.' + file.name.split('.').pop()?.toLowerCase();
       
       // ✅ STEP 2.1: Validate file format (PDF, DOC, DOCX)
-      if (!ALLOWED_FORMATS.includes(file.type) && !ALLOWED_EXTENSIONS.includes(fileExtension)) {
+      // .txt / .rtf were accepted before; say so plainly instead of the
+      // generic message. Checked by extension first, since a .txt file's
+      // text/plain type would otherwise never reach the format check.
+      if (BLOCKED_EXTENSIONS.includes(fileExtension)) {
         errors.push({
           fileName: file.name,
-          error: 'Unsupported file format. Only PDF, DOC, DOCX, RTF, and TXT files are allowed.',
+          error: `${fileExtension.slice(1).toUpperCase()} files are not supported. Only PDF, DOC and DOCX files are supported.`,
+          type: 'format'
+        });
+        return;
+      }
+      if (!ALLOWED_EXTENSIONS.includes(fileExtension) && !ALLOWED_FORMATS.includes(file.type)) {
+        errors.push({
+          fileName: file.name,
+          error: 'Unsupported file format. Only PDF, DOC and DOCX files are supported.',
           type: 'format'
         });
         return;
@@ -622,10 +631,30 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
       //   }
       // }
 
+      if (activeTab === 'bulk' && selectedFiles.length + validFiles.length >= MAX_BULK_FILES) {
+        overLimit += 1;
+        return;
+      }
+
       validFiles.push(file);
     });
 
+    if (overLimit > 0) {
+      errors.push({
+        fileName: '',
+        error: `You can upload a maximum of ${MAX_BULK_FILES} files at once. ${overLimit} file${overLimit === 1 ? ' was' : 's were'} not added.`,
+        type: 'limit'
+      });
+    }
+
     setValidationErrors(errors);
+    const blockedCount = errors.filter(e => BLOCKED_EXTENSIONS.some(ext => e.fileName.toLowerCase().endsWith(ext))).length;
+    if (blockedCount > 0) {
+      toast.warning(
+        blockedCount === 1 ? 'TXT / RTF resume skipped' : `${blockedCount} TXT / RTF resumes skipped`,
+        { description: 'Only PDF, DOC and DOCX files are supported.' }
+      );
+    }
     return validFiles;
   };
 
@@ -734,7 +763,7 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
       } else if (error?.response?.status === 400 && error?.response?.data?.detail) {
         const detail = error.response.data.detail;
 
-        if (detail.error === 'INVALID_RESUME' || detail.error === 'NON_ENGLISH_RESUME') {
+        if (detail.error === 'INVALID_RESUME' || detail.error === 'NON_ENGLISH_RESUME' || detail.error === 'PROMPT_INJECTION_RESUME' || detail.error === 'FUTURE_DATED_EXPERIENCE') {
           errorMessage = detail.message || 'Invalid Resume. The uploaded file does not appear to be a valid resume.';
           fileName = detail.file_name || fileName;
 
@@ -1027,7 +1056,9 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
               <div className="flex items-center justify-between mb-2 sm:mb-3">
                 <span className="text-sm text-red-700 flex items-center gap-1 sm:gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  {validationErrors.length === 1 ? "This file couldn't be uploaded" : `${validationErrors.length} files couldn't be uploaded`}
+                  {skippedFileCount === 0
+                    ? "Can't upload yet"
+                    : skippedFileCount === 1 ? "This file couldn't be uploaded" : `${skippedFileCount} files couldn't be uploaded`}
                 </span>
               </div>
               <div className="space-y-1.5 sm:space-y-2 max-h-48 sm:max-h-64 overflow-y-auto">
@@ -1328,11 +1359,10 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
           <button
             onClick={handleValidateAndUpload}
             disabled={isUploading || isCheckingQuota || (quotaInfo?.status === 'EXCEEDED') || selectedFiles.length === 0}
-            className={`px-4 py-2 rounded-lg transition-all flex items-center justify-center gap-2 text-sm font-medium ${
-              selectedFiles.length === 0 && !isUploading && !isCheckingQuota
-                ? 'bg-gray-400 text-white hover:bg-gray-500 cursor-pointer'
-                : 'bg-brand-blue text-white hover:bg-brand-blue-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 hover:shadow-md hover:shadow-brand-blue/30'
-            }`}
+            /* Disabled until a file is picked: the primary button at half
+               strength, like every other popup (tf-btn) — not a solid grey
+               that still reacted to hover and looked clickable. */
+            className="px-4 py-2 rounded-lg transition-all motion-reduce:transition-none flex items-center justify-center gap-2 text-sm font-medium bg-brand-blue text-white shadow-sm shadow-brand-blue/25 ring-1 ring-white/10 enabled:hover:bg-brand-blue-2 enabled:hover:shadow-md enabled:hover:shadow-brand-blue/30 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {/* Icon only in the idle states — the spinners below bring their own. */}
             {!isCheckingQuota && !isUploading && <Upload className="w-4 h-4" />}
@@ -1356,8 +1386,8 @@ function UploadModalBody({ folders: hostFolders, tenant, uploadSection, onClose,
               'No Resume Storage units left'
             ) : selectedFiles.length === 0
               ? 'Select Files to Upload'
-              : validationErrors.length > 0
-                ? `Upload ${selectedFiles.length} Valid Resume${selectedFiles.length !== 1 ? 's' : ''} (${validationErrors.length} skipped)`
+              : skippedFileCount > 0
+                ? `Upload ${selectedFiles.length} Valid Resume${selectedFiles.length !== 1 ? 's' : ''} (${skippedFileCount} skipped)`
                 : `Upload ${selectedFiles.length} Resume${selectedFiles.length !== 1 ? 's' : ''}`
             }
           </button>

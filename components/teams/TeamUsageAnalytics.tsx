@@ -2,7 +2,7 @@
 
 import {
   Users, BarChart3, ChevronDown, ChevronRight,
-  Download, FileText, Loader2, Search, Crown, Info, Clock,
+  Download, FileText, Loader2, Search, Crown, Info, Clock, X,
 } from 'lucide-react';
 import { createContext, useContext, useMemo, useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import teamService, {
@@ -89,7 +89,7 @@ function formatUnits(units: number) {
 
 type Measure = 'actions' | 'units';
 type UnitKey = 'RS' | 'AS' | 'AIU' | 'RU';
-// Display order: Resume Units, Resume Scoring, AI Assessment, AI Interview.
+// Display order: Resume Storage, Resume Scoring, AI Assessment, AI Interview.
 const UNIT_KEYS: readonly UnitKey[] = ['RU', 'RS', 'AS', 'AIU'];
 
 /** The Actions / Units toggle, read by every row and card below. */
@@ -118,7 +118,7 @@ const UNIT_FULL_NAME: Record<'RS' | 'AS' | 'AIU' | 'RU', string> = {
   RS: 'Resume Scoring',
   AS: 'AI Assessment',
   AIU: 'AI Interview',
-  RU: 'Resume Units',
+  RU: 'Resume Storage',
 };
 
 /** A member's consumption history loads this many entries at a time. */
@@ -134,7 +134,7 @@ const UNIT_TYPE_LABEL: Record<string, string> = {
   RS:         'Resume Scoring',
   AS:         'AI Assessment',
   AIU:        'AI Interview',
-  RU:         'Resume Units',
+  RU:         'Resume Storage',
   max_seats:  'Seats',
 };
 
@@ -193,25 +193,25 @@ const entryKind = (e: ConsumptionLogEntry) => {
 };
 const entryStatus = (st: string) => st.replace(/_/g, ' ').toLowerCase();
 
-/** Unit-type / status filters over the loaded history (client side). */
-function useHistoryFilters(entries: ConsumptionLogEntry[]) {
-  const [unit, setUnit] = useState('');
-  const [status, setStatus] = useState('');
-  // Resume Units, Resume Scoring, AI Assessment, AI Interview — not first-seen order.
-  const unitOptions = useMemo(() => {
-    const seen = new Set<string>(entries.map(e => e.unit_type));
-    return [...UNIT_KEYS.filter(k => seen.has(k)), ...[...seen].filter(u => !(UNIT_KEYS as readonly string[]).includes(u))];
-  }, [entries]);
-  const statusOptions = useMemo(() => Array.from(new Set(entries.map(e => e.status))), [entries]);
-  const filtered = useMemo(
-    () => entries.filter(e => (!unit || e.unit_type === unit) && (!status || e.status === status)),
-    [entries, unit, status],
-  );
-  return { unit, setUnit, status, setStatus, unitOptions, statusOptions, filtered, active: !!unit || !!status };
-}
-type HistoryFilters = ReturnType<typeof useHistoryFilters>;
+/** Epoch ms of an API timestamp, 0 when missing — sort by time, not by string. */
+const timeOf = (iso?: string | null) => (iso ? Date.parse(iso) || 0 : 0);
 
-/** The shown (filtered) entries as a CSV. */
+/** Unit-type / status filters of a member's history. The server applies them
+ *  (unit_type / status params), so the total, the pages and the CSV cover every
+ *  matching entry in the range — not only the entries already loaded. */
+interface HistoryFilters {
+  unit: string;
+  setUnit: (v: string) => void;
+  status: string;
+  setStatus: (v: string) => void;
+  /** Modules this member used in the range (the counts in the member row). */
+  unitOptions: string[];
+  /** Statuses seen in this member's history so far. */
+  statusOptions: string[];
+  active: boolean;
+}
+
+/** The matching entries as a CSV. */
 function downloadHistory(entries: ConsumptionLogEntry[], memberName: string, fromDate: string, toDate: string) {
   const rows = entries.map(e => [
     formatIST(e.created_at),
@@ -227,7 +227,7 @@ function downloadHistory(entries: ConsumptionLogEntry[], memberName: string, fro
   exportRowsToCSV(['Date', 'Module', 'Item', 'Units', 'Org Balance Before', 'Org Balance After', 'Status', 'Failure Reason'], rows, `${slug}-history-${fromDate}-to-${toDate}`);
 }
 
-function HistoryToolbar({ f, onDownload, className = '' }: { f: HistoryFilters; onDownload: () => void; className?: string }) {
+function HistoryToolbar({ f, onDownload, downloadDisabled, className = '' }: { f: HistoryFilters; onDownload: () => void; downloadDisabled: boolean; className?: string }) {
   const select = 'w-auto sm:w-auto py-0 sm:py-0 pl-2 sm:pl-2 pr-1.5 sm:pr-1.5 data-[size=default]:h-7 sm:data-[size=default]:h-7 rounded-md sm:rounded-md text-xs text-gray-700 dark:text-slate-300';
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
@@ -252,7 +252,7 @@ function HistoryToolbar({ f, onDownload, className = '' }: { f: HistoryFilters; 
       <button
         type="button"
         onClick={onDownload}
-        disabled={f.filtered.length === 0}
+        disabled={downloadDisabled}
         className="ml-auto inline-flex h-7 items-center gap-1 rounded-md border border-gray-200 bg-white px-2 text-xs font-medium text-gray-700 hover:text-brand-blue disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
       >
         <Download className="h-3.5 w-3.5" /> CSV
@@ -261,12 +261,19 @@ function HistoryToolbar({ f, onDownload, className = '' }: { f: HistoryFilters; 
   );
 }
 
-function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore, loadingMore, memberName, fromDate, toDate }: { entries: ConsumptionLogEntry[]; memberName: string; fromDate: string; toDate: string } & LogPaging) {
+interface MemberHistoryProps extends LogPaging {
+  entries: ConsumptionLogEntry[];
+  f: HistoryFilters;
+  /** A filter change is refetching page 1. */
+  refreshing: boolean;
+  exporting: boolean;
+  onDownload: () => void;
+}
+
+function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore, loadingMore, f, refreshing, exporting, onDownload }: MemberHistoryProps) {
   const { shown: entries, total } = unitHistory(allEntries, serverTotal);
-  const f = useHistoryFilters(entries);
-  const sorted = [...f.filtered].sort((a, b) => b.created_at.localeCompare(a.created_at));
-  // Pages over the server total; filters work on what's loaded, so with a
-  // filter on, the pages cover the loaded matches only.
+  const sorted = [...entries].sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at));
+  // Pages over the server total — with a filter on, the server's matching total.
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   // A new Unit / Status filter starts again from page 1.
@@ -276,19 +283,20 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
     setPagedFilterKey(filterKey);
     setPage(1);
   }
-  const totalItems = f.active ? sorted.length : total;
+  const totalItems = total;
   const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
   const current = Math.min(page, pageCount);
   const pageRows = sorted.slice((current - 1) * pageSize, current * pageSize);
   // A page past what's loaded: fetch the next batch (200) until it's covered.
-  const needMore = !f.active && current * pageSize > entries.length && allEntries.length < serverTotal;
-  // Once per batch: a failed load shows a Retry instead of looping.
-  const requestedAt = useRef(-1);
+  const needMore = !refreshing && current * pageSize > entries.length && allEntries.length < serverTotal;
+  // Once per batch (and filter): a failed load shows a Retry instead of looping.
+  const batchKey = `${filterKey}|${allEntries.length}`;
+  const requestedAt = useRef('');
   useEffect(() => {
-    if (!needMore || loadingMore || requestedAt.current === allEntries.length) return;
-    requestedAt.current = allEntries.length;
+    if (!needMore || loadingMore || requestedAt.current === batchKey) return;
+    requestedAt.current = batchKey;
     onLoadMore();
-  }, [needMore, loadingMore, onLoadMore, allEntries.length]);
+  }, [needMore, loadingMore, onLoadMore, batchKey]);
   const TH = 'bg-white px-3 py-2 text-left text-xs font-semibold text-gray-600 dark:bg-slate-900 dark:text-slate-300';
   return (
     <tr>
@@ -297,10 +305,10 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
           <p className="tf-caption">
             Consumption history
             <span className="ml-1.5 font-normal text-gray-500 dark:text-slate-500">
-              {historyCountLabel(entries.length, total)}{f.active && ` · ${sorted.length} matching`}
+              {historyCountLabel(entries.length, total)}{f.active && ' · filtered'}
             </span>
           </p>
-          <HistoryToolbar f={f} onDownload={() => downloadHistory(sorted, memberName, fromDate, toDate)} className="ml-auto" />
+          <HistoryToolbar f={f} onDownload={onDownload} downloadDisabled={refreshing || exporting || total === 0} className="ml-auto" />
         </div>
         <div className="tf-panel overflow-hidden">
           <div className="overflow-x-auto">
@@ -314,7 +322,13 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
-              {needMore && pageRows.length < pageSize ? (
+              {refreshing ? (
+                <tr>
+                  <td colSpan={4} className="tf-td text-center tf-hint">
+                    <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Loading entries…
+                  </td>
+                </tr>
+              ) : needMore && pageRows.length < pageSize ? (
                 <tr>
                   <td colSpan={4} className="tf-td text-center tf-hint">
                     {loadingMore ? (
@@ -330,7 +344,7 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
               ) : sorted.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="tf-td text-center tf-hint">
-                    {entries.length === 0 ? 'No unit usage in this range.' : 'No entries match these filters.'}
+                    {f.active ? 'No entries match these filters.' : 'No unit usage in this range.'}
                   </td>
                 </tr>
               ) : pageRows.map(e => (
@@ -380,36 +394,49 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
             totalItems={totalItems}
             onPageChange={setPage}
             onItemsPerPageChange={(size) => { setPageSize(size); setPage(1); }}
-            pageSizeOptions={[10, 20, 50]}
             itemLabel="entries"
           />
         </div>
-        {f.active && allEntries.length < serverTotal && (
-          <LoadMoreHistory shown={allEntries.length} total={serverTotal} onLoadMore={onLoadMore} loadingMore={loadingMore} className="mt-2" />
-        )}
       </td>
     </tr>
   );
 }
 
 
-/** A member's consumption log, fetched on first expand. */
+/** A member's consumption log, fetched on first expand. The Unit / Status
+ *  filters go to the server and refetch from the first entry. */
 function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string) {
   const [expanded, setExpanded] = useState(false);
   const [entries, setEntries] = useState<ConsumptionLogEntry[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [unit, setUnit] = useState('');
+  const [status, setStatus] = useState('');
+  const [seenStatuses, setSeenStatuses] = useState<string[]>([]);
+  // Only the latest request lands — a quick filter change outruns an older one.
+  const requestSeq = useRef(0);
+
+  const noteStatuses = (items: ConsumptionLogEntry[]) =>
+    setSeenStatuses(prev => {
+      const next = new Set(prev);
+      items.forEach(e => next.add(e.status));
+      return next.size === prev.length ? prev : [...next];
+    });
 
   // One page of history from `offset`. Same range as the counts above —
   // end_date used to be left out, so the history ran past the To date.
-  const fetchPage = async (offset: number) => {
+  const fetchPage = async (offset: number, filters: { unit: string; status: string }, limit = LOG_PAGE_SIZE) => {
     const res = await unitPoolService.getConsumptionHistory({
       user_id: member.user_id,
       start_date: fromDate,
       end_date: toDate,
-      limit: LOG_PAGE_SIZE,
+      limit,
       offset,
+      unit_type: (filters.unit || undefined) as UnitKey | undefined,
+      status: filters.status || undefined,
       // Same source as the member counts above (the consumption table has no RS/RU rows).
       source: 'audit',
     });
@@ -419,34 +446,50 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
     // No total from the server: assume more only while pages come back full.
     const serverTotal = !Array.isArray(res) && typeof res.total === 'number'
       ? res.total
-      : offset + items.length + (items.length === LOG_PAGE_SIZE ? 1 : 0);
+      : offset + items.length + (items.length === limit ? 1 : 0);
     return { items, serverTotal };
+  };
+
+  /** Page 1 for these filters — first open (`loading`) or a filter change (`refreshing`). */
+  const loadFirst = async (filters: { unit: string; status: string }, mode: 'loading' | 'refreshing') => {
+    const seq = ++requestSeq.current;
+    if (mode === 'loading') setLoading(true); else setRefreshing(true);
+    try {
+      const { items, serverTotal } = await fetchPage(0, filters);
+      if (seq !== requestSeq.current) return;
+      setEntries(items);
+      setTotal(serverTotal);
+      noteStatuses(items);
+    } catch {
+      if (seq !== requestSeq.current) return;
+      setEntries([]);
+      setTotal(0);
+      if (mode === 'refreshing') toast.error({ title: 'Could not load history', description: 'Please try again.' });
+    } finally {
+      if (seq === requestSeq.current) { setLoading(false); setRefreshing(false); }
+    }
   };
 
   const toggle = async () => {
     if (expanded) { setExpanded(false); return; }
     setExpanded(true);
     if (entries !== null) return;
-    setLoading(true);
-    try {
-      const { items, serverTotal } = await fetchPage(0);
-      setEntries(items);
-      setTotal(serverTotal);
-    } catch {
-      setEntries([]);
-      setTotal(0);
-    } finally {
-      setLoading(false);
-    }
+    await loadFirst({ unit, status }, 'loading');
   };
 
+  const changeUnit = (v: string) => { setUnit(v); void loadFirst({ unit: v, status }, 'refreshing'); };
+  const changeStatus = (v: string) => { setStatus(v); void loadFirst({ unit, status: v }, 'refreshing'); };
+
   const loadMore = async () => {
-    if (!entries || loadingMore) return;
+    if (!entries || loadingMore || refreshing) return;
+    const seq = requestSeq.current;
     setLoadingMore(true);
     try {
-      const { items, serverTotal } = await fetchPage(entries.length);
+      const { items, serverTotal } = await fetchPage(entries.length, { unit, status });
+      if (seq !== requestSeq.current) return;
       setEntries([...entries, ...items]);
       setTotal(items.length === 0 ? entries.length : serverTotal);
+      noteStatuses(items);
     } catch {
       toast.error({ title: 'Could not load more history', description: 'Please try again.' });
     } finally {
@@ -454,9 +497,39 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
     }
   };
 
-  useEffect(() => { setEntries(null); setTotal(0); setExpanded(false); }, [fromDate, toDate]);
+  /** CSV of every entry matching the filters, not only the loaded pages. */
+  const download = async () => {
+    if (!entries || exporting) return;
+    const memberName = member.user_name || member.user_email;
+    const byTime = (list: ConsumptionLogEntry[]) =>
+      list.filter(e => e.unit_type !== 'max_seats').sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at));
+    if (entries.length >= total) { downloadHistory(byTime(entries), memberName, fromDate, toDate); return; }
+    setExporting(true);
+    try {
+      // 10,000 = the endpoint's max page size.
+      const { items } = await fetchPage(0, { unit, status }, Math.min(total, 10000));
+      downloadHistory(byTime(items), memberName, fromDate, toDate);
+    } catch {
+      toast.error({ title: 'Could not export history', description: 'Please try again.' });
+    } finally {
+      setExporting(false);
+    }
+  };
 
-  return { expanded, toggle, entries, loading, total, loadMore, loadingMore };
+  useEffect(() => { requestSeq.current++; setEntries(null); setTotal(0); setExpanded(false); }, [fromDate, toDate]);
+
+  const f: HistoryFilters = {
+    unit,
+    setUnit: changeUnit,
+    status,
+    setStatus: changeStatus,
+    // Resume Storage, Resume Scoring, AI Assessment, AI Interview — modules this member used.
+    unitOptions: UNIT_KEYS.filter(k => getMCount(member, k) > 0 || getMUnits(member, k) > 0 || k === unit),
+    statusOptions: status && !seenStatuses.includes(status) ? [...seenStatuses, status] : seenStatuses,
+    active: !!unit || !!status,
+  };
+
+  return { expanded, toggle, entries, loading, total, loadMore, loadingMore, refreshing, exporting, download, f };
 }
 
 /** A team's member usage, fetched while the team is expanded. */
@@ -511,10 +584,12 @@ function useMemberView(members: TeamMemberUsage[] | null) {
     const found = q
       ? list.filter(mem => (mem.user_name || '').toLowerCase().includes(q) || (mem.user_email || '').toLowerCase().includes(q))
       : list;
+    // Ties fall back to the name, so the order is the same on every load.
     return [...found].sort((a, b) => {
       if (sort === 'name') return (a.user_name || a.user_email).localeCompare(b.user_name || b.user_email, undefined, { sensitivity: 'base' });
-      if (sort === 'recent') return (b.last_activity || '').localeCompare(a.last_activity || '');
-      return memberTotalBy(b, measure) - memberTotalBy(a, measure);
+      const byName = (a.user_name || a.user_email || '').localeCompare(b.user_name || b.user_email || '', undefined, { sensitivity: 'base' });
+      if (sort === 'recent') return timeOf(b.last_activity) - timeOf(a.last_activity) || byName;
+      return memberTotalBy(b, measure) - memberTotalBy(a, measure) || byName;
     });
   }, [list, query, sort, measure]);
   return { query, setQuery, sort, setSort, rows, topId, count: list.length };
@@ -573,7 +648,7 @@ type MemberLogView = 'activity' | 'history';
 function MemberLogTabs({ value, onChange }: { value: MemberLogView; onChange: (v: MemberLogView) => void }) {
   const tabs: { id: MemberLogView; label: string; hint: string }[] = [
     { id: 'activity', label: 'Unit activity', hint: 'Units deducted and returned (e.g. a deleted resume gives its unit back)' },
-    { id: 'history', label: 'Consumption history', hint: 'Every metered action with its status, including failed ones' },
+    { id: 'history', label: 'Consumption history', hint: 'Every unit this person was charged for. Failed attempts are not charged and are not listed here.' },
   ];
   return (
     <div role="tablist" aria-label="Member log" className="tf-panel mb-3 inline-flex p-0.5">
@@ -597,7 +672,7 @@ function MemberLogTabs({ value, onChange }: { value: MemberLogView; onChange: (v
 }
 
 function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member: TeamMemberUsage; teamId: string; fromDate: string; toDate: string; isTop?: boolean }) {
-  const { expanded, toggle, entries, loading, total, loadMore, loadingMore } = useMemberLog(member, fromDate, toDate);
+  const { expanded, toggle, entries, loading, total, loadMore, loadingMore, refreshing, exporting, download, f } = useMemberLog(member, fromDate, toDate);
   const [logView, setLogView] = useState<MemberLogView>('activity');
   const measure = useContext(MeasureContext);
 
@@ -715,11 +790,12 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
         </tr>
       )}
 
-      {expanded && logView === 'history' && !loading && entries !== null && entries.length > 0 && (
-        <MemberLogEntries entries={entries} total={total} onLoadMore={loadMore} loadingMore={loadingMore} memberName={member.user_name || member.user_email} fromDate={fromDate} toDate={toDate} />
+      {/* A filter with no matches keeps the table (and its filters) on screen. */}
+      {expanded && logView === 'history' && !loading && entries !== null && (entries.length > 0 || f.active) && (
+        <MemberLogEntries entries={entries} total={total} onLoadMore={loadMore} loadingMore={loadingMore} f={f} refreshing={refreshing} exporting={exporting} onDownload={download} />
       )}
 
-      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && (
+      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && !f.active && (
         <tr>
           <td colSpan={6} className="tf-td bg-gray-50 dark:bg-slate-800/50 tf-body-muted italic border-b border-gray-100 dark:border-slate-700/60">
             No consumption entries for this member in the selected period.
@@ -744,7 +820,7 @@ function ShareBar({ team, grandTotal, className = '' }: { team: TeamUsageSummary
         className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800"
         title={`${formatMeasure(total, measure)} of ${formatMeasure(grandTotal, measure)} units across all teams`}
       >
-        <div className="h-full rounded-full bg-brand-blue" style={{ width: `${Math.max((total / grandTotal) * 100, 2)}%` }} />
+        <div className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue" style={{ width: `${Math.max((total / grandTotal) * 100, 2)}%` }} />
       </div>
       <span className="tf-caption tabular-nums">{pct < 1 ? '<1' : pct}%</span>
     </div>
@@ -857,7 +933,7 @@ function TeamRow({
                         <th className="tf-th-cell text-center tf-th">
                           <span className="flex flex-col items-center gap-0.5">
                             <span className={`w-2 h-2 rounded-full ${UNIT_DOT.RU}`} />
-                            <span className="text-gray-600 dark:text-slate-300">Resume Units</span>
+                            <span className="text-gray-600 dark:text-slate-300">Resume Storage</span>
                           </span>
                         </th>
                         <th className="tf-th-cell text-center tf-th">
@@ -909,17 +985,18 @@ function TeamRow({
 }
 
 
-function MobileLogEntries({ entries: allEntries, total: serverTotal, onLoadMore, loadingMore, memberName, fromDate, toDate }: { entries: ConsumptionLogEntry[]; memberName: string; fromDate: string; toDate: string } & LogPaging) {
+function MobileLogEntries({ entries: allEntries, total: serverTotal, onLoadMore, loadingMore, f, refreshing, exporting, onDownload }: MemberHistoryProps) {
   const { shown: entries, total } = unitHistory(allEntries, serverTotal);
-  const f = useHistoryFilters(entries);
-  const sorted = [...f.filtered].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const sorted = [...entries].sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at));
   return (
     <div className="border-t border-gray-100 px-2.5 py-2.5 dark:border-slate-700/60">
       <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">
-        History · {historyCountLabel(entries.length, total)}{f.active && ` · ${sorted.length} matching`}
+        History · {historyCountLabel(entries.length, total)}{f.active && ' · filtered'}
       </p>
-      <HistoryToolbar f={f} onDownload={() => downloadHistory(sorted, memberName, fromDate, toDate)} className="mb-2" />
-      {sorted.length === 0 && <p className="tf-hint italic">No entries match these filters.</p>}
+      <HistoryToolbar f={f} onDownload={onDownload} downloadDisabled={refreshing || exporting || total === 0} className="mb-2" />
+      {refreshing ? (
+        <p className="tf-hint"><Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Loading entries…</p>
+      ) : sorted.length === 0 && <p className="tf-hint italic">No entries match these filters.</p>}
       <div className="tf-record-list max-h-72 overflow-y-auto pr-0.5">
         {sorted.map(e => (
           <MobileRecordCard
@@ -945,13 +1022,13 @@ function MobileLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
           />
         ))}
       </div>
-      <LoadMoreHistory shown={allEntries.length} total={serverTotal} onLoadMore={onLoadMore} loadingMore={loadingMore} className="mt-2" />
+      {!refreshing && <LoadMoreHistory shown={allEntries.length} total={serverTotal} onLoadMore={onLoadMore} loadingMore={loadingMore} className="mt-2" />}
     </div>
   );
 }
 
 function MobileMemberCard({ member, teamId, fromDate, toDate, isTop = false }: { member: TeamMemberUsage; teamId: string; fromDate: string; toDate: string; isTop?: boolean }) {
-  const { expanded, toggle, entries, loading, total, loadMore, loadingMore } = useMemberLog(member, fromDate, toDate);
+  const { expanded, toggle, entries, loading, total, loadMore, loadingMore, refreshing, exporting, download, f } = useMemberLog(member, fromDate, toDate);
   const [logView, setLogView] = useState<MemberLogView>('activity');
   const measure = useContext(MeasureContext);
   const stats: [string, string | number, boolean][] = [
@@ -1018,10 +1095,10 @@ function MobileMemberCard({ member, teamId, fromDate, toDate, isTop = false }: {
           ))}
         </div>
       )}
-      {expanded && logView === 'history' && !loading && entries !== null && entries.length > 0 && (
-        <MobileLogEntries entries={entries} total={total} onLoadMore={loadMore} loadingMore={loadingMore} memberName={member.user_name || member.user_email} fromDate={fromDate} toDate={toDate} />
+      {expanded && logView === 'history' && !loading && entries !== null && (entries.length > 0 || f.active) && (
+        <MobileLogEntries entries={entries} total={total} onLoadMore={loadMore} loadingMore={loadingMore} f={f} refreshing={refreshing} exporting={exporting} onDownload={download} />
       )}
-      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && (
+      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && !f.active && (
         <p className="border-t border-gray-100 px-2.5 py-2.5 tf-hint italic dark:border-slate-700/60">
           No consumption entries in the selected period.
         </p>
@@ -1119,8 +1196,10 @@ function MobileTeamCard({
 }
 
 
-/** One row per person. Someone in two teams appears once, with both teams listed
- *  (their usage is their own, so it isn't added up twice). */
+/** One row per person. Someone in two teams appears once, with both teams listed.
+ *  Each unit is attributed to ONE team (backend team_unit_attribution), so the
+ *  per-team figures don't overlap and are added up — keeping only the first
+ *  team's figures under-counted people in several teams. */
 export type MemberUsageRow = {
   id: string;
   name: string;
@@ -1156,6 +1235,9 @@ export function useAllMembersUsage(teams: TeamUsageSummary[], fromDate: string, 
           const existing = byId.get(m.user_id);
           if (existing) {
             if (!existing.teams.includes(teamName)) existing.teams.push(teamName);
+            for (const k of UNIT_KEYS) existing.units[k] += getMUnits(m, k);
+            existing.total += memberTotalBy(m, 'units');
+            if (timeOf(m.last_activity) > timeOf(existing.lastActivity)) existing.lastActivity = m.last_activity;
             continue;
           }
           const units = Object.fromEntries(UNIT_KEYS.map((k) => [k, getMUnits(m, k)])) as Record<UnitKey, number>;
@@ -1221,9 +1303,10 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
         AS: (r) => r.units.AS,
         AIU: (r) => r.units.AIU,
         total: (r) => r.total,
-        last: (r) => r.lastActivity ?? '',
+        // By time (null = never active, sorted last), not by the timestamp string.
+        last: (r) => (r.lastActivity ? timeOf(r.lastActivity) : null),
       })
-    : [...visible].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+    : [...visible].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
   const shell = 'tf-card overflow-hidden';
   const TH = 'px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-slate-300';
@@ -1363,8 +1446,8 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
 
 
 // Units for the four unit modules, as on screen; Total is the sum of all four.
-const TEAM_EXPORT_HEADERS = ['Team', 'Resume Units', 'Resume Scoring', 'AI Assessment', 'AI Interview', 'Total Units'];
-const USER_EXPORT_HEADERS = ['Team', 'Member Name', 'Member Email', 'Resume Units', 'Resume Scoring', 'AI Assessment', 'AI Interview', 'Total Units', 'Last Active'];
+const TEAM_EXPORT_HEADERS = ['Team', 'Resume Storage', 'Resume Scoring', 'AI Assessment', 'AI Interview', 'Total Units'];
+const USER_EXPORT_HEADERS = ['Team', 'Member Name', 'Member Email', 'Resume Storage', 'Resume Scoring', 'AI Assessment', 'AI Interview', 'Total Units', 'Last Active'];
 
 async function exportTeams(format: ExportFileFormat, teams: TeamUsageSummary[], fromDate: string, toDate: string) {
   const rows = teams.map(t => [
@@ -1375,7 +1458,9 @@ async function exportTeams(format: ExportFileFormat, teams: TeamUsageSummary[], 
   await exportRows(format, TEAM_EXPORT_HEADERS, rows, `team-usage-${fromDate}-to-${toDate}`, { sheetName: 'Team Usage' });
 }
 
-async function exportUsers(format: ExportFileFormat, teams: TeamUsageSummary[], fromDate: string, toDate: string, isBilling?: boolean) {
+/** `query`: the Members view's search — only matching members (name, email or team) are exported. */
+async function exportUsers(format: ExportFileFormat, teams: TeamUsageSummary[], fromDate: string, toDate: string, isBilling?: boolean, query = '') {
+  const q = query.trim().toLowerCase();
   // All teams at once (one by one was slow on a long list); results keep team order.
   // Teams already loaded on screen (expanded rows, Members view) come from the cache.
   const results = await Promise.allSettled(
@@ -1398,6 +1483,7 @@ async function exportUsers(format: ExportFileFormat, teams: TeamUsageSummary[], 
       return;
     }
     for (const m of result.value.members ?? []) {
+      if (q && ![m.user_name, m.user_email, team.team_name].some((v) => v?.toLowerCase().includes(q))) continue;
       rows.push([
         team.team_name ?? 'Unknown',
         m.user_name ?? '',
@@ -1520,8 +1606,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
   const teamSort = useTableSort<'name' | 'RS' | 'AS' | 'AIU' | 'RU' | 'total'>({
     descFirst: ['RS', 'AS', 'AIU', 'RU', 'total'],
   });
-  // Team search narrows the list; the stat cards
-  // and exports still cover every team.
+  // Team search narrows the list and the exports (in the order shown); the stat
+  // cards still cover every team.
   const visibleTeams = teams.filter((t) => {
     const q = teamQuery.trim().toLowerCase();
     return !q || (t.team_name || 'Unnamed Team').toLowerCase().includes(q);
@@ -1562,7 +1648,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
           and says how it moved against the previous period of the same length. */}
       <div className={`${UNIT_STAT_GRID} mb-4 sm:mb-6`}>
         {([
-          ['Resume Units', 'RU'],
+          ['Resume Storage', 'RU'],
           ['Resume Scoring', 'RS'],
           ['AI Assessment', 'AS'],
           ['AI Interview', 'AIU'],
@@ -1585,7 +1671,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
       {/* Controls: team search (wide) with custom dates + Export on one row, quick ranges below. */}
       <div className="mb-3 sm:mb-4 flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
         <div className="flex flex-col gap-2 sm:gap-3 lg:flex-row lg:items-center">
-        {teams.length > 1 && (
+        {/* Members view: searchable even with one team (it can still have many members). */}
+        {(teams.length > 1 || (showMembers && teams.length > 0)) && (
           <div className="relative w-full min-w-0 lg:flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
             <input
@@ -1594,8 +1681,17 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
               onChange={(e) => setTeamQuery(e.target.value)}
               placeholder={showMembers ? 'Search members, emails or teams…' : 'Search teams…'}
               aria-label={showMembers ? 'Search members' : 'Search teams'}
-              className="tf-input pl-9 pr-3"
+              className="tf-input pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
             />
+            {teamQuery && (
+              <IconButton bare label="Clear search" tooltip="Clear search"
+                type="button"
+                onClick={() => setTeamQuery('')}
+                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:text-brand-blue dark:text-slate-400"
+              >
+                <X className="h-3.5 w-3.5" />
+              </IconButton>
+            )}
           </div>
         )}
         <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center lg:ml-auto">
@@ -1628,7 +1724,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                 aria-disabled={!canExport || teams.length === 0 || loading}
                 title={!canExport ? 'You do not have permission to export team usage data' : ''}
                 className={`flex h-9 shrink-0 items-center gap-2 px-3 max-sm:w-full max-sm:justify-center bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed ${
-                  canExport ? 'hover:bg-gray-50 dark:hover:bg-slate-800' : 'text-gray-400 cursor-not-allowed opacity-60'
+                  canExport ? 'hover:bg-gray-50 dark:hover:bg-slate-800' : 'text-gray-500 cursor-not-allowed opacity-60'
                 }`}
               >
                 <Download className="w-4 h-4" />
@@ -1664,12 +1760,16 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
             open={exportScope !== null}
             onClose={() => setExportScope(null)}
             title={exportScope === 'user' ? 'Export Team Usage by User' : 'Export Team Usage'}
-            recordCount={exportScope === 'team' ? teams.length : undefined}
+            recordCount={exportScope === 'team' ? (showMembers ? teams.length : sortedTeams.length) : undefined}
             columns={exportScope === 'user' ? USER_EXPORT_HEADERS : TEAM_EXPORT_HEADERS}
             onExport={(format) =>
               exportScope === 'user'
-                ? exportUsers(format, teams, fromDate, toDate, isBilling)
-                : exportTeams(format, teams, fromDate, toDate)
+                ? // Members view: every team, narrowed to the members the search matches.
+                  showMembers
+                  ? exportUsers(format, teams, fromDate, toDate, isBilling, teamQuery)
+                  : exportUsers(format, sortedTeams, fromDate, toDate, isBilling)
+                : // The search box holds a member search in the Members view — not a team filter.
+                  exportTeams(format, showMembers ? teams : sortedTeams, fromDate, toDate)
             }
           />
         </div>
@@ -1707,7 +1807,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                   <option value="">Most units</option>
                   <option value="name">Member name</option>
                   <option value="total">Total</option>
-                  <option value="RU">Resume Units</option>
+                  <option value="RU">Resume Storage</option>
                   <option value="RS">Resume Scoring</option>
                   <option value="AS">AI Assessment</option>
                   <option value="AIU">AI Interview</option>
@@ -1738,7 +1838,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                   <option value="">Default order</option>
                   <option value="name">Team name</option>
                   <option value="total">Total</option>
-                  <option value="RU">Resume Units</option>
+                  <option value="RU">Resume Storage</option>
                   <option value="RS">Resume Scoring</option>
                   <option value="AS">AI Assessment</option>
                   <option value="AIU">AI Interview</option>

@@ -9,6 +9,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/components/providers/AuthProvider';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import remarkBreaks from 'remark-breaks';
 import VersionCompareModal, { type CompareVersion } from './VersionCompareModal';
 import { formatEmploymentType, formatIndustryType } from '@/lib/utils/jobOpeningDisplay';
@@ -780,7 +781,7 @@ export default function JDVersionHistoryModal({
                     This card is the description body. */}
                 {selectedVersion.description ? (
                   <div className="prose prose-sm max-w-none text-gray-700 dark:text-slate-300 leading-relaxed markdown-content">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>
                       {selectedVersion.description}
                     </ReactMarkdown>
                   </div>

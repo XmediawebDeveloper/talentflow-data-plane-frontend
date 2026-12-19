@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { BarChart3, Briefcase, CheckCircle, ChevronRight, MapPin, Sparkles, Wand2, X, type LucideIcon } from 'lucide-react';
+import { BarChart3, Briefcase, CheckCircle, ChevronRight, Eye, MapPin, NotebookPen, Sparkles, Wand2, X, type LucideIcon } from 'lucide-react';
 import { EXPERIENCE_LEVEL_ONLY_NOTE, EXPERIENCE_YEARS_NOT_STATED } from '@/lib/utils/jobExperience';
 import { STEP2_CARD_CLASS, STEP2_SECTION_TONES, Step2SectionHeader } from '@/components/jobs/Step2Section';
+import { Collapse } from '@/components/ui/collapse';
+import { LinkifiedText } from '@/components/ui/linkified-text';
 
 /*
  * The "Extracted Data Summary" as the JD wizard's Review step draws it - the
@@ -63,11 +65,11 @@ export function ExtractedSummaryCard({
           }
         />
       </button>
-      {open && (
+      <Collapse open={open}>
         <div className="mt-4 sm:mt-5 pt-1 border-t border-gray-100 dark:border-slate-700/60 divide-y divide-gray-100 dark:divide-slate-700/60">
           {children}
         </div>
-      )}
+      </Collapse>
     </div>
   );
 }
@@ -128,7 +130,7 @@ export function SummaryItemList({ items, emptyMessage = 'None added' }: { items:
       {items.map((item, index) => (
         <div key={index} className="flex items-start gap-2 tf-body">
           <CheckCircle className="w-4 h-4 text-success flex-shrink-0 mt-0.5" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{item}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]"><LinkifiedText text={item} /></span>
         </div>
       ))}
     </div>
@@ -190,6 +192,9 @@ export interface ExtractedDataSummaryProps {
     overqualifiedNoNote: string;
   };
   aiExtracted?: boolean;
+  /** The JD's Additional Details (visible to candidates). Shown as the last
+   *  section, as on the Review step, only when filled in. */
+  additionalDetails?: string | null;
   /** Collapsed by default, as on the Review step. */
   defaultOpen?: boolean;
 }
@@ -213,6 +218,7 @@ export default function ExtractedDataSummary({
   workMode,
   scoring,
   aiExtracted = false,
+  additionalDetails,
   defaultOpen = false,
 }: ExtractedDataSummaryProps) {
   const locationChips = (locations || []).filter((loc) => loc.city);
@@ -305,7 +311,7 @@ export default function ExtractedDataSummary({
         </div>
       </SummarySection>
 
-      <SummarySection icon={MapPin} tone="cyan" title="Location & Work Setup" last>
+      <SummarySection icon={MapPin} tone="cyan" title="Location & Work Setup" last={!additionalDetails}>
         <div className="tf-grid-2">
           {(locationChips.length > 0 || location) && (
             <div className={`${SUMMARY_TILE} sm:col-span-2`}>
@@ -341,6 +347,21 @@ export default function ExtractedDataSummary({
           </div>
         </div>
       </SummarySection>
+
+      {additionalDetails && (
+        <SummarySection icon={NotebookPen} tone="orange" title="Additional Details" last>
+          <div className={SUMMARY_TILE}>
+            <h4 className={`${SUMMARY_FIELD_LABEL} flex flex-wrap items-center gap-2`}>
+              Additional Details
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-success bg-success-subtle border border-success-line px-2 py-0.5 rounded">
+                <Eye className="w-3 h-3 flex-shrink-0" aria-hidden />
+                Visible to candidates
+              </span>
+            </h4>
+            <p className="tf-body whitespace-pre-wrap [overflow-wrap:anywhere]"><LinkifiedText text={additionalDetails} /></p>
+          </div>
+        </SummarySection>
+      )}
     </ExtractedSummaryCard>
   );
 }

@@ -50,6 +50,8 @@ import {
   TILE_ACCENT,
   TILE_SUCCESS,
 } from '@/lib/constants/candidateLayout';
+import { Collapse } from '@/components/ui/collapse';
+import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 interface LandingScreenProps {
   assessmentInfo: AssessmentInfo;
@@ -214,7 +216,7 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
                     />
                   </button>
 
-                  {jdOpen && (
+                  <Collapse open={jdOpen}>
                     <div id="candidate-jd-panel" className="border-t border-gray-200 p-3 sm:p-5 space-y-5 min-w-0">
                       {/* Key facts, each with its own label, so "Hybrid" or
                           "3–5 yrs" never has to be guessed at. */}
@@ -243,7 +245,7 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
                               id="candidate-jd-description"
                               className={`prose prose-sm max-w-none min-w-0 break-words text-gray-700 leading-relaxed prose-headings:font-semibold prose-headings:text-gray-900 prose-strong:text-gray-900 prose-p:my-1.5 prose-li:my-0.5 prose-a:text-brand-blue prose-pre:overflow-x-auto ${jdDescriptionLong && !jdDescriptionExpanded ? 'max-h-80 overflow-hidden' : ''}`}
                             >
-                              <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{jdDescription}</ReactMarkdown>
+                              <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{jdDescription}</ReactMarkdown>
                             </div>
                             {jdDescriptionLong && !jdDescriptionExpanded && (
                               <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-white to-transparent" />
@@ -288,11 +290,11 @@ export function LandingScreen({ assessmentInfo, onBegin }: LandingScreenProps) {
                       {jdAdditionalDetails && (
                         <div className={CARD_MUTED}>
                           <h3 className={`${T_EYEBROW} mb-2`}>Additional Details</h3>
-                          <p className={`${T_BODY} whitespace-pre-wrap break-words`}>{jdAdditionalDetails}</p>
+                          <p className={`${T_BODY} whitespace-pre-wrap break-words`}><LinkifiedText text={jdAdditionalDetails} /></p>
                         </div>
                       )}
                     </div>
-                  )}
+                  </Collapse>
                 </div>
               </div>
             )}

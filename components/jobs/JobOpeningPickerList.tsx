@@ -2,6 +2,7 @@
 
 import { Search, CheckCircle, Briefcase, Eye, ChevronDown, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { toast } from 'sonner';
 import { Job } from '@/lib/types/types';
 import { jdService, type JDListResponse } from '@/lib/services/jdService';
 import {
@@ -23,6 +24,7 @@ import { onListCacheInvalidate } from '@/lib/utils/listCache';
 import { getTokens } from '@/lib/services/api';
 import { FolderIconIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { clickableProps } from '@/lib/a11y/clickableProps';
+import { useCreatedJobHighlight, CREATED_JOB_HIGHLIGHT_CLASS } from '@/lib/hooks/useCreatedJobHighlight';
 import { IconButton } from '@/components/ui/icon-button';
 
 /** Same rows-per-page the Job Openings list starts on. */
@@ -100,6 +102,9 @@ export interface JobOpeningPickerListProps {
    *  `onProceed` is still supplied (guarded internally) so the button is
    *  never removed from the DOM. */
   proceedDisabled?: boolean;
+  /** Why the proceed button is disabled (hover title, and a toast on tap).
+   *  Defaults to the permission message. */
+  proceedDisabledReason?: string;
   /**
    * List a lineage by its latest PUBLISHED version, not strictly its latest
    * version overall. A job being re-drafted (a draft v3 sitting over a
@@ -182,6 +187,7 @@ export default function JobOpeningPickerList({
   onProceed,
   proceedLabel = 'Select Resumes',
   proceedDisabled = false,
+  proceedDisabledReason = 'You do not have permission to proceed',
   showAllStatuses = false,
   excludeDraftsOnly = false,
   listAnchorRef,
@@ -227,6 +233,8 @@ export default function JobOpeningPickerList({
      AFTER the collapse, in `getPublishedJobs`, on the full list. */
   const [fetchedJobs, setFetchedJobs] = useState<Job[] | null>(() => cachedJobsForSession());
   const [loadingJobs, setLoadingJobs] = useState(true);
+  /* Back from Create New Job (`?created=<id>`): outline the new job's card. */
+  const createdJobId = useCreatedJobHighlight(!loadingJobs);
   const [jobsError, setJobsError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const lastReloadSignal = useRef(reloadSignal);
@@ -450,6 +458,9 @@ export default function JobOpeningPickerList({
   /* Newest first — the Job Openings list's own default sort. Every row is a
      published job, so there is no eligible-first partition to make. */
   const sortedJobs = useMemo(() => sortJobs(filteredJobs, 'date', 'desc'), [filteredJobs]);
+  // No jobs at all (not a search miss): the page layout hides its search box
+  // and shows only the empty state.
+  const noJobsToSearch = !loadingJobs && !jobsError && listedJobs.length === 0 && !searchQuery;
 
   /* Pagination — same shape and page size as the Job Openings list. The page
      is stored WITH the search it belongs to, so a new query starts back at page
@@ -531,20 +542,23 @@ export default function JobOpeningPickerList({
                 </span>
               )}
             </div>
-            {/* "Search Jobs" sits to the left of the search box, on one row. */}
-            <label className="flex w-full items-center gap-2 md:w-[25rem] lg:w-[29rem]">
-              <span className="tf-meta shrink-0 whitespace-nowrap !font-semibold !text-[var(--text-primary)]">Search Jobs</span>
-              <span className="relative min-w-0 flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
-                <input
-                  type="text"
-                  placeholder="Search by JD number, role, department or location..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="tf-input pl-10 pr-4"
-                />
-              </span>
-            </label>
+            {/* "Search Jobs" sits to the left of the search box, on one row.
+                Hidden when there are no jobs — nothing to search. */}
+            {!noJobsToSearch && (
+              <label className="flex w-full items-center gap-2 md:w-[25rem] lg:w-[29rem]">
+                <span className="tf-meta shrink-0 whitespace-nowrap !font-semibold !text-[var(--text-primary)]">Search Jobs</span>
+                <span className="relative min-w-0 flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
+                  <input
+                    type="text"
+                    placeholder="Search by JD number, role, department or location..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="tf-input pl-10 pr-4"
+                  />
+                </span>
+              </label>
+            )}
           </div>
         )}
         <div className={layout === 'page' ? 'hidden' : 'flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mb-3'}>
@@ -711,7 +725,7 @@ export default function JobOpeningPickerList({
                       : lineageSelected
                         ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10'
                         : 'bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700 hover:border-brand-blue/30 hover:bg-brand-blue/[0.03]'
-                  }`}
+                  } ${createdJobId === job.id ? CREATED_JOB_HIGHLIGHT_CLASS : ''}`}
                 >
                   {/* flex-wrap below sm: radio + job info share the first row,
                       level with the Job ID / Job Name line; the buttons wrap
@@ -818,13 +832,13 @@ export default function JobOpeningPickerList({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (proceedDisabled) return;
+                            if (proceedDisabled) { toast.error(proceedDisabledReason); return; }
                             onProceed();
                           }}
                           /* aria-disabled (not native `disabled`) so the
                              permission tooltip still shows on hover. */
                           aria-disabled={proceedDisabled || undefined}
-                          title={proceedDisabled ? 'You do not have permission to proceed' : undefined}
+                          title={proceedDisabled ? proceedDisabledReason : undefined}
                           className={`h-7 px-2.5 max-sm:flex-1 max-lg:h-9 max-lg:px-3 rounded-md transition-all text-xs font-medium flex items-center justify-center gap-1 whitespace-nowrap ${
                             proceedDisabled
                               ? 'bg-gray-200 text-gray-400 cursor-not-allowed dark:bg-slate-700 dark:text-slate-500'
@@ -964,6 +978,7 @@ export default function JobOpeningPickerList({
             description={showAllStatuses || excludeDraftsOnly
               ? (searchQuery ? 'No jobs found matching your search' : 'No jobs available')
               : (searchQuery ? 'No published jobs found matching your search' : 'No published jobs available')}
+            action={searchQuery ? { label: 'Clear search', variant: 'link', onClick: () => setSearchQuery('') } : undefined}
           />
         )}
       </div>

@@ -33,10 +33,9 @@ import { planTurnOff, withRequired } from '@/lib/permissions/permissionRules';
  *  shows as "Full access · N turned off". */
 export type AccessLevel = 'none' | 'view' | 'full';
 
-/** Levels an admin can pick in the role editor. "Partial" (view only) is NOT one of
- *  them: it only appears on an area that is exactly view-only (the system
- *  Viewer role). Such an area shows neither button selected; picking one
- *  changes it, leaving it keeps it Partial. */
+/** Levels every area offers in the role editor. "Partial" (view only) is added
+ *  by RoleAccessEditor only for areas with their own View codes (m.view not
+ *  all server-set); the others show a line saying view-only isn't available. */
 export const PICKABLE_LEVELS: AccessLevel[] = ['none', 'full'];
 
 /** The Viewer role can't be copied (user decision 2026-11-06): custom roles

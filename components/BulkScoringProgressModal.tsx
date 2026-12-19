@@ -11,6 +11,7 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { useAuth } from '@/components/providers/AuthProvider';
 import AppModal from '@/components/ui/app-modal';
 import { scoringService, type BatchScoringStatus } from '@/lib/services/scoringService';
@@ -26,6 +27,7 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { UnitsCost, UnitsNotice } from '@/components/ui/units';
+import { pollBackoffDelay, shouldStopPolling } from '@/lib/utils/pollBackoff';
 
 // Utility function to format date to IST (Asia/Kolkata timezone)
 function formatDateTimeIST(date: Date | string | undefined): { date: string; time: string } {
@@ -63,6 +65,8 @@ function loadJobCodes(ids: string[]) {
 export interface ScoringProgressItem {
   id: string;
   resumeId: string;  // Added: Resume ID for retry
+  /** The real ResumeScore id (from the batch status); what the retry endpoints take. */
+  scoreId?: string;
   candidateName: string;
   jobTitle: string;  // Added: Which job this scoring belongs to
   jobId: string;     // Added: Job identifier
@@ -227,15 +231,19 @@ export default function BulkScoringProgressModal({
     if (!batchId) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     const tick = async () => {
       try {
         const s = await scoringService.getBatchStatus(batchId);
         if (stopped) return;
+        failures = 0;
         setBatchStatus(s);
         onBatchStatusRef.current?.(s);
         if (s.queued > 0 || s.processing > 0) timer = setTimeout(tick, activePollMs);
-      } catch {
-        if (!stopped) timer = setTimeout(tick, 5000);
+      } catch (error) {
+        if (stopped) return;
+        failures += 1;
+        if (!shouldStopPolling(error, failures)) timer = setTimeout(tick, pollBackoffDelay(5000, failures - 1));
       }
     };
     void tick();
@@ -306,8 +314,9 @@ export default function BulkScoringProgressModal({
      scored, skipped) keep the host's state. */
   const batchItemByResume = new Map((batchStatus?.items || []).map(i => [i.resume_id, i]));
   const progressData: ScoringProgressItem[] = batchStatus
-    ? codedProgressData.map(item => {
-        const b = batchItemByResume.get(item.resumeId);
+    ? codedProgressData.map(base => {
+        const b = batchItemByResume.get(base.resumeId);
+        const item = b?.score_id && base.scoreId !== b.score_id ? { ...base, scoreId: b.score_id } : base;
         if (!b || item.status === 'Already Scored - Skipped') return item;
         const status = BATCH_ROW_STATUS[(b.status || '').toLowerCase()] ?? item.status;
         if (status === item.status && status !== 'Scored successfully') return item;
@@ -494,8 +503,13 @@ export default function BulkScoringProgressModal({
 
     setBulkRetrying(true);
     try {
-      const scoreIds = failedItems.map(item => item.id);
-      const response = await api.post('/api/v1/scoring/retry/bulk', {
+      const retryable = failedItems.filter(item => item.scoreId);
+      if (retryable.length === 0) {
+        toast.error('These resumes cannot be retried from here yet. Please refresh and try again.');
+        return;
+      }
+      const scoreIds = retryable.map(item => item.scoreId as string);
+      const response = await api.post('/scoring/retry/bulk', {
         score_ids: scoreIds,
         force: false
       });
@@ -506,7 +520,7 @@ export default function BulkScoringProgressModal({
       // Refresh the data by triggering individual retry callbacks if provided
       if (onRetryFailed) {
         for (const failedItem of failedItems) {
-          const resultItem = result.results.find((r: any) => r.score_id === failedItem.id);
+          const resultItem = result.results.find((r: any) => r.score_id === failedItem.scoreId);
           if (resultItem && resultItem.status === 'SUCCESS') {
             await onRetryFailed(failedItem);
           }
@@ -588,20 +602,33 @@ export default function BulkScoringProgressModal({
   const jobVersionOptions = Array.from(
     new Set(progressData.map(item => item.jobVersion).filter((v): v is number => v !== undefined))
   ).filter(isAllowedVersion).sort((a, b) => b - a);
-  const matchStatusOptions = (['Exact Match', 'Partial Match', 'No Match'] as const)
-    .filter(status => progressData.some(item => item.matchResult === status));
+  /* Every match status and every resume version (a resume keeps up to five,
+     as the duplicate-upload limit says), not only those in the rows so far:
+     a live run fills them in as it goes, and the choices shouldn't grow under
+     the recruiter. A choice with no rows yet simply shows an empty list. */
+  const matchStatusOptions = ['Exact Match', 'Partial Match', 'No Match'] as const;
   // The version the Resume Version column prints (v1 when absent).
   const resumeVersionOptions = Array.from(
-    new Set(progressData.map(item => item.resumeVersion ?? 1))
+    new Set([1, 2, 3, 4, 5, ...progressData.map(item => item.resumeVersion ?? 1)])
   ).sort((a, b) => a - b);
   const jobTitleOptions = Array.from(
     new Set(progressData.map(item => item.jobTitle).filter(Boolean))
   ).sort((a, b) => a.localeCompare(b));
+  /* Scored From / To only when the rows were scored on more than one day (in
+     IST, as the Scored column prints them) — a job's View Progress over time.
+     A single run is scored within one day, where a range has nothing to
+     narrow and would only hide the rows still waiting. While hidden, a range
+     saved from an earlier view is ignored, not erased. */
+  const showScoredDateRange = new Set(
+    progressData.flatMap(item => (item.scoredDateTime ? [formatDateTimeIST(item.scoredDateTime).date] : [])),
+  ).size > 1;
+  const activeScoredFrom = showScoredDateRange ? scoredFrom : '';
+  const activeScoredTo = showScoredDateRange ? scoredTo : '';
   const activeExtraFilterCount =
     (scoredByFilter !== 'all' ? 1 : 0) +
     (jobVersionFilter !== 'all' ? 1 : 0) +
-    (scoredFrom !== '' ? 1 : 0) +
-    (scoredTo !== '' ? 1 : 0) +
+    (activeScoredFrom !== '' ? 1 : 0) +
+    (activeScoredTo !== '' ? 1 : 0) +
     (matchStatusFilter !== 'all' ? 1 : 0) +
     (resumeVersionFilter !== 'all' ? 1 : 0) +
     (jobCodeFilter.trim() !== '' ? 1 : 0) +
@@ -625,8 +652,8 @@ export default function BulkScoringProgressModal({
     sourceFilter !== 'all' && { key: 'source', label: 'Source', value: SOURCE_CHIP_LABELS[sourceFilter] ?? sourceFilter, onRemove: () => setSourceFilter('all') },
     scoredByFilter !== 'all' && { key: 'scoredBy', label: 'Scored By', value: scoredByFilter, onRemove: () => setScoredByFilter('all') },
     jobVersionFilter !== 'all' && { key: 'jobVersion', label: 'Job Version', value: `v${jobVersionFilter}`, onRemove: () => setJobVersionFilter('all') },
-    scoredFrom !== '' && { key: 'scoredFrom', label: 'Scored From', value: formatChipDate(scoredFrom), onRemove: () => setScoredFrom('') },
-    scoredTo !== '' && { key: 'scoredTo', label: 'Scored To', value: formatChipDate(scoredTo), onRemove: () => setScoredTo('') },
+    activeScoredFrom !== '' && { key: 'scoredFrom', label: 'Scored From', value: formatChipDate(activeScoredFrom), onRemove: () => setScoredFrom('') },
+    activeScoredTo !== '' && { key: 'scoredTo', label: 'Scored To', value: formatChipDate(activeScoredTo), onRemove: () => setScoredTo('') },
     matchStatusFilter !== 'all' && { key: 'matchStatus', label: 'Match Status', value: matchStatusFilter, onRemove: () => setMatchStatusFilter('all') },
     resumeVersionFilter !== 'all' && { key: 'resumeVersion', label: 'Resume Version', value: `v${resumeVersionFilter}`, onRemove: () => setResumeVersionFilter('all') },
     jobCodeFilter.trim() !== '' && { key: 'jobCode', label: 'Job ID', value: jobCodeFilter.trim(), onRemove: () => setJobCodeFilter('') },
@@ -676,8 +703,8 @@ export default function BulkScoringProgressModal({
        hasn't been scored yet has no date, so it drops out once a range is
        set. */
     const scoredAt = item.scoredDateTime ? item.scoredDateTime.getTime() : null;
-    const fromTime = scoredFrom ? new Date(scoredFrom + 'T00:00:00').getTime() : null;
-    const toTime = scoredTo ? new Date(scoredTo + 'T23:59:59.999').getTime() : null;
+    const fromTime = activeScoredFrom ? new Date(activeScoredFrom + 'T00:00:00').getTime() : null;
+    const toTime = activeScoredTo ? new Date(activeScoredTo + 'T23:59:59.999').getTime() : null;
     const matchesScoredDate =
       (fromTime === null && toTime === null) ||
       (scoredAt !== null &&
@@ -1167,8 +1194,9 @@ export default function BulkScoringProgressModal({
             )}
           </div>
 
-          {/* Bulk Retry Button (hosts without a batch) */}
-          {!batchId && filterByJobId && onRetryFailed && failedCount > 0 && (
+          {/* Bulk Retry Button (hosts without a batch). Retries by score id,
+              so it works for a popup spanning several job versions too. */}
+          {!batchId && onRetryFailed && failedCount > 0 && (
             <div className="mt-3 flex justify-end">
               <Button
                 variant="primary"
@@ -1296,12 +1324,24 @@ export default function BulkScoringProgressModal({
                closing without Apply drops it. Each select appears only when
                the rows carry that field. */
             onFiltersOpenChange={(open) => {
-              if (open) setMoreDraft({ scoredBy: scoredByFilter, jobVersion: jobVersionFilter, scoredFrom, scoredTo, matchStatus: matchStatusFilter, resumeVersion: resumeVersionFilter, jobCode: jobCodeFilter, jobTitle: jobTitleFilter });
+              if (open) setMoreDraft({ scoredBy: scoredByFilter, jobVersion: jobVersionFilter, scoredFrom: activeScoredFrom, scoredTo: activeScoredTo, matchStatus: matchStatusFilter, resumeVersion: resumeVersionFilter, jobCode: jobCodeFilter, jobTitle: jobTitleFilter });
               setShowMoreFilters(open);
             }}
             filtersPopover={
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
+                  {showScoredDateRange && (
+                  <FilterRangeRow>
+                  <div>
+                    <label className="block tf-label mb-1.5">Scored From</label>
+                    <DateField value={moreDraft.scoredFrom} max={moreDraft.scoredTo || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredFrom: v }))} />
+                  </div>
+                  <div>
+                    <label className="block tf-label mb-1.5">Scored To</label>
+                    <DateField value={moreDraft.scoredTo} min={moreDraft.scoredFrom || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredTo: v }))} />
+                  </div>
+                  </FilterRangeRow>
+                  )}
                   {/* Job ID / Job Title — only with their columns (rows spanning several jobs). */}
                   {showJobIdTitleColumns && (
                     <div>
@@ -1383,14 +1423,6 @@ export default function BulkScoringProgressModal({
                       searchPlaceholder="Search version..."
                       ariaLabel="Filter by resume version"
                     />
-                  </div>
-                  <div>
-                    <label className="block tf-label mb-1.5">Scored From</label>
-                    <DateField value={moreDraft.scoredFrom} max={moreDraft.scoredTo || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredFrom: v }))} />
-                  </div>
-                  <div>
-                    <label className="block tf-label mb-1.5">Scored To</label>
-                    <DateField value={moreDraft.scoredTo} min={moreDraft.scoredFrom || undefined} onChange={(v) => setMoreDraft(d => ({ ...d, scoredTo: v }))} />
                   </div>
                 </div>
                 {/* Active filter tags as the popup's last line — phones / tablets only. */}
@@ -1679,7 +1711,7 @@ export default function BulkScoringProgressModal({
                         <td className="tf-td whitespace-nowrap">
                           <span className={`${TABLE_BADGE} bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700`}>
                             {item.source === 'Internal DB' ? <Database className="w-3 h-3" /> : <FolderOpen className="w-3 h-3" />}
-                            {item.source}
+                            {item.source === 'Internal DB' ? 'Shared Database' : item.source}
                           </span>
                         </td>
                         <td className="tf-td whitespace-nowrap">
@@ -1818,7 +1850,7 @@ export default function BulkScoringProgressModal({
                       <dt className="text-gray-500 dark:text-slate-500">Source</dt>
                       <dd className="inline-flex items-center gap-1 min-w-0 text-gray-900 dark:text-slate-100">
                         {item.source === 'Internal DB' ? <Database className="w-3 h-3 flex-shrink-0" /> : <FolderOpen className="w-3 h-3 flex-shrink-0" />}
-                        <span className="[overflow-wrap:anywhere]">{item.source}</span>
+                        <span className="[overflow-wrap:anywhere]">{item.source === 'Internal DB' ? 'Shared Database' : item.source}</span>
                       </dd>
                       <dt className="text-gray-500 dark:text-slate-500">Version</dt>
                       <dd className="text-gray-900 dark:text-slate-100">Resume v{item.resumeVersion ?? 1}</dd>

@@ -115,7 +115,7 @@ export default function QuotaUsageCard({
 
               <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden">
                 <div
-                  className={`h-full transition-all ${getProgressColor(percentageUsed)}`}
+                  className={`animate-bar-grow origin-left motion-reduce:animate-none h-full transition-all ${getProgressColor(percentageUsed)}`}
                   style={{ width: `${Math.min(percentageUsed, 100)}%` }}
                 />
               </div>

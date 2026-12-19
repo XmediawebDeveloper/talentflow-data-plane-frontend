@@ -1,6 +1,6 @@
 'use client';
 
-import { X, Database, FolderOpen, Search, Loader2, ClipboardList, Upload, ChevronDown, ChevronRight, FolderInput, FolderRoot, Download, Archive, ArchiveRestore, Trash2 } from 'lucide-react';
+import { X, Database, FolderOpen, Search, Loader2, ClipboardList, Upload, ChevronDown, ChevronRight, FolderInput, Download, Archive, ArchiveRestore, Trash2 } from 'lucide-react';
 import { SelectAllMenu } from '@/components/ui/select-all-menu';
 import { RESUME_TAB_LABEL } from '@/lib/constants/resumePools';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
@@ -15,7 +15,10 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { resumeService, folderService, archiveResumeToArchivedFolder, unarchiveResumesToPreviousFolder, Resume, Folder as FolderType } from '@/lib/services/resumeService';
 import type { Folder as TableFolder } from '@/lib/types/types';
 import ResumeTable from './ResumeTable';
-import DeleteResumeDialog, { type DeleteResumeVersionTarget } from '@/components/resumes/DeleteResumeDialog';
+import MoveToFolderList from '@/components/resumes/MoveToFolderList';
+import { MAX_FOLDER_DEPTH } from '@/components/FolderTree';
+import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
+import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
 import FolderTree, { FOLDER_NAME_MAX_LENGTH } from './FolderTree';
 import NoResumesEmptyState from '@/components/resumes/NoResumesEmptyState';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
@@ -40,6 +43,7 @@ import { canDownloadResume, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/r
 import ResumeBulkConfirmModal, { type ResumeBulkConfirmKind } from '@/components/resumes/ResumeBulkConfirmModal';
 import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permissions/resumeDelete';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import { IconButton } from '@/components/ui/icon-button';
 
 // Folder-tree pane sizing. Kept in step with FolderTree's own clamp
@@ -76,6 +80,8 @@ interface ProgressItem {
   resumeId: string;
   resumeVersion?: number;
   candidateName: string;
+  /** The tab the resume was picked from (the context's value for Shared Database is 'Internal DB'). */
+  source: 'My Resumes' | 'Internal DB';
   status: 'queued' | 'processing' | 'completed' | 'failed' | 'already_scored';
   score?: number;
   // Resume Match Rating Mechanism (client doc, Sept 2026): the 0-10 Overall
@@ -209,7 +215,7 @@ export default function SelectSourceModal({
   /* Row-action permissions — the same expressions the My Resumes page uses to
      gate its ⋮ menu, so the popup offers a user exactly the actions that page
      would. */
-  const canUpdateMyResumes = isTenantAdmin || hasPermissionCode('my_resumes:update');
+  const canUpdateMyResumes = isTenantAdmin || hasPermissionCode('my_resumes:update') || hasPermissionCode('my_resumes:upload');
   const canDeleteMyResumes = canDeleteResumes(isTenantAdmin);
   const canArchiveMyResumes = isTenantAdmin || hasPermissionCode('my_resumes:archive');
   const canDownloadMine = canDownloadResume({ isTenantAdmin, hasPermissionCode, own: true });
@@ -235,6 +241,9 @@ export default function SelectSourceModal({
   );
   resumes.forEach(r => seenRows.set(r.id, r));
   const rowOf = (id: string): Resume | undefined => seenRows.get(id);
+  /* The tab each row was loaded from, so a scoring run labels every resume
+     with its own source rather than the tab open at submit. */
+  const [rowTabs] = useState<Map<string, 'my-resumes' | 'internal-db'>>(() => new Map());
   const [folders, setFolders] = useState<FolderType[]>([]);
   /* The folder list has been read once. Until then the folder pane shows a
      skeleton — an empty FolderTree flashed its empty-folder icons and then
@@ -305,6 +314,9 @@ export default function SelectSourceModal({
   const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
   /* The scoring batch behind the progress popup (Cancel / Retry act on it). */
   const [progressBatchId, setProgressBatchId] = useState<string | undefined>(undefined);
+  /* A run in the shared context that this popup started: its job, or its batch. */
+  const ownsJob = (id: string) => id === jobId
+    || (!!progressBatchId && (id === progressBatchId || activeScoringJobs.find(job => job.jobId === id)?.batchId === progressBatchId));
   const [scoringStats, setScoringStats] = useState({ queued: 0, processing: 0, completed: 0, failed: 0 });
 
   // Minimized state for the bulk-scoring progress popup. Kept here (not inside
@@ -332,15 +344,27 @@ export default function SelectSourceModal({
          made the stored "callback" a function that RETURNS this restore
          function instead of one that RUNS it, so calling it from the
          global widget silently did nothing. */
-      setOnRestorePanel(() => {
+      /* Only this popup's own run: another run clicked in the widget opens
+         its own popup there (return false). */
+      setOnRestorePanel((clickedJobId) => {
+        if (!ownsJob(clickedJobId)) return false;
         setIsBulkProgressMinimized(false);
         setMinimized(false);
+        return true;
       });
     } else {
       setOnRestorePanel(undefined);
     }
     return () => setOnRestorePanel(undefined);
-  }, [showProgressModal, isBulkProgressMinimized, setOnRestorePanel, setMinimized]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showProgressModal, isBulkProgressMinimized, setOnRestorePanel, setMinimized, jobId, progressBatchId, activeScoringJobs]);
+
+  /* Only the newest load for the tab on screen may apply its rows: switching
+     tabs mid-request otherwise let one tab's late answer fill the other.
+     Synced before the fetch effect below runs. */
+  const fetchSeq = useRef(0);
+  const activeTabRef = useRef(activeTab);
+  useEffect(() => { activeTabRef.current = activeTab; }, [activeTab]);
 
   // Fetch resumes and folders on mount and tab change
   useEffect(() => {
@@ -378,52 +402,55 @@ export default function SelectSourceModal({
 
   type FolderListResult = { data?: Awaited<ReturnType<typeof folderService.list>>; error?: unknown; failed: boolean };
   const fetchData = async () => {
+    const tab = activeTab;
+    // A retry / refresh kept from before a tab switch: that tab is gone.
+    if (activeTabRef.current !== tab) return;
+    const seq = ++fetchSeq.current;
+    const stale = () => seq !== fetchSeq.current || activeTabRef.current !== tab;
     setLoading(true);
     /* Folders (My Resumes tab only) start WITH the resume list rather than
        after it — they don't depend on it, and the serial wait added a full
        round trip to opening the popup. Applied at the same point as before
        (after the resumes land, skipped if they fail), so the result is the
        same; only the wait is gone. Settles to a tagged result, never throws. */
-    const foldersPromise = activeTab === 'my-resumes'
+    const foldersPromise = tab === 'my-resumes'
       ? folderService.list().then<FolderListResult, FolderListResult>(
           (data) => ({ data, failed: false }),
           (error: unknown) => ({ error, failed: true }),
         )
       : null;
     try {
-      // Fetch resumes based on active tab (include archived so they show as disabled)
-      const resumeResponse = await resumeService.list({
-        source: activeTab,
-        page_size: 100,
-        include_archived: true
-      });
-      setResumes(resumeResponse.items || []);
+      // Fetch resumes based on active tab (include archived so they show as disabled).
+      /* Every page, not just the first 100: the list, search, folders and
+         Select All all filter this array. Page 1 gives the total; the rest
+         are read in parallel. */
+      const PAGE_SIZE = 100;
+      const params = { source: tab, page_size: PAGE_SIZE, include_archived: true };
+      const resumeResponse = await resumeService.list({ ...params, page: 1 });
+      const pageCount = Math.ceil((resumeResponse.total ?? 0) / PAGE_SIZE);
+      const rest = pageCount > 1
+        ? await Promise.all(
+            Array.from({ length: pageCount - 1 }, (_, i) => resumeService.list({ ...params, page: i + 2 })),
+          )
+        : [];
+      if (stale()) return;
+      const items = [resumeResponse, ...rest].flatMap(r => r.items || []);
+      items.forEach(r => rowTabs.set(r.id, tab));
+      setResumes(items);
 
       /* The list we just loaded is the freshest count this tab has. */
       const loadedTotal = resumeResponse.total ?? (resumeResponse.items || []).length;
       // My Resumes' badge counts active resumes only (see refreshTabCounts);
       // this list includes archived ones, so it is not that number.
-      if (activeTab === 'my-resumes') refreshTabCounts();
+      if (tab === 'my-resumes') refreshTabCounts();
       else setTabCounts(prev => ({ ...prev, internalDb: loadedTotal }));
 
       if (foldersPromise) {
         try {
           const folderResult = await foldersPromise;
+          if (stale()) return;
           if (folderResult.failed) throw folderResult.error;
           const folderData = folderResult.data;
-          console.log('[SelectSourceModal] Fetched folders:', folderData);
-          console.log('[SelectSourceModal] Folders count:', folderData?.length || 0);
-
-          // Log each folder's details
-          folderData?.forEach((folder, index) => {
-            console.log(`[SelectSourceModal] Folder ${index + 1}:`, {
-              id: folder.id,
-              name: folder.name,
-              parent_id: folder.parent_id,
-              resume_count: folder.resume_count
-            });
-          });
-
           setFolders(flattenFolders(folderData || []));
         } catch (e) {
           console.error('Failed to fetch folders:', e);
@@ -433,26 +460,15 @@ export default function SelectSourceModal({
         }
       }
     } catch (error) {
+      if (stale()) return;
       console.error('Failed to fetch resumes:', error);
       showErrorToast(error, "Couldn't load resumes", { id: 'select-source-load', retry: fetchData });
       setResumes([]);
       setFoldersLoaded(true);
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   };
-
-  // Set a timeout to stop loading if API is too slow
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      if (loading) {
-        setLoading(false);
-        console.warn('Resume fetch timed out');
-      }
-    }, 10000);
-
-    return () => clearTimeout(timeoutId);
-  }, [loading]);
 
   const getFilteredResumes = () => {
     let filtered = resumes;
@@ -621,17 +637,20 @@ export default function SelectSourceModal({
      identically in both places. */
   const [previewResume, setPreviewResume] = useState<{ id: string; name: string; fileName?: string } | null>(null);
 
-  const handleArchiveResume = async (resumeId: string) => {
+  // `version`: one version picked in the Archive popup — only it is archived
+  // and the row stays (another version becomes the latest), as Delete does.
+  const handleArchiveResume = async (resumeId: string, versions?: ArchiveResumeVersionTarget[]) => {
     try {
       // Same destination as My Resumes: flagged AND filed into the one
       // Archived Resumes folder, not left in its folder with just the flag.
-      await archiveResumeToArchivedFolder(resumeId, rowOf(resumeId)?.folder_id);
+      if (versions?.length) await archiveResumeVersions(versions, rowOf(resumeId)?.folder_id);
+      else await archiveResumeToArchivedFolder(resumeId, rowOf(resumeId)?.folder_id, undefined, { onlyThisVersion: false });
       setSelectedResumes(prev => prev.filter(id => id !== resumeId));
-      toast.success('Resume archived');
+      toast.success(versions?.length ? `${versionsLabel(versions)} archived` : 'Resume archived');
       await fetchData();
       refreshTabCounts();
     } catch (error: any) {
-      showErrorToast(error, "Couldn't archive the resume");
+      showErrorToast(error, versions?.length ? `Couldn't archive ${versionsLabel(versions).toLowerCase()}` : "Couldn't archive the resume");
     }
   };
 
@@ -672,20 +691,20 @@ export default function SelectSourceModal({
     }
   };
 
-  const handleConfirmDeleteResume = async (version?: DeleteResumeVersionTarget) => {
+  const handleConfirmDeleteResume = async (versions?: DeleteResumeVersionTarget[]) => {
     if (!deleteResumeTarget) return;
     const { ids } = deleteResumeTarget;
     setDeleteResumeTarget(null);
-    if (version) {
-      // Just one version: the candidate stays, another version becomes the latest.
+    if (versions?.length) {
+      // Some versions: the candidate stays, another version becomes the latest.
       try {
-        await resumeService.delete(version.id, { onlyThisVersion: true });
+        await deleteResumeVersions(versions);
         dropFromSelections(ids);
-        toast.success(`Version ${version.version} deleted`);
+        toast.success(`${versionsLabel(versions)} deleted`);
         await fetchData();
         refreshTabCounts();
       } catch (error: any) {
-        showErrorToast(error, `Couldn't delete version ${version.version}`);
+        showErrorToast(error, `Couldn't delete ${versionsLabel(versions).toLowerCase()}`);
       }
       return;
     }
@@ -724,7 +743,7 @@ export default function SelectSourceModal({
   };
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  const handleBulkMove = async (folderId: string) => {
+  const handleBulkMove = async (folderId: string, folderName?: string) => {
     const ids = [...actionIds];
     if (!ids.length || bulkBusy) return;
     setBulkBusy(true);
@@ -733,7 +752,7 @@ export default function SelectSourceModal({
       const done = ids.filter((_, i) => results[i].status === 'fulfilled');
       const failedCount = ids.length - done.length;
       if (done.length) {
-        const target = folders.find(f => f.id === folderId)?.name || 'folder';
+        const target = folderName || folders.find(f => f.id === folderId)?.name || 'folder';
         toast.success(`${done.length} resume${done.length === 1 ? '' : 's'} moved to ${target}`);
         dropFromSelections(done);
         await fetchData();
@@ -752,6 +771,19 @@ export default function SelectSourceModal({
   /* Archive and multi-resume Download confirm in the My Resumes design
      (ResumeBulkConfirmModal) before running. */
   const [bulkConfirm, setBulkConfirm] = useState<ResumeBulkConfirmKind | null>(null);
+
+  /* Archive Selected with exactly one resume ticked opens the same Archive
+     popup as the row ⋮ menu (version picker included), as Delete does for one
+     resume; several ticked keep the bulk confirm below. */
+  const [archiveOne, setArchiveOne] = useState<{ id: string; name: string } | null>(null);
+  const openArchiveForSelection = () => {
+    if (actionIds.length === 1) {
+      const r = rowOf(actionIds[0]);
+      setArchiveOne({ id: actionIds[0], name: r?.candidate_name || r?.file_name || 'this resume' });
+      return;
+    }
+    setBulkConfirm('archive');
+  };
 
   const handleBulkArchive = async () => {
     const ids = [...actionIds];
@@ -867,8 +899,24 @@ export default function SelectSourceModal({
         setShowMoveList(false);
       }
     };
+    /* Escape closes just the menu. Capture phase, ahead of ModalA11y's window
+       listener, and marked handled (defaultPrevented) so it leaves the popup —
+       and the selection — alone. */
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setShowActionsMenu(false);
+      setShowMoveList(false);
+      // Focus was on an item that is about to go: back to the Actions button.
+      if (actionsMenuRef.current?.contains(document.activeElement)) actionsMenuRef.current.querySelector('button')?.focus();
+    };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey, true);
+    };
   }, [showActionsMenu]);
   // Nothing ticked → nothing to act on: close the menu.
   useEffect(() => {
@@ -995,11 +1043,15 @@ export default function SelectSourceModal({
     onScoringFinished?.();
   };
 
-  const handleSubmitForScoring = async (reviewedIds?: string[], reviewedVersions?: (number | undefined)[]) => {
+  const submitInFlightRef = useRef(false);
+
+  const handleSubmitForScoring = async (reviewedIds?: string[], reviewedVersions?: (number | undefined)[], reviewedRowIds?: string[]) => {
+    if (submitInFlightRef.current) return;
     // From the review step: the resumes still ticked, each on its chosen version.
     const idsToScore = reviewedIds ?? selectedResumes;
     if (idsToScore.length === 0) return;
 
+    submitInFlightRef.current = true;
     let resumesToScore = [...idsToScore];
     setSubmitting(true);
 
@@ -1010,16 +1062,22 @@ export default function SelectSourceModal({
          rule) and starts the batch — it used to be three serial round trips. */
       const response = await scoringService.startBulkScoringAsync(jobId, resumesToScore, { skipExisting: true, validateUnits: true });
 
-      // Already-scored resumes: the same toasts the separate check showed.
+      // Already-scored resumes: a short count, the names (with scores) only for a few.
       if ((response.existing_count ?? 0) > 0 && response.existing_scores) {
-        const alreadyScoredNames = response.existing_scores
-          .map(s => `${s.candidate_name} (${formatOverallScore(s.overall_rating_10, s.overall_score)})`)
-          .join(', ');
+        const existingCount = response.existing_count ?? response.existing_scores.length;
+        const resumesWord = existingCount === 1 ? 'resume was' : 'resumes were';
+        const alreadyScoredNames = existingCount <= 3
+          ? response.existing_scores
+            .map(s => `${s.candidate_name} (${formatOverallScore(s.overall_rating_10, s.overall_score)})`)
+            .join(', ')
+          : undefined;
 
         if (response.new_count === 0) {
           toast.error(
-            `All ${response.existing_count} resume(s) already scored for "${response.jd_title}": ${alreadyScoredNames}`,
-            { duration: 6000 }
+            existingCount === 1
+              ? `This resume was already scored for "${response.jd_title}"`
+              : `All ${existingCount} resumes were already scored for "${response.jd_title}"`,
+            { duration: 6000, description: alreadyScoredNames }
           );
           setSubmitting(false);
           return;
@@ -1027,8 +1085,8 @@ export default function SelectSourceModal({
 
         // SOME already scored - warn and filter them out
         toast.warning(
-          `${response.existing_count} resume(s) already scored and will be skipped: ${alreadyScoredNames}`,
-          { duration: 5000 }
+          `${existingCount} ${resumesWord} already scored for this job and will be skipped`,
+          { duration: 5000, description: alreadyScoredNames }
         );
         const existingIds = new Set(response.existing_scores.map(s => s.resume_id));
         resumesToScore = resumesToScore.filter(id => !existingIds.has(id));
@@ -1044,13 +1102,18 @@ export default function SelectSourceModal({
 
       // Build resume items for progress display. The version is the one picked
       // in the review step (parallel to `reviewedIds`), else the row's own.
+      // An older version is submitted under its own id: name and source come
+      // from the row it was picked on (`reviewedRowIds`, parallel too).
       const resumeItems = resumesToScore.map(resumeId => {
-        const resume = rowOf(resumeId);
         const reviewedIndex = reviewedIds ? reviewedIds.indexOf(resumeId) : -1;
+        const rowId = (reviewedIndex >= 0 ? reviewedRowIds?.[reviewedIndex] : undefined) ?? resumeId;
+        const resume = rowOf(resumeId) ?? rowOf(rowId);
+        const tab = rowTabs.get(rowId) ?? rowTabs.get(resumeId) ?? activeTab;
         return {
           resumeId,
           candidateName: resume?.candidate_name || 'Unknown',
           resumeVersion: (reviewedIndex >= 0 ? reviewedVersions?.[reviewedIndex] : undefined) ?? resume?.version,
+          source: (tab === 'my-resumes' ? 'My Resumes' : 'Internal DB') as ProgressItem['source'],
         };
       });
 
@@ -1058,6 +1121,7 @@ export default function SelectSourceModal({
         resumeId: item.resumeId,
         resumeVersion: item.resumeVersion,
         candidateName: item.candidateName,
+        source: item.source,
         status: 'queued' as const,
       }));
       setProgressItems(initialItems);
@@ -1072,7 +1136,7 @@ export default function SelectSourceModal({
         candidateName: item.candidateName,
         jobTitle: jobTitle,
         jobId: jobId,
-        source: (activeTab === 'my-resumes' ? 'My Resumes' : 'Internal DB') as 'My Resumes' | 'Internal DB',
+        source: item.source,
       }));
       const batchId = response.batch_id;
       setProgressBatchId(batchId);
@@ -1084,6 +1148,8 @@ export default function SelectSourceModal({
       console.error('Failed to start scoring:', error);
       showErrorToast(error, "Couldn't start scoring");
       setSubmitting(false);
+    } finally {
+      submitInFlightRef.current = false;
     }
   };
 
@@ -1119,13 +1185,20 @@ export default function SelectSourceModal({
     }
   };
 
+  // This popup's run in the corner widget: keyed by the job, or by the batch
+  // when the server sync picked it up first.
+  const clearOwnJobs = () => {
+    activeScoringJobs
+      .filter(job => ownsJob(job.jobId))
+      .forEach(job => clearJob(job.jobId));
+  };
+
   const handleCloseProgress = () => {
     if (submitting) return;
-    /* Closing is a dismissal: take the corner widget with it, or the X looks
-       like it did nothing. Every job goes, not just the settled ones —
-       keeping a running one behind left the floating button on screen after
-       the X that was meant to remove it. */
-    activeScoringJobs.forEach(job => clearJob(job.jobId));
+    /* Closing is a dismissal: take this run's corner-widget card with it, or
+       the X looks like it did nothing — running or settled. Only this popup's
+       own run: other runs in the widget are still going and stay. */
+    clearOwnJobs();
     if (onScoringComplete) {
       /* The page unmounts this modal once it has the results view ready. The
          popup is deliberately NOT hidden first: on the Resume Scoring page the
@@ -1179,7 +1252,35 @@ export default function SelectSourceModal({
     }
   };
 
-  const handleCreateFolder = async (name: string, parentId?: string) => {
+  /* Delete from a folder's (+) menu — the Resume Database page's dialog
+     (move the resumes to the parent / root, or delete them). Afterwards the
+     folders and the list are read again; resumes deleted with the folder
+     leave the scoring selection. */
+  const [deleteFolderTarget, setDeleteFolderTarget] = useState<DeleteFolderTarget | null>(null);
+  const rootFolderId = folders.find(f => f.name.toLowerCase() === 'root' && !f.parent_id)?.id ?? null;
+  const handleDeleteFolder = (id: string) => {
+    const target = folders.find(f => f.id === id);
+    if (!target) return;
+    const parent = target.parent_id ? folders.find(f => f.id === target.parent_id) : undefined;
+    setDeleteFolderTarget({ id, name: target.name, parentId: parent?.id ?? null, parentName: parent?.name ?? null });
+  };
+  const handleFolderDeleted = (result: { deleted_resumes: number }, folderId: string) => {
+    const gone = new Set([folderId]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const f of folders) if (f.parent_id && gone.has(f.parent_id) && !gone.has(f.id)) { gone.add(f.id); grew = true; }
+    }
+    if (result.deleted_resumes > 0) {
+      const deletedIds = resumes.filter(r => r.folder_id && gone.has(r.folder_id)).map(r => r.id);
+      setSelectedResumes(prev => prev.filter(id => !deletedIds.includes(id)));
+    }
+    if (gone.has(selectedFolder)) setSelectedFolder(rootFolderId || 'all');
+    fetchData();
+  };
+
+  /** Resolves to the new folder's id once made, else undefined (a toast says why). */
+  const handleCreateFolder = async (name: string, parentId?: string): Promise<string | undefined> => {
     try {
       if (/<[^>]+>/.test(name) || /javascript:|data:|vbscript:/i.test(name)) {
         toast.error('Folder name must not contain HTML or script content');
@@ -1202,13 +1303,39 @@ export default function SelectSourceModal({
         toast.error(`Folder "${name}" already exists`);
         return;
       }
-      await folderService.create(name, parentId);
+      const created = await folderService.create(name, parentId);
       const folderData = await folderService.list();
       setFolders(flattenFolders(folderData || []));
       toast.success('Folder created');
+      return created?.id;
     } catch (error: any) {
       showErrorToast(error, "Couldn't create the folder");
     }
+  };
+
+  /* Actions → Move to Folder → New folder / a folder's "+": made (same checks
+     as the folder tree's own create), then the ticked resumes moved in — as
+     on the Resume Database page. A subfolder stays within the depth limit. */
+  const folderDepth = (id: string): number => {
+    let depth = 0;
+    let cur = folders.find(f => f.id === id);
+    while (cur && depth <= MAX_FOLDER_DEPTH) {
+      depth += 1;
+      const parent = cur.parent_id;
+      cur = parent ? folders.find(f => f.id === parent) : undefined;
+    }
+    return depth;
+  };
+  const canCreateSubfolderIn = (id: string) => folderDepth(id) < MAX_FOLDER_DEPTH;
+  const handleCreateFolderAndMove = async (name: string, parentId?: string): Promise<boolean> => {
+    if (parentId && !canCreateSubfolderIn(parentId)) {
+      toast.error(`Maximum folder depth reached (${MAX_FOLDER_DEPTH} levels)`);
+      return false;
+    }
+    const folderId = await handleCreateFolder(name, parentId);
+    if (!folderId) return false;
+    await handleBulkMove(folderId, name);
+    return true;
   };
 
 
@@ -1278,7 +1405,7 @@ export default function SelectSourceModal({
                   title={versionPickerOpen ? 'Hide version history' : 'Choose the job version to score against'}
                 >
                   {versionPickerOpen ? 'Hide Versions' : 'View Versions'}
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${versionPickerOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 motion-reduce:transition-none ${versionPickerOpen ? 'rotate-180' : ''}`} />
                 </button>
               )}
             </div>
@@ -1340,7 +1467,7 @@ export default function SelectSourceModal({
                 title={!allowed ? lockedTitle : undefined}
                 className={`inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-sm transition-colors sm:h-9 sm:gap-2 sm:px-4 sm:whitespace-nowrap ${
                   !allowed
-                    ? 'font-medium text-gray-400 cursor-not-allowed opacity-60 dark:text-slate-500'
+                    ? 'font-medium text-gray-500 cursor-not-allowed opacity-60 dark:text-slate-500'
                     : activeTab === tab
                       ? 'bg-slate-100 font-semibold text-brand-blue shadow-sm ring-1 ring-brand-blue/30 dark:bg-slate-800'
                       : 'font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-100 dark:hover:bg-slate-800'
@@ -1434,7 +1561,8 @@ export default function SelectSourceModal({
                   setSelectedFolder(folderId);
                   openUploadToFolder(folderId, true);
                 }}
-                hideDeleteFolder
+                onDeleteFolder={handleDeleteFolder}
+                canDeleteFolder={canDeleteMyResumes}
                 resumes={[]}
                 width={sidebarWidth}
                 onWidthChange={handleSidebarWidthChange}
@@ -1534,13 +1662,13 @@ export default function SelectSourceModal({
                         onClick={() => { setShowActionsMenu(v => !v); setShowMoveList(false); }}
                         aria-label={`Actions for ${actionIds.length} selected`}
                         aria-expanded={showActionsMenu}
-                        className={`relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 shadow-sm animate-in fade-in zoom-in-95 duration-300 ${showActionsMenu ? 'bg-gray-200' : ''}`}
+                        className={`relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 shadow-sm animate-in fade-in zoom-in-95 duration-300 motion-reduce:animate-none ${showActionsMenu ? 'bg-gray-200' : ''}`}
                       >
                         <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
-                          <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
+                          <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4] motion-reduce:animate-none" />
                           <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
                         </span>
-                        {bulkBusy || unarchiving ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                        {bulkBusy || unarchiving ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : null}
                         Actions<span className="max-sm:hidden"> ({actionIds.length})</span>
                         <ChevronDown className="w-4 h-4" />
                       </button>
@@ -1550,7 +1678,7 @@ export default function SelectSourceModal({
                         const item = (enabled: boolean, danger = false) =>
                           `w-full px-3 py-2 text-left text-sm flex items-center gap-2 ${
                             !enabled
-                              ? 'text-gray-400 cursor-not-allowed opacity-60'
+                              ? 'text-gray-500 cursor-not-allowed opacity-60'
                               : danger ? 'text-destructive hover:bg-destructive-subtle' : 'text-gray-700 hover:bg-gray-50'
                           }`;
                         const mine = activeTab === 'my-resumes';
@@ -1570,30 +1698,17 @@ export default function SelectSourceModal({
                                   {/* Icon colours: My Resumes' folder picker / row ⋮ menu. */}
                                   <FolderInput className={`w-4 h-4 ${canMoveMyResumes && !busy ? 'text-brand-orange' : ''}`} />
                                   <span className="flex-1">Move to Folder</span>
-                                  <ChevronRight className={`w-4 h-4 transition-transform ${showMoveList ? 'rotate-90' : ''}`} />
+                                  <ChevronRight className={`w-4 h-4 transition-transform motion-reduce:transition-none ${showMoveList ? 'rotate-90' : ''}`} />
                                 </button>
                                 {showMoveList && (
-                                  <div className="max-h-56 overflow-y-auto border-y border-gray-100 dark:border-slate-700/60 bg-gray-50/60 dark:bg-slate-800/40 py-1">
-                                    {moveTargets.length === 0 ? (
-                                      <p className="px-3 py-2 tf-meta">No other folders</p>
-                                    ) : moveTargets.map(f => (
-                                      <button
-                                        key={f.id}
-                                        type="button"
-                                        onClick={() => { closeActionsMenu(); void handleBulkMove(f.id); }}
-                                        className="w-full py-1.5 pr-3 text-left text-sm text-foreground hover:bg-accent/50 transition-colors flex items-center gap-2"
-                                        style={{ paddingLeft: `${1.75 + Math.min(f.depth, 3) * 0.75}rem` }}
-                                        title={f.name}
-                                      >
-                                        {/* Same as My Resumes' Move to Folder list: Root cyan, folders orange, count muted. */}
-                                        {f.isRoot
-                                          ? <FolderRoot className="w-4 h-4 shrink-0 text-brand-cyan" />
-                                          : <FolderInput className="w-4 h-4 shrink-0 text-brand-orange" />}
-                                        <span className="truncate flex-1">{f.name}</span>
-                                        <span className="shrink-0 text-xs text-muted-foreground">({f.count})</span>
-                                      </button>
-                                    ))}
-                                  </div>
+                                  <MoveToFolderList
+                                    targets={moveTargets}
+                                    onMove={(id) => { closeActionsMenu(); void handleBulkMove(id); }}
+                                    onCreate={canUploadResumes ? handleCreateFolderAndMove : undefined}
+                                    canCreateIn={canCreateSubfolderIn}
+                                    onCreated={closeActionsMenu}
+                                    emptyText="No other folders"
+                                  />
                                 )}
                               </>
                             )}
@@ -1621,7 +1736,7 @@ export default function SelectSourceModal({
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => { if (!canArchiveMyResumes || busy) return; closeActionsMenu(); setBulkConfirm('archive'); }}
+                                onClick={() => { if (!canArchiveMyResumes || busy) return; closeActionsMenu(); openArchiveForSelection(); }}
                                 aria-disabled={!canArchiveMyResumes || busy}
                                 title={!canArchiveMyResumes ? 'You do not have permission to archive resumes' : ''}
                                 className={item(canArchiveMyResumes && !busy)}
@@ -1698,7 +1813,7 @@ export default function SelectSourceModal({
                       className={`h-9 max-sm:w-9 max-sm:justify-center max-sm:px-0 px-3 sm:px-4 text-sm whitespace-nowrap rounded-lg transition-colors font-medium flex items-center gap-1.5 sm:gap-2 ${
                         canUploadResumes
                           ? 'bg-brand-blue hover:bg-brand-blue-2 text-white shadow-md shadow-brand-blue/25 ring-1 ring-white/10'
-                          : 'bg-gray-200 text-gray-400 cursor-not-allowed opacity-60'
+                          : 'bg-gray-200 text-gray-500 cursor-not-allowed opacity-60'
                       }`}
                     >
                       <Upload className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -1868,13 +1983,21 @@ export default function SelectSourceModal({
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-0">
             <div className="tf-body-secondary">
               {viewingArchivedFolder ? (
-                archivedPicks.length > 0 ? (
-                  <span>
-                    <span className="font-medium text-gray-900 dark:text-slate-50">{archivedPicks.length}</span> archived resume{archivedPicks.length === 1 ? '' : 's'} selected to unarchive
-                  </span>
-                ) : (
-                  <span>Archived resumes can&apos;t be scored — select them to unarchive</span>
-                )
+                <>
+                  {/* The scoring selection still stands in here — keep its count. */}
+                  {selectedResumes.length > 0 && (
+                    <span>
+                      <span className="font-medium text-gray-900 dark:text-slate-50">{selectedResumes.length}</span> resume{selectedResumes.length === 1 ? '' : 's'} selected ·{' '}
+                    </span>
+                  )}
+                  {archivedPicks.length > 0 ? (
+                    <span>
+                      <span className="font-medium text-gray-900 dark:text-slate-50">{archivedPicks.length}</span> archived resume{archivedPicks.length === 1 ? '' : 's'} selected to unarchive
+                    </span>
+                  ) : (
+                    <span>Archived resumes can&apos;t be scored — select them to unarchive</span>
+                  )}
+                </>
               ) : selectedResumes.length > 0 ? (
                 <span>
                   <span className="font-medium text-gray-900 dark:text-slate-50">{selectedResumes.length}</span> resume{selectedResumes.length === 1 ? '' : 's'} selected
@@ -1915,9 +2038,8 @@ export default function SelectSourceModal({
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span className="hidden sm:inline">Submitting...</span>
-                    <span className="sm:hidden">...</span>
+                    <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" />
+                    <span>Submitting...</span>
                   </>
                 ) : (
                   <>
@@ -1945,7 +2067,7 @@ export default function SelectSourceModal({
             candidateName: item.candidateName,
             jobTitle: jobTitle,
             jobId: jobId,
-            source: activeTab === 'internal-db' ? 'Internal DB' : 'My Resumes',
+            source: item.source,
             status: item.status === 'queued' ? 'Queued' :
                     item.status === 'processing' ? 'Scoring in progress' :
                     item.status === 'completed' ? 'Scored successfully' :
@@ -1970,7 +2092,7 @@ export default function SelectSourceModal({
           }}
           minimized={isBulkProgressMinimized}
           onViewResult={onViewResult ? (item) => {
-            activeScoringJobs.forEach(job => clearJob(job.jobId));
+            clearOwnJobs();
             onViewResult(item);
           } : undefined}
           onMinimize={() => {
@@ -2002,6 +2124,15 @@ export default function SelectSourceModal({
         onConfirm={() => void (bulkConfirm === 'zip' ? runZipDownload() : handleBulkArchive())}
         zIndexClass="z-[70]"
       />
+
+      {archiveOne && (
+        <ArchiveResumeDialog
+          name={archiveOne.name}
+          resumeId={archiveOne.id}
+          onCancel={() => setArchiveOne(null)}
+          onConfirm={(versions) => { const id = archiveOne.id; setArchiveOne(null); void handleArchiveResume(id, versions); }}
+        />
+      )}
 
       <DeleteResumeDialog
         open={!!deleteResumeTarget}
@@ -2049,10 +2180,10 @@ export default function SelectSourceModal({
             } satisfies SelectSourceUnitsPayload,
           }}
           restore={reviewRestore}
-          onApply={(resumeIds, _jobIds, _jobs, _sourceIds, resumeVersions) => {
+          onApply={(resumeIds, _jobIds, _jobs, sourceIds, resumeVersions) => {
             setShowScoreReview(false);
             setReviewRestore(undefined);
-            void handleSubmitForScoring(resumeIds, resumeVersions);
+            void handleSubmitForScoring(resumeIds, resumeVersions, sourceIds);
           }}
         />
       )}
@@ -2066,6 +2197,14 @@ export default function SelectSourceModal({
           onClose={() => setPreviewResume(null)}
         />
       )}
+
+      <DeleteFolderDialog
+        target={deleteFolderTarget}
+        rootFolderId={rootFolderId}
+        canDeleteResumes={canDeleteMyResumes}
+        onClose={() => setDeleteFolderTarget(null)}
+        onDeleted={handleFolderDeleted}
+      />
     </div></ModalA11y>
   );
 }

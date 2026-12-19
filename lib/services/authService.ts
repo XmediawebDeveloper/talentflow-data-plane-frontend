@@ -285,6 +285,15 @@ export const authService = {
       await api.post('/auth/logout');
     } finally {
       clearTokens();
+      // Clear the per-user upload history cache (holds candidate names) so it
+      // doesn't linger in localStorage on a shared machine after logout.
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith('tf:upload-local:'))
+          .forEach((k) => localStorage.removeItem(k));
+      } catch {
+        /* private mode / storage disabled — nothing to clear */
+      }
     }
   },
 

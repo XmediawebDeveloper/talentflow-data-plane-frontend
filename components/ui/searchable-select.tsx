@@ -4,6 +4,8 @@ import * as React from 'react';
 import { Search, ChevronDown, Check, X } from 'lucide-react';
 import { cn } from './utils';
 import { IconButton } from '@/components/ui/icon-button';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { useInFiltersPanel } from '@/components/ui/filters-panel-context';
 
 /**
  * A single-select dropdown with a type-to-filter box inside it.
@@ -94,11 +96,11 @@ export default function SearchableSelect({
   const [query, setQuery] = React.useState('');
   const [highlight, setHighlight] = React.useState(0);
 
-  const rootRef = React.useRef<HTMLDivElement | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
+  // In the More Filters panel: list as wide as the field, long rows cut with "…".
+  const inPanel = useInFiltersPanel();
   const searchRef = React.useRef<HTMLInputElement | null>(null);
   const listRef = React.useRef<HTMLDivElement | null>(null);
-  const menuRef = React.useRef<HTMLDivElement | null>(null);
 
   /* `allLabel` is presented as the first row rather than as a separate "clear"
      button, so "no filter on this dimension" is picked the same way every other
@@ -116,46 +118,15 @@ export default function SearchableSelect({
 
   const selected = options.find((o) => o.value === value);
 
-  // Close on an outside click or a focus that leaves the control.
-  React.useEffect(() => {
-    if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, [open]);
-
-  /* Opening is a handler, not an effect: `openMenu` clears the filter box and
-     points the highlight at the row that is already selected, so re-opening a
-     set filter starts on that row instead of at the top of a list the user has
-     to scroll again. Doing it in an effect keyed on `open` would be the same
-     work one render later, for no benefit. */
-  /* Where the menu opens, measured when it opens: upward when there is not
-     room for it below the trigger (filters near the bottom of the screen ran
-     off it at 768), and aligned to the trigger's right edge when a menu wider
-     than the trigger would otherwise pass the screen's right edge. */
-  const [placement, setPlacement] = React.useState<{ up: boolean; alignRight: boolean }>({ up: false, alignRight: false });
-
+  /* The menu floats in a portal (Radix Popover) above the page, so inside the
+     More Filters panel it no longer sits in the panel's scroll box, where it
+     covered the fields below, was cut off at the box's edge and scrolled the
+     panel. Radix places it below the trigger, or above when there is no room,
+     and closes it on an outside click. */
   const openMenu = () => {
     setQuery('');
     const idx = rows.findIndex((r) => r.value === value);
     setHighlight(idx >= 0 ? idx : 0);
-    const r = triggerRef.current?.getBoundingClientRect();
-    if (r) {
-      const MENU_H = 300; // search box + the list's max-h-56, with a margin
-      /* Inside the More Filters popup the room is the popup's scroll box, not
-         the window: a menu opening up past its top could never be scrolled to,
-         so it opens up only when it fits there, and otherwise down (the box
-         then scrolls to show it — see the open effect below). */
-      const box = triggerRef.current?.closest('[data-filters-scroll]')?.getBoundingClientRect();
-      const below = (box ? box.bottom : window.innerHeight) - r.bottom;
-      const above = box ? r.top - box.top : r.top;
-      setPlacement({
-        up: box ? below < MENU_H && above >= MENU_H : below < MENU_H && r.top > below,
-        alignRight: window.innerWidth - r.left < 22 * 16 + 12,
-      });
-    }
     setOpen(true);
   };
 
@@ -178,11 +149,7 @@ export default function SearchableSelect({
   // the menu mounts.
   React.useEffect(() => {
     if (!open) return;
-    const id = requestAnimationFrame(() => {
-      searchRef.current?.focus();
-      // In the More Filters popup, scroll its body so the whole menu shows.
-      if (menuRef.current?.closest('[data-filters-scroll]')) menuRef.current.scrollIntoView({ block: 'nearest' });
-    });
+    const id = requestAnimationFrame(() => searchRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open]);
 
@@ -215,8 +182,86 @@ export default function SearchableSelect({
     if (e.key === 'Tab') setOpen(false);
   };
 
+  // The search box and option list.
+  const menuBody = (
+    <>
+    <div className="p-2 border-b border-gray-100 dark:border-slate-700/60">
+      <div className="relative">
+        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+        <input
+          ref={searchRef}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={searchPlaceholder}
+          className="tf-input h-8 pl-8 pr-7 rounded-md"
+        />
+        {query && (
+          <IconButton bare label="Clear search"
+            type="button"
+            onClick={() => {
+              setQuery('');
+              searchRef.current?.focus();
+            }}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-gray-500 hover:text-gray-600"
+          >
+            <X className="w-3.5 h-3.5" />
+          </IconButton>
+        )}
+      </div>
+    </div>
+
+    <div ref={listRef} role="listbox" className="max-h-56 overflow-y-auto py-1">
+      {rows.length === 0 ? (
+        <p className="px-3 py-4 tf-meta text-center">
+          {emptyMessage}
+        </p>
+      ) : (
+        rows.map((row, index) => {
+          const isSelected = row.value === value;
+          return (
+            <button
+              key={`${row.value}-${index}`}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              data-index={index}
+              onMouseEnter={() => setHighlight(index)}
+              onClick={() => commit(row.value)}
+              className={cn(
+                'w-full flex items-start gap-2 px-3 py-1.5 text-left text-sm transition-colors',
+                index === activeIndex
+                  ? 'bg-brand-blue/10 text-brand-blue'
+                  : 'text-gray-700 dark:text-slate-300',
+              )}
+            >
+              <Check
+                className={cn(
+                  'w-3.5 h-3.5 mt-[3px] flex-shrink-0',
+                  isSelected ? 'text-brand-blue' : 'opacity-0',
+                )}
+              />
+              {/* Wraps: long values ("Ariyalur, Bengaluru Rural, …")
+                  that differ only at the end read in full. */}
+              <span className={cn('min-w-0', inPanel ? 'truncate' : 'break-words')} title={row.label}>
+                {row.label}
+              </span>
+              {'hint' in row && row.hint && (
+                /* Capped and wrapping, so a long hint ("Uzbekistan
+                   Standard Time") no longer squeezes the value itself
+                   to "(UTC+05:00) Asi…". */
+                <span className="ml-auto max-w-[45%] text-right break-words tf-hint">{row.hint}</span>
+              )}
+            </button>
+          );
+        })
+      )}
+    </div>
+    </>
+  );
+
   return (
-    <div className={cn('relative', className)} ref={rootRef}>
+    <Popover open={open} onOpenChange={setOpen} modal>
+    <div className={cn('relative', className)}>
       {label && (
         <label className="block tf-caption mb-1.5">
           {label}
@@ -227,6 +272,7 @@ export default function SearchableSelect({
           'bordered' variant (every existing caller) — only 'pill' callers get
           the tinted pill background around the trigger. */}
       <div className={variant === 'pill' ? 'inline-flex items-center bg-brand-blue/5 dark:bg-brand-blue/10 rounded-lg p-1 transition-all' : 'contents'}>
+        <PopoverAnchor asChild>
         <button
           ref={triggerRef}
           type="button"
@@ -242,6 +288,8 @@ export default function SearchableSelect({
           }}
           aria-haspopup="listbox"
           aria-expanded={open}
+          // Full value on hover when the trigger cuts it short.
+          title={selected?.label || placeholder}
           aria-label={ariaLabel || label}
           className={cn(
             'inline-flex items-center text-left transition-colors relative',
@@ -266,7 +314,7 @@ export default function SearchableSelect({
             triggerClassName,
           )}
         >
-          <span className="truncate" title={selected?.label}>
+          <span className="truncate">
             {selected?.label || placeholder}
           </span>
           <ChevronDown
@@ -279,96 +327,35 @@ export default function SearchableSelect({
             )}
           />
         </button>
+        </PopoverAnchor>
       </div>
 
-      {open && (
-        <div
-          ref={menuRef}
+        <PopoverContent
+          align="start"
+          // The search box takes focus (effect above), not the first focusable.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          // A press on the trigger toggles it there; don't also count it as "outside".
+          onInteractOutside={(e) => { if (triggerRef.current?.contains(e.target as Node)) e.preventDefault(); }}
           /* At least the trigger's width (and 13rem), growing to fit long
              options up to 22rem / the screen, so "Bangalore, Madurai, …"
-             rows are no longer cut to the same text. */
+             rows are no longer cut to the same text. In the More Filters panel
+             exactly the field's width instead, so the right-hand column's
+             lists stay inside the panel (rows end in "…", full text on hover).
+             z-[300]: above the panel and its phone sheet, like the Select lists. */
           className={cn(
-            'absolute z-40 w-max min-w-[max(100%,13rem)] max-w-[min(22rem,calc(100vw-1.5rem))]',
-            placement.up ? 'bottom-full mb-1' : 'top-full mt-1',
-            placement.alignRight ? 'right-0' : 'left-0',
+            'z-[300] max-h-none p-0',
+            inPanel
+              ? 'w-[var(--radix-popover-trigger-width)]'
+              : 'w-max min-w-[max(var(--radix-popover-trigger-width),13rem)] max-w-[min(22rem,calc(100vw-1.5rem))]',
             'rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl shadow-brand-blue/5 overflow-hidden',
+            'motion-reduce:animate-none',
             menuClassName,
           )}
           onKeyDown={onKeyDown}
         >
-          <div className="p-2 border-b border-gray-100 dark:border-slate-700/60">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
-              <input
-                ref={searchRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={searchPlaceholder}
-                className="tf-input h-8 pl-8 pr-7 rounded-md"
-              />
-              {query && (
-                <IconButton bare label="Clear search"
-                  type="button"
-                  onClick={() => {
-                    setQuery('');
-                    searchRef.current?.focus();
-                  }}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-gray-500 hover:text-gray-600"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </IconButton>
-              )}
-            </div>
-          </div>
-
-          <div ref={listRef} role="listbox" className="max-h-56 overflow-y-auto py-1">
-            {rows.length === 0 ? (
-              <p className="px-3 py-4 tf-meta text-center">
-                {emptyMessage}
-              </p>
-            ) : (
-              rows.map((row, index) => {
-                const isSelected = row.value === value;
-                return (
-                  <button
-                    key={`${row.value}-${index}`}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    data-index={index}
-                    onMouseEnter={() => setHighlight(index)}
-                    onClick={() => commit(row.value)}
-                    className={cn(
-                      'w-full flex items-start gap-2 px-3 py-1.5 text-left text-sm transition-colors',
-                      index === activeIndex
-                        ? 'bg-brand-blue/10 text-brand-blue'
-                        : 'text-gray-700 dark:text-slate-300',
-                    )}
-                  >
-                    <Check
-                      className={cn(
-                        'w-3.5 h-3.5 mt-[3px] flex-shrink-0',
-                        isSelected ? 'text-brand-blue' : 'opacity-0',
-                      )}
-                    />
-                    {/* Wraps: long values ("Ariyalur, Bengaluru Rural, …")
-                        that differ only at the end read in full. */}
-                    <span className="min-w-0 break-words" title={row.label}>
-                      {row.label}
-                    </span>
-                    {'hint' in row && row.hint && (
-                      /* Capped and wrapping, so a long hint ("Uzbekistan
-                         Standard Time") no longer squeezes the value itself
-                         to "(UTC+05:00) Asi…". */
-                      <span className="ml-auto max-w-[45%] text-right break-words tf-hint">{row.hint}</span>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      )}
+          {menuBody}
+        </PopoverContent>
     </div>
+    </Popover>
   );
 }

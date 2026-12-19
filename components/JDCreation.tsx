@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { Wand2, FileText, Copy, Download, Save, ChevronRight, ChevronDown, Plus, X, Edit2, CheckCircle, CheckCircle2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Info, Eye, Pencil, Lightbulb, Briefcase, MapPin, NotebookPen, ClipboardCheck, Clock, Building2, Wallet, Circle, ArrowLeftRight, Users, Lock, AlertTriangle, AlertCircle, Cloud, CloudOff, Loader2, Sparkles } from 'lucide-react';
+import { Wand2, FileText, Download, Save, ChevronRight, ChevronDown, Plus, X, Edit2, CheckCircle, CheckCircle2, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Info, Eye, Pencil, Lightbulb, Briefcase, MapPin, NotebookPen, ClipboardCheck, Clock, Building2, Wallet, Circle, ArrowLeftRight, Users, Lock, AlertTriangle, AlertCircle, Cloud, CloudOff, Loader2, Sparkles } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
+import { useCopiedFlag } from '@/lib/hooks/useCopiedFlag';
 import LeaveJDDialog from '@/components/jobs/LeaveJDDialog';
 import SuccessAnimation from '@/components/ui/success-animation';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
 import PublishedSummaryCard, { PublishedActions } from '@/components/ui/published-summary-card';
-import FileFormatIcon from '@/components/ui/file-format-icon';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
 import { Fragment, useState, useEffect, useRef, useMemo } from 'react';
@@ -49,10 +50,12 @@ import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { formatJobSubject } from '@/lib/utils/jobOpeningDisplay';
 import { clickableProps } from '@/lib/a11y/clickableProps';
-import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
-import { downloadJobDescription, type JDDownloadFormat, type JDDownloadSection } from '@/lib/utils/jdDownload';
+import { downloadJobDescription, type JDDownloadFormat } from '@/lib/utils/jdDownload';
+import JDDownloadFormatDialog from '@/components/jobs/JDDownloadFormatDialog';
 import { useBillingHref } from '@/lib/navigation/billingOrigin';
+import { LinkifiedText, NewTabLink } from '@/components/ui/linkified-text';
+import { LinkifiedTextarea } from '@/components/ui/linkified-textarea';
 
 type CreationMode = 'ai' | 'manual';
 type Step = 'create' | 'extract' | 'review';
@@ -127,6 +130,7 @@ const jdMarkdownComponents: Components = {
       <table {...props} />
     </div>
   ),
+  a: ({ href, children }) => <NewTabLink href={href}>{children}</NewTabLink>,
 };
 
 // Manual Step 1 preview: show the job title on top unless the pasted JD already opens with a heading.
@@ -1070,6 +1074,8 @@ const STEP2_REQUIRED_MESSAGES = {
   mustHaveSkills: 'At least one must-have skill required',
   experience: 'Experience is required',
   industryType: 'Industry Type is required',
+  locations: 'At least one location is required',
+  locationNotAdded: 'Click Add to use the city you selected',
 } as const;
 const STEP2_REQUIRED_FIELD_ORDER = [
   'mustHaveSkills', 'experience', 'industryType', 'salaryRange', 'allowOverqualified', 'locations',
@@ -1758,10 +1764,10 @@ const DraggableComment = ({
             <CheckCircle2 className={`w-4 h-4 ${iconColor} flex-shrink-0`} />
             <span {...clickableProps}
               className={`text-sm text-gray-700 dark:text-slate-300 flex-1 ${readOnly ? '' : 'cursor-pointer hover:text-gray-900'}`}
-              onClick={() => !readOnly && onStartEdit(category, index, comment)}
+              onClick={(e) => !readOnly && !(e.target as HTMLElement).closest('a') && onStartEdit(category, index, comment)}
               title={readOnly ? '' : 'Click to edit'}
             >
-              {comment}
+              <LinkifiedText text={comment} />
             </span>
             <TrailBadge entry={mergedInto} open={showMerged} onToggle={() => setShowMerged(v => !v)} />
           </div>
@@ -1847,6 +1853,9 @@ const DroppableCommentsContainer = ({ category, onDrop, children }: DroppableCom
 // the recruiter is blocked here with a visible error, and extraction drops anything above
 // this there, so no path can store an impossible requirement.
 const MAX_EXPERIENCE_YEARS = 50;
+// One message per box, so the error can sit under the box that holds the bad value.
+const EXPERIENCE_FROM_TOO_HIGH_MESSAGE = `Minimum experience cannot exceed ${MAX_EXPERIENCE_YEARS} years.`;
+const EXPERIENCE_TO_TOO_HIGH_MESSAGE = `Maximum experience cannot exceed ${MAX_EXPERIENCE_YEARS} years.`;
 
 const FALLBACK_EXPERIENCE_LEVELS: ExperienceLevel[] = [
   { id: 1, code: 'entry', label: 'Entry Level (0-2 Years)', min_years: 0, max_years: 2, sort_order: 1, is_active: true },
@@ -2988,6 +2997,7 @@ const aiFailureReason = (error: unknown) => {
 };
 
 export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, isJDInUse = false, jdUsageMessage, isTitleLocked = false, titleLockedMessage, breadcrumbItems, onStepChange, editingJDId, onSuccess, isEmbedded, jdWorkflow = 'create', openPublished = false }: JDCreationProps = {}) {
+  const [jdCopied, flashJdCopied] = useCopiedFlag();
   const router = useRouter();
   const billingHref = useBillingHref();
   const [mode, setMode] = useState<CreationMode>('ai');
@@ -3629,7 +3639,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // an infrastructure failure, not a bad input - see handleSalaryCurrencyChange.
   const [isFetchingExchangeRate, setIsFetchingExchangeRate] = useState(false);
   const [exchangeRateError, setExchangeRateError] = useState<string | null>(null);
-  const [salaryConversionNote, setSalaryConversionNote] = useState<string | null>(null);
   const [, setJobTitleServerValidationError] = useState('');
   const [, setJobTitleServerValidatedValue] = useState('');
   const [isJobTitleValidating, setIsJobTitleValidating] = useState(false);
@@ -3899,11 +3908,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     const { salaryOriginalFrom, salaryOriginalTo, salaryOriginalCurrency } = extractedData;
 
     if (targetCurrency === salaryOriginalCurrency) {
-      setSalaryConversionNote(
-        salaryOriginalFrom || salaryOriginalTo
-          ? `Switched back to ${targetCurrency}. Your original figures (${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: targetCurrency })}) are restored.`
-          : null
-      );
       setExtractedData(prev => ({
         ...prev,
         salaryCurrency: targetCurrency,
@@ -3924,15 +3928,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       const salaryFrom = convertSalaryAmount(salaryOriginalFrom, rate);
       const salaryTo = convertSalaryAmount(salaryOriginalTo, rate);
       setExtractedData(prev => ({ ...prev, salaryCurrency: targetCurrency, salaryFrom, salaryTo }));
-      if (salaryOriginalFrom || salaryOriginalTo) {
-        const shownRate = rate >= 1 ? rate.toFixed(2) : rate.toPrecision(3);
-        setSalaryConversionNote(
-          `Converted from ${formatSalaryRange({ min: salaryOriginalFrom, max: salaryOriginalTo, currency: salaryOriginalCurrency })} `
-          + `to ${formatSalaryRange({ min: salaryFrom, max: salaryTo, currency: targetCurrency })} `
-          + `at today's rate (1 ${salaryOriginalCurrency} = ${shownRate} ${targetCurrency}). `
-          + `Switch back to ${salaryOriginalCurrency} to restore the original figures.`
-        );
-      }
       setValidationErrors(prev => ({ ...prev, salaryRange: validateSalaryRange(salaryFrom, salaryTo) }));
       markExtractedDataModified();
     } catch (err) {
@@ -4731,16 +4726,26 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
   /* The prefilled band, if any, that the recruiter can accept with one click. */
   const experiencePrefillBandToConfirm = (() => {
-    if (!experienceYearsMissingForExperiencedRole || experienceYearsExplicit) return null;
+    if (experienceYearsExplicit) return null;
+    if (!experienceYearsMissingForExperiencedRole && !extractedData.experienceRequired) return null;
     const { from, to } = experienceYearsInBoxes;
     if (Math.max(from ?? 0, to ?? 0) <= 0) return null;
+    // Required needs a minimum above 0, so a 0-N band would not settle it.
+    if (extractedData.experienceRequired && !((from ?? 0) > 0)) return null;
     return { from, to };
   })();
 
-  const EXPERIENCE_YEARS_REQUIRED_MESSAGE =
-    'Years of experience are required for this role. This JD is not a Fresher / Entry-level role, '
-    + 'so the From / To years cannot be left empty or 0 - enter the minimum (and maximum) years '
-    + 'of experience a candidate must have.';
+  /* Experience marked Required: the minimum (From) years must be above 0, fresher
+     JD or not - a role that really takes 0 years unticks Required. Years that are
+     only a level-band prefill count as empty, as above. */
+  const minExperienceMissingWhileRequired = Boolean(extractedData.experienceRequired)
+    && (!experienceYearsExplicit || !((experienceYearsInBoxes.from ?? 0) > 0));
+  const minExperienceMissing = experienceYearsMissingForExperiencedRole || minExperienceMissingWhileRequired;
+
+  /* One short field-level message for both rules, shown under the From box. */
+  const MIN_EXPERIENCE_REQUIRED_MESSAGE = 'Minimum experience is required';
+  const showMinExperienceError = minExperienceMissing
+    && Boolean(extractedData.experience?.trim() || validationErrors.experience === MIN_EXPERIENCE_REQUIRED_MESSAGE);
 
   // RS20: Job Hopping auto-default, kept in sync with the backend's
   // app/utils/job_hopping.py (same >= 3 years rule, same numeric-only
@@ -4809,7 +4814,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       if (prev.mustHaveSkills === STEP2_REQUIRED_MESSAGES.mustHaveSkills && (extractedData.mustHaveSkills?.length ?? 0) > 0) next.mustHaveSkills = undefined;
       if (prev.experience === STEP2_REQUIRED_MESSAGES.experience && extractedData.experience?.trim()) next.experience = undefined;
       if (prev.industryType === STEP2_REQUIRED_MESSAGES.industryType && extractedData.industryType?.trim()) next.industryType = undefined;
-      if (prev.locations && (!extractedData.locationsRequired || (extractedData.locations?.length ?? 0) > 0)) next.locations = undefined;
+      if ((prev.locations === STEP2_REQUIRED_MESSAGES.locations || prev.locations === STEP2_REQUIRED_MESSAGES.locationNotAdded)
+          && (extractedData.locations?.length ?? 0) > 0) next.locations = undefined;
       if (prev.allowOverqualified
           && (!experienceHasCeiling || (extractedData.allowOverqualified !== null && extractedData.allowOverqualified !== undefined))) {
         next.allowOverqualified = undefined;
@@ -5323,7 +5329,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       salary_currency: extractedData.salaryCurrency,
       employment_type: extractedData.employmentType,
       remote_type: extractedData.workModel,
-      assessment_guidance: extractedData.assessmentGuidance || undefined,
+      assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
       additional_details: extractedData.additionalDetails?.trim() ? extractedData.additionalDetails : null,
       allow_overqualified: extractedData.allowOverqualified,
       coding_required: extractedData.codingRequired,
@@ -5992,6 +5998,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       setGeneratedJD((prev) => prev + content);
     };
 
+    // The SSE client calls onError AND then throws the same error. Without this
+    // flag both onError and the catch below ran the fallback, so a single failure
+    // showed its error toast twice.
+    let streamErrorHandled = false;
+    let fallbackPromise: Promise<void> | null = null;
+
     try {
       await jdService.generateStream(generationInput, {
         onChunk: (content: string) => {
@@ -6067,6 +6079,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           }
         },
         onError: (message: string, errorCode?: string) => {
+          streamErrorHandled = true;
           flushChunks();
           console.error('[TalentFlow] Stream error:', message, 'Code:', errorCode);
           setStreamError(message);
@@ -6091,7 +6104,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
             return;
           }
 
-          fallbackToNonStreaming().catch(() => {
+          fallbackPromise = fallbackToNonStreaming().catch(() => {
             // Error already handled in fallback function
           });
         }
@@ -6099,6 +6112,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       flushChunks(); // a stream that ended without a complete event
     } catch (streamErr) {
       flushChunks();
+      if (streamErrorHandled) {
+        // onError already showed the toast / ran the fallback for this error.
+        await fallbackPromise;
+        return;
+      }
       console.error('[TalentFlow] Streaming failed, falling back:', streamErr);
       setIsStreaming(false);
 
@@ -7067,10 +7085,19 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     return true;
   };
 
+  /* Confirms an item added on the Extract step, straight away — waiting for
+     the save made it lag behind the item appearing. A failed save follows with
+     its own error toast. Long requirements are shortened in the message. */
+  const toastItemAdded = (kind: 'Skill' | 'Requirement', item: string, listLabel: string) => {
+    const shown = item.length > 60 ? `${item.slice(0, 57).trimEnd()}…` : item;
+    toast.success({ title: `${kind} added successfully`, description: `"${shown}" added to ${listLabel}.` });
+  };
+
   const handleAddSkill = async (category: 'mustHaveSkills' | 'niceToHaveSkills') => {
     if (newSkill.trim()) {
       const skillToAdd = newSkill.trim();
       const fieldLabel = category === 'mustHaveSkills' ? 'Must-have skills' : 'Nice-to-have skills';
+      const listLabel = category === 'mustHaveSkills' ? 'Must-Have Skills' : 'Nice-to-Have Skills';
 
       if (!validateExtractedItemText(skillToAdd, fieldLabel)) {
         return;
@@ -7082,11 +7109,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       console.log('[Add] Adding skill:', skillToAdd, 'to', category);
 
+      // Newest first: the list shows its first SKILL_PREVIEW_LIMIT entries, so
+      // the new skill is in view without expanding the whole list.
       const updatedMustHave = category === 'mustHaveSkills'
-        ? [...extractedData.mustHaveSkills, skillToAdd]
+        ? [skillToAdd, ...extractedData.mustHaveSkills]
         : extractedData.mustHaveSkills;
       const updatedNiceToHave = category === 'niceToHaveSkills'
-        ? [...extractedData.niceToHaveSkills, skillToAdd]
+        ? [skillToAdd, ...extractedData.niceToHaveSkills]
         : extractedData.niceToHaveSkills;
 
       setExtractedData(prev => ({
@@ -7096,10 +7125,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }));
       setNewSkill('');
       setEditingCategory(null);
-      // A new skill appends to the end, which is behind the "+N more" fold on a
-      // long list — expand so the recruiter sees what they just added.
-      setExpandedSkillCategories(prev => ({ ...prev, [category]: true }));
       markExtractedDataModified();
+      toastItemAdded('Skill', skillToAdd, listLabel);
 
       if (category === 'mustHaveSkills') {
         setValidationErrors(prev => ({ ...prev, mustHaveSkills: undefined }));
@@ -7224,7 +7251,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       // A requirement is a line, so it reads as one whether the recruiter typed it
       // or extraction supplied it.
-      const updatedComments = [...extractedData.mustHaveComments, sentenceCase(commentToAdd)];
+      // Newest first, in view without expanding the list (as skills).
+      const updatedComments = [sentenceCase(commentToAdd), ...extractedData.mustHaveComments];
 
       setExtractedData(prev => ({
         ...prev,
@@ -7232,10 +7260,9 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       }));
       setNewComment('');
       setEditingCategory(null);
-      // Appended past the "+N requirements" fold — expand so it stays in view.
-      setExpandedSkillCategories(prev => ({ ...prev, mustHaveComments: true }));
       markExtractedDataModified(); // Mark as modified for regeneration
       setValidationErrors(prev => ({ ...prev, mustHaveComments: undefined }));
+      toastItemAdded('Requirement', commentToAdd, 'Must-Have Additional Requirements');
 
       if (editingId) {
         try {
@@ -7371,13 +7398,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       setExtractedData(prev => ({
         ...prev,
-        niceToHaveComments: [...(prev.niceToHaveComments || []), sentenceCase(commentToAdd)],
+        // Newest first, in view without expanding the list (as skills).
+        niceToHaveComments: [sentenceCase(commentToAdd), ...(prev.niceToHaveComments || [])],
       }));
       setNewComment('');
       setEditingCategory(null);
-      // Appended past the "+N requirements" fold — expand so it stays in view.
-      setExpandedSkillCategories(prev => ({ ...prev, niceToHaveComments: true }));
       markExtractedDataModified(); // Mark as modified for regeneration
+      toastItemAdded('Requirement', commentToAdd, 'Nice-to-Have Additional Requirements');
     }
   };
 
@@ -7674,20 +7701,16 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // Requirements. Blocking publish on a control the recruiter can no longer see would
     // be an unfixable error.
 
-    // Experience is required - check for empty string, null, undefined, or whitespace only
-    if (!extractedData.experience || extractedData.experience.trim() === '') {
-      missingFields.push(jdIsFresherOrEntryLevel
-        ? 'Experience'
-        : 'Experience (years) - required because this is not a Fresher / Entry-level role');
-      errors.experience = jdIsFresherOrEntryLevel
-        ? STEP2_REQUIRED_MESSAGES.experience
-        : EXPERIENCE_YEARS_REQUIRED_MESSAGE;
+    // Minimum years required: Experience ticked Required, or a non-fresher JD
+    // (see minExperienceMissing) - empty or 0 is not an answer.
+    if (minExperienceMissing) {
+      missingFields.push('Minimum experience');
+      errors.experience = MIN_EXPERIENCE_REQUIRED_MESSAGE;
     }
-    // Not a fresher / entry-level JD: the years themselves are required, and
-    // 0-0 is not an answer (see experienceYearsMissingForExperiencedRole).
-    else if (experienceYearsMissingForExperiencedRole) {
-      missingFields.push('Experience (years) - required because this is not a Fresher / Entry-level role');
-      errors.experience = EXPERIENCE_YEARS_REQUIRED_MESSAGE;
+    // Experience is required - check for empty string, null, undefined, or whitespace only
+    else if (!extractedData.experience || extractedData.experience.trim() === '') {
+      missingFields.push('Experience');
+      errors.experience = STEP2_REQUIRED_MESSAGES.experience;
     }
 
     // Industry Type is required - check for empty string, null, undefined, or whitespace only
@@ -7712,10 +7735,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       errors.salaryRange = salaryRangeError;
     }
 
-    // Location validation - if location is marked as required but no locations added, show error
-    if (extractedData.locationsRequired && (!extractedData.locations || extractedData.locations.length === 0)) {
+    // Every job needs at least one location, whether or not "Required field" is
+    // ticked. A city picked but not added gets its own hint.
+    if (!extractedData.locations || extractedData.locations.length === 0) {
       missingFields.push('At least one Location');
-      errors.locations = 'Location is marked as required but no locations added';
+      errors.locations = newLocation.city.trim()
+        ? STEP2_REQUIRED_MESSAGES.locationNotAdded
+        : STEP2_REQUIRED_MESSAGES.locations;
     }
 
     // Allow Overqualified Candidates is a required Yes/No choice - the recruiter must
@@ -8051,7 +8077,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         salary_currency: extractedData.salaryCurrency,
         employment_type: extractedData.employmentType,
         remote_type: extractedData.workModel,
-        assessment_guidance: extractedData.assessmentGuidance || undefined,
+        assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
         // JD22. NULL, not undefined, when the box is empty: the backend updates with
         // exclude_unset, so an omitted key leaves the stored text in place and CLEARING
         // the box could never take effect - the recruiter deleted the shift/WFO lines,
@@ -8261,10 +8287,10 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
     // Experience is required - check for empty string, null, undefined, or whitespace only
     const experienceValue = extractedData.experience?.trim() || '';
-    if (!experienceValue) {
+    if (minExperienceMissing) {
+      missingFields.push('Minimum experience');
+    } else if (!experienceValue) {
       missingFields.push('Experience');
-    } else if (experienceYearsMissingForExperiencedRole) {
-      missingFields.push('Experience (years) - required because this is not a Fresher / Entry-level role');
     }
 
     // Industry Type is required - check for empty string, null, undefined, or whitespace only
@@ -8325,25 +8351,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, reviewJdId, effectiveEditingJD?.version_number]);
 
-  /* Step 1 and Step 3 Download, in the format picked in the format dialog. Step 3 adds the criteria. */
+  /* Step 1 Download, in the format picked in the format dialog. (Review has no
+     Download: saved JDs are downloaded from the Job Openings list.) */
   const downloadReviewJD = async (format: JDDownloadFormat) => {
-    const text = mode === 'ai' ? generatedJD : (step === 'review' ? manualDescription : manualJD);
-    const sections: JDDownloadSection[] = step === 'review'
-      ? [
-          { heading: 'Skills', lines: [
-            `**Must Have:** ${extractedData.mustHaveSkills.join(', ') || 'None'}`,
-            `**Nice to Have:** ${extractedData.niceToHaveSkills.join(', ') || 'None'}`,
-          ] },
-          { heading: 'Additional Requirements', lines: [
-            `**Must Have:** ${(extractedData.mustHaveComments || []).join('; ') || 'None'}`,
-            `**Nice to Have:** ${(extractedData.niceToHaveComments || []).join('; ') || 'None'}`,
-          ] },
-          ...(extractedData.experience ? [{ heading: 'Experience', lines: [String(extractedData.experience)] }] : []),
-        ]
-      : [];
+    const text = mode === 'ai' ? generatedJD : manualJD;
     const label = format === 'txt' ? 'a text' : format === 'docx' ? 'a DOCX' : 'a PDF';
     try {
-      await downloadJobDescription(format, jobTitle, getDisplayJDMarkdown(text, mode), sections);
+      await downloadJobDescription(format, jobTitle, getDisplayJDMarkdown(text, mode));
       toast.success({ title: 'Downloaded!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}saved as ${label} file.` });
     } catch (error) {
       console.error('[TalentFlow] JD download failed:', error);
@@ -8478,7 +8492,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         compensation_type: extractedData.compensationType,
         salary_currency: extractedData.salaryCurrency,
         job_level: experiencePayload.jobLevel,
-        assessment_guidance: extractedData.assessmentGuidance || undefined,
+        assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
         // JD22. NULL, not undefined, when the box is empty: the backend updates with
         // exclude_unset, so an omitted key leaves the stored text in place and CLEARING
         // the box could never take effect - the recruiter deleted the shift/WFO lines,
@@ -8600,12 +8614,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           description: isEditingPublished
             ? `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} has been updated and a new version has been saved.`
             : `${formatJobSubject({ job_id: publishedJd.job_id, title: trimmedJobTitle, versionNumber: publishedJd.version_number })} is now live and accepting applications.`,
-          action: {
-            label: 'View Job',
-            onClick: () => {
-              toast.info('Opening job details...');
-            }
-          }
         });
       }
 
@@ -8840,7 +8848,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         compensation_type: extractedData.compensationType,
         salary_currency: extractedData.salaryCurrency,
         job_level: experiencePayload.jobLevel,
-        assessment_guidance: extractedData.assessmentGuidance || undefined,
+        assessment_guidance: extractedData.assessmentGuidance?.trim() ? extractedData.assessmentGuidance : null,
         // JD22. NULL, not undefined, when the box is empty: the backend updates with
         // exclude_unset, so an omitted key leaves the stored text in place and CLEARING
         // the box could never take effect - the recruiter deleted the shift/WFO lines,
@@ -9400,7 +9408,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
   return (
     <>
-      <div ref={scrollContainerRef} className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
+      <div ref={scrollContainerRef} data-own-scroll="" className="h-full overflow-x-hidden overflow-y-auto bg-slate-50">
         <div className="mx-auto w-full max-w-[1400px] space-y-4 md:space-y-5">
 
         {/* Content Card: Breadcrumb + Title + Step Indicator + warning + step content (AI-Generated JD, Manual Input, Job Details, Generated JD) */}
@@ -9550,7 +9558,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <label className="block tf-label mb-2">
                         AI Prompt – Quick Job Details <span className="text-destructive">*</span>
                       </label>
-                      <textarea
+                      <LinkifiedTextarea
                         value={aiPrompt}
                         onChange={(e) => setAiPrompt(e.target.value)}
                         maxLength={VALIDATION.AI_PROMPT.max}
@@ -9715,7 +9723,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <label className="block tf-label mb-2">
                         Job Description <span className="text-destructive">*</span>
                       </label>
-                      <textarea
+                      <LinkifiedTextarea
                         value={manualJD}
                         onChange={(e) => { setManualJD(e.target.value); setManualReviewJD(''); }}
                         maxLength={VALIDATION.MANUAL_JD.max}
@@ -9761,11 +9769,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         onClick={() => {
                           const text = mode === 'ai' ? generatedJD : manualJD;
                           navigator.clipboard.writeText(text);
+                          flashJdCopied();
                           toast.success({ title: 'Copied!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}copied to the clipboard.` });
                         }}
                         className=""
                       >
-                        <Copy className="w-4 h-4" />
+                        <CopyIcon copied={jdCopied} className="w-4 h-4" />
                       </IconButton>
                       <IconButton label="Download"
                         variant="secondary"
@@ -9950,70 +9959,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           </>
         )}
 
-        {/* DOWNLOAD FORMAT - the house dialog (overlay, panel, slate header
-            with tile, title and close) around three option rows in the
-            export dialogs' row style. Each format keeps the icon colour it
-            already has in the app's export menus: Text the neutral file,
-            DOCX brand blue, PDF destructive red. Picking one downloads and
-            closes; the overlay and X close without downloading. */}
-        {showDownloadFormatDialog && (
-          <ModalA11y innerDialog><div
-            className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 max-sm:items-end max-sm:p-0"
-            onClick={() => setShowDownloadFormatDialog(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="jd-download-format-title"
-              className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-sm overflow-hidden max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bg-slate-50 dark:bg-slate-950 border-b border-gray-100 dark:border-slate-700/60 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3">
-                <div className="min-w-0 flex items-center gap-3">
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
-                    <Download className="w-5 h-5 text-brand-blue" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 id="jd-download-format-title" className="tf-section-title sm:text-lg tracking-tight">Download Job Description</h2>
-                    <p className="tf-body-secondary">Choose a file format</p>
-                  </div>
-                </div>
-                <IconButton label="Close"
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  onClick={() => setShowDownloadFormatDialog(false)}
-                  className="flex-shrink-0"
-                >
-                  <X className="w-5 h-5" />
-                </IconButton>
-              </div>
-              <div className="p-4 sm:p-5 space-y-2.5">
-                {/* The upload modal's folded-corner format icon (FileFormatIcon),
-                    as it is - DOCX its Word chip in blue, PDF in its own red,
-                    Text in the neutral gray the app's plain-text exports use. */}
-                {([
-                  { format: 'txt', label: 'Text', icon: <FileFormatIcon color="var(--raw-6b7280)" accent="var(--raw-9ca3af)" label="TXT" className="h-7 w-7" /> },
-                  { format: 'docx', label: 'DOCX', icon: <FileFormatIcon color="var(--raw-2563eb)" accent="var(--raw-93c5fd)" label="W" className="h-7 w-7" /> },
-                  { format: 'pdf', label: 'PDF', icon: <FileFormatIcon color="var(--raw-dc2626)" accent="var(--raw-f87171)" label="PDF" className="h-7 w-7" /> },
-                ] as const).map(option => (
-                  <button
-                    key={option.format}
-                    type="button"
-                    onClick={() => {
-                      setShowDownloadFormatDialog(false);
-                      void downloadReviewJD(option.format);
-                    }}
-                    className="w-full flex items-center gap-3 p-3 border border-gray-200 dark:border-slate-700 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-800 hover:border-gray-300 transition-all text-left"
-                  >
-                    {option.icon}
-                    <span className="tf-row-name">{option.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div></ModalA11y>
-        )}
+        <JDDownloadFormatDialog
+          open={showDownloadFormatDialog}
+          onClose={() => setShowDownloadFormatDialog(false)}
+          onPick={(format) => { void downloadReviewJD(format); }}
+        />
 
         {step === 'extract' && (
           <div className="space-y-4 sm:space-y-6">
@@ -10242,6 +10192,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       >
                         Add
                       </Button>
+                      {/* Closes the input without adding, as on Must-Have Skills. */}
+                      <IconButton label="Cancel"
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setNewSkill('');
+                          setEditingCategory(null);
+                        }}
+                        className="flex-shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </IconButton>
                     </div>
                   )}
                   <DroppableSkillsContainer
@@ -10323,6 +10285,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         >
                           Add
                         </Button>
+                        {/* Closes the input without adding, as on Must-Have Skills. */}
+                        <IconButton label="Cancel"
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            setNewComment('');
+                            setEditingCategory(null);
+                          }}
+                          className="flex-shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </IconButton>
                       </div>
                     )}
                     <DroppableCommentsContainer
@@ -10406,6 +10380,18 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         >
                           Add
                         </Button>
+                        {/* Closes the input without adding, as on Must-Have Skills. */}
+                        <IconButton label="Cancel"
+                          type="button"
+                          variant="secondary"
+                          onClick={() => {
+                            setNewComment('');
+                            setEditingCategory(null);
+                          }}
+                          className="flex-shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </IconButton>
                       </div>
                     )}
                     <DroppableCommentsContainer
@@ -10695,13 +10681,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       // The value is not stored, so an out-of-range figure can never reach
                       // the JD. The backend enforces the same ceiling for extracted values,
                       // where there is no one to show an error to.
-                      const over = [fromYears, toYearsValue].find(
-                        (v) => v !== null && v > MAX_EXPERIENCE_YEARS,
-                      );
-                      if (over !== undefined && over !== null) {
+                      const fromOver = fromYears !== null && fromYears > MAX_EXPERIENCE_YEARS;
+                      const toOver = toYearsValue !== null && toYearsValue > MAX_EXPERIENCE_YEARS;
+                      if (fromOver || toOver) {
                         setValidationErrors(prev => ({
                           ...prev,
-                          experience: `Experience cannot exceed ${MAX_EXPERIENCE_YEARS} years.`,
+                          experience: fromOver ? EXPERIENCE_FROM_TOO_HIGH_MESSAGE : EXPERIENCE_TO_TOO_HIGH_MESSAGE,
                         }));
                         return;
                       }
@@ -10718,11 +10703,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         setValidationErrors(prev => ({ ...prev, experience: undefined }));
                       }
                     };
+                    // Over-the-ceiling error belongs to one box: only that box turns red and
+                    // the message sits under it (it used to sit under From even when To was wrong).
+                    const overBox = validationErrors.experience === EXPERIENCE_FROM_TOO_HIGH_MESSAGE ? 'from'
+                      : validationErrors.experience === EXPERIENCE_TO_TOO_HIGH_MESSAGE ? 'to'
+                      : null;
+                    const fromInvalid = showMinExperienceError || overBox === 'from';
                     const inputClass = `w-full px-3 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue bg-white text-sm text-black ${
-                      validationErrors.experience ? 'border-destructive-line' : 'border-gray-200'
+                      validationErrors.experience && !overBox ? 'border-destructive-line' : 'border-gray-200'
                     } ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`;
                     return (
-                      <div className="flex items-center gap-2 mb-3">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-x-2 mb-3">
                         <input
                           type="number"
                           min={0}
@@ -10737,8 +10728,14 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           }}
                           onBlur={() => setExperienceDraft(null)}
                           placeholder="From (years)"
+                          aria-label="Minimum experience (years)"
+                          aria-invalid={fromInvalid || undefined}
+                          aria-describedby={[
+                            overBox === 'from' ? 'experience-over-error' : '',
+                            showMinExperienceError ? 'experience-min-error' : '',
+                          ].filter(Boolean).join(' ') || undefined}
                           disabled={isRegenerating}
-                          className={inputClass}
+                          className={`${inputClass}${fromInvalid ? ' !border-destructive-line' : ''}`}
                         />
                         <span className="tf-body-muted">to</span>
                         <input
@@ -10756,58 +10753,69 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           // has finished typing, not partway through a number.
                           onBlur={() => setExperienceDraft(null)}
                           placeholder="To (years)"
+                          aria-label="Maximum experience (years)"
+                          aria-invalid={overBox === 'to' || undefined}
+                          aria-describedby={overBox === 'to' ? 'experience-over-error' : undefined}
                           disabled={isRegenerating}
-                          className={inputClass}
+                          className={`${inputClass}${overBox === 'to' ? ' !border-destructive-line' : ''}`}
                         />
                         <span className="tf-body-muted whitespace-nowrap">years</span>
+                        {overBox && (
+                          <p
+                            id="experience-over-error"
+                            role="alert"
+                            className={`tf-error mt-1.5 flex items-start gap-1 ${overBox === 'to' ? 'col-start-3' : 'col-start-1'} col-span-2`}
+                          >
+                            <AlertCircle className="w-4 h-4 shrink-0" aria-hidden />
+                            {validationErrors.experience}
+                          </p>
+                        )}
                       </div>
                     );
                   })()}
-                  {validationErrors.experience && validationErrors.experience !== EXPERIENCE_YEARS_REQUIRED_MESSAGE && (
+                  {validationErrors.experience
+                    && validationErrors.experience !== MIN_EXPERIENCE_REQUIRED_MESSAGE
+                    && validationErrors.experience !== EXPERIENCE_FROM_TOO_HIGH_MESSAGE
+                    && validationErrors.experience !== EXPERIENCE_TO_TOO_HIGH_MESSAGE && (
                     <p className="tf-error mb-2 flex items-center gap-1">
                       <AlertCircle className="w-4 h-4" />
                       {validationErrors.experience}
                     </p>
                   )}
-                  {/* Not a fresher / entry-level JD, and the years are empty, 0-0, or only
-                      a level-band prefill that will not be saved. Said live, not only on
-                      Next, so the recruiter sees why before trying to continue. */}
-                  {experienceYearsMissingForExperiencedRole && (extractedData.experience?.trim() || validationErrors.experience === EXPERIENCE_YEARS_REQUIRED_MESSAGE) && (
-                    <div
-                      role="alert"
-                      className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 px-3 py-2"
-                    >
+                  {/* Minimum years missing (Required ticked, or not a fresher JD): one
+                      short line under the From box. Said live once something is typed,
+                      not only on Next, so the recruiter sees it before continuing. */}
+                  {showMinExperienceError && (
+                    <p id="experience-min-error" role="alert" className="tf-error mb-2 flex items-center gap-1">
+                      <AlertCircle className="w-4 h-4" />
+                      {MIN_EXPERIENCE_REQUIRED_MESSAGE}
+                    </p>
+                  )}
+                  {/* The years in the boxes are only the level's default band, which is
+                      not saved unless the recruiter confirms it. */}
+                  {showMinExperienceError && experiencePrefillBandToConfirm && (
+                    <div className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 px-3 py-2">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-500" />
                       <div className="min-w-0 text-xs leading-relaxed text-red-900 dark:text-red-200">
                         <p>
-                          <strong>Experience is a must for this role.</strong> This JD is not a
-                          {' '}<strong>Fresher / Entry-level</strong> role, so the years of experience
-                          cannot be left empty or <strong>0</strong>. Enter the From / To years a
-                          candidate must have.
+                          The {experiencePrefillBandToConfirm.from ?? 0}
+                          {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
+                          shown above are only the default band for the level - the JD itself does
+                          not state any years, so they will not be saved unless you confirm them.
                         </p>
-                        {experiencePrefillBandToConfirm && (
-                          <>
-                            <p className="mt-1">
-                              The {experiencePrefillBandToConfirm.from ?? 0}
-                              {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
-                              shown above are only the default band for the level - the JD itself does
-                              not state any years, so they will not be saved unless you confirm them.
-                            </p>
-                            <button
-                              type="button"
-                              disabled={isRegenerating}
-                              onClick={() => {
-                                setExperienceYearsExplicit(true);
-                                setValidationErrors(prev => ({ ...prev, experience: undefined }));
-                                markExtractedDataModified();
-                              }}
-                              className="mt-2 inline-flex items-center rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-950/50 disabled:opacity-60"
-                            >
-                              Use {experiencePrefillBandToConfirm.from ?? 0}
-                              {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
-                            </button>
-                          </>
-                        )}
+                        <button
+                          type="button"
+                          disabled={isRegenerating}
+                          onClick={() => {
+                            setExperienceYearsExplicit(true);
+                            setValidationErrors(prev => ({ ...prev, experience: undefined }));
+                            markExtractedDataModified();
+                          }}
+                          className="mt-2 inline-flex items-center rounded-md border border-red-300 dark:border-red-800 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-medium text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-950/50 disabled:opacity-60"
+                        >
+                          Use {experiencePrefillBandToConfirm.from ?? 0}
+                          {experiencePrefillBandToConfirm.to != null ? `-${experiencePrefillBandToConfirm.to}` : '+'} years
+                        </button>
                       </div>
                     </div>
                   )}
@@ -11037,41 +11045,27 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   From / To inputs running the full card width. */}
               <div className="tf-grid-2 mt-4">
               <div data-step2-field="salaryRange" className={STEP2_PANEL_CLASS}>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mb-3">
                   <h3 className="tf-row-title sm:text-base">Salary Range</h3>
-                  <div className="flex items-center gap-4">
-                    <label className={`flex items-center gap-1.5 ${isRegenerating || isFetchingExchangeRate ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-                      <input
-                        type="radio"
-                        name="salaryCurrency"
-                        value="INR"
-                        checked={extractedData.salaryCurrency === 'INR'}
-                        onChange={() => handleSalaryCurrencyChange('INR')}
-                        className="tf-radio focus:ring-brand-blue/40"
-                        disabled={isRegenerating || isFetchingExchangeRate}
-                      />
-                      <span className="tf-body">INR (₹)</span>
-                    </label>
-                    <label className={`flex items-center gap-1.5 ${isRegenerating || isFetchingExchangeRate ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-                      <input
-                        type="radio"
-                        name="salaryCurrency"
-                        value="USD"
-                        checked={extractedData.salaryCurrency === 'USD'}
-                        onChange={() => handleSalaryCurrencyChange('USD')}
-                        className="tf-radio focus:ring-brand-blue/40"
-                        disabled={isRegenerating || isFetchingExchangeRate}
-                      />
-                      <span className="tf-body">USD ($)</span>
-                    </label>
-                    {isFetchingExchangeRate && (
-                      <span className="tf-meta">Converting…</span>
-                    )}
-                  </div>
+                  {isFetchingExchangeRate && (
+                    <span className="tf-meta">Converting…</span>
+                  )}
                 </div>
-                {/* Wraps instead of squeezing: in a half-width column the period
-                    select drops to its own line before the inputs get cramped. */}
+                {/* Currency, Minimum, Maximum and period on one line. Wraps instead of
+                    squeezing: in a narrow column the selects drop to their own line
+                    before the inputs get cramped. */}
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <FilterSelect
+                      value={extractedData.salaryCurrency}
+                      onChange={(v) => handleSalaryCurrencyChange(v as 'INR' | 'USD')}
+                      ariaLabel="Salary currency"
+                      className={`w-auto px-3 sm:px-3 py-2 sm:py-2 rounded-lg sm:rounded-lg ${isRegenerating ? 'bg-gray-100 cursor-not-allowed' : ''}`}
+                      disabled={isRegenerating || isFetchingExchangeRate}
+                      options={[
+                        { value: 'INR', label: 'INR (₹)' },
+                        { value: 'USD', label: 'USD ($)' },
+                      ]}
+                    />
                     <div className="relative flex-1 min-w-[7.5rem]">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 tf-body-muted">{getSalaryCurrencySymbol(extractedData.salaryCurrency)}</span>
                       <input
@@ -11085,7 +11079,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
-                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryFrom: newValue,
@@ -11125,7 +11118,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                           // permitted a large rate with cents ("12345678.90" - 10 digits)
                           // was blocked mid-typing by a rule that is about magnitude.
                           if (newValue.split('.')[0].replace(/\D/g, '').length > 8) return;
-                          setSalaryConversionNote(null);
                           setExtractedData(prev => ({
                             ...prev,
                             salaryTo: newValue,
@@ -11172,16 +11164,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         ? 'Numbers only, up to 2 decimals. Typing 50k fills 50000.'
                         : 'Numbers only, up to 2 decimals. Typing 8L or 8 LPA fills 800000.'}
                     </p>
-                  )}
-                  {salaryConversionNote && !exchangeRateError && (
-                    <div role="status" className="mt-2 flex items-start gap-2 rounded-lg border border-brand-blue/20 bg-brand-blue/5 px-3 py-2">
-                      <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
-                      <p className="tf-meta flex-1">{salaryConversionNote}</p>
-                      <IconButton bare label="Dismiss" onClick={() => setSalaryConversionNote(null)}
-                        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-500 hover:text-brand-blue">
-                        <X className="h-3.5 w-3.5" />
-                      </IconButton>
-                    </div>
                   )}
                   {exchangeRateError && (
                     <p className="tf-error mt-2 flex items-center gap-1">
@@ -11704,7 +11686,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <span className="font-medium text-gray-700 dark:text-slate-300"> information only</span>: it is
                   not used in resume scoring, AI assessment, or the AI interview.
                 </p>
-                <textarea
+                <LinkifiedTextarea
                   value={extractedData.additionalDetails}
                   onChange={(e) => {
                     const nextValue = e.target.value.slice(0, 2000);
@@ -11827,25 +11809,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       onClick={() => {
                         const text = mode === 'ai' ? generatedJD : manualDescription;
                         navigator.clipboard.writeText(text);
+                        flashJdCopied();
                         toast.success({ title: 'Copied!', description: `${jdToastSubject() ? `${jdToastSubject()}: ` : ''}copied to the clipboard.` });
                       }}
                     >
-                      <Copy className="w-4 h-4" />
-                    </IconButton>
-                    <IconButton label="Download"
-                      variant="secondary"
-                      size="sm"
-                      aria-haspopup="dialog"
-                      onClick={() => setShowDownloadFormatDialog(true)}
-                    >
-                      <Download className="w-4 h-4" />
+                      <CopyIcon copied={jdCopied} className="w-4 h-4" />
                     </IconButton>
                   </div>
                 }
               />
-              {/* Document frame from sm only — on a phone a second bordered,
-                  padded box inside the card squeezed the JD text column. */}
-              <div className="min-w-0 sm:rounded-lg sm:border sm:border-gray-100 sm:dark:border-slate-700/60 sm:p-6 lg:p-8">
+              {/* No inner document frame — the JD sits directly in the card. */}
+              <div className="min-w-0">
                 <div className="prose prose-sm max-w-none">
                   <div className="mb-4 sm:mb-6 pb-4 sm:pb-6 border-b border-gray-200 dark:border-slate-700">
                     {/* JD ID · job name · version on ONE row, drawn exactly as
@@ -11905,23 +11879,6 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                 </div>
               </div>
             </div>
-
-            {/* JD22 - Additional Details, shown unconditionally (not tucked inside the
-                collapsed Extracted Data Summary below) so text typed on Step 2 is visibly
-                reflected here the moment Review loads, matching the always-visible card
-                the published JD view (JobDetailView) shows for the same field. */}
-            {extractedData.additionalDetails && (
-              <div className="min-w-0 rounded-lg border border-gray-100 dark:border-slate-700/60 p-4 sm:p-6 mt-4 sm:mt-6">
-                <div className="flex items-center gap-2 mb-3">
-                  <h3 className="tf-row-name">Additional Details</h3>
-                  <span className={CANDIDATE_VISIBLE_BADGE_CLASS}>
-                    <Eye className="w-3 h-3 flex-shrink-0" />
-                    Visible to candidates
-                  </span>
-                </div>
-                <p className="tf-body-secondary whitespace-pre-wrap [overflow-wrap:anywhere]">{extractedData.additionalDetails}</p>
-              </div>
-            )}
 
             {/* Extracted Data Summary Preview - Collapsible. The shared summary
                 card (components/jobs/ExtractedDataSummary): the whole heading
@@ -12128,7 +12085,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       <div className="space-y-2">
                         {extractedData.internalRecruiterComments.map((comment, index) => (
                           <div key={index} className="bg-warning-subtle p-2.5 sm:p-3 rounded-lg tf-body border border-warning-line [overflow-wrap:anywhere]">
-                            {comment}
+                            <LinkifiedText text={comment} />
                           </div>
                         ))}
                       </div>
@@ -12145,7 +12102,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                       </span>
                     </h4>
                     {extractedData.additionalDetails
-                      ? <p className="tf-body whitespace-pre-wrap [overflow-wrap:anywhere]">{extractedData.additionalDetails}</p>
+                      ? <p className="tf-body whitespace-pre-wrap [overflow-wrap:anywhere]"><LinkifiedText text={extractedData.additionalDetails} /></p>
                       : <p className={emptyValue}>No additional details provided</p>}
                   </div>
                 </div>

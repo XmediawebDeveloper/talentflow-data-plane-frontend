@@ -4,18 +4,22 @@ import { formatLocationGroups } from '@/lib/utils/jobOpeningDisplay';
 import React, { Fragment, useState, useCallback, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import remarkBreaks from 'remark-breaks';
 import {
-  Video, Shield, Check, Clock, Trash2, CheckCircle, AlertTriangle,
+  Video, Shield, Check, Clock, Trash2, CheckCircle, Info,
   MapPin, Award, ExternalLink, X,
-  FileText, Timer, HelpCircle, ChevronRight, Smartphone, Wifi,
+  FileText, Timer, ChevronRight, Smartphone, Wifi,
   Lightbulb, Globe, SquareUser, Cpu, Laptop, ShieldCheck, Database, TrendingUp, MessagesSquare, Factory,
+  Headset, CalendarClock, RefreshCw, Mic, Sparkles,
 } from 'lucide-react';
+import { parseIST } from '@/lib/utils/dateUtils';
 import { revealAfterPaint } from '@/lib/utils/candidateScroll';
 import { Button } from '@/components/ui/button';
 import type { IconComponent } from '@/lib/types/icon';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
 
 interface StepConsentProps {
   onAccept: (consents: {
@@ -43,6 +47,8 @@ interface StepConsentProps {
   jdExperienceMin?: number | null;
   jdExperienceMax?: number | null;
   duration?: number;
+  /** The invite's deadline (naive IST from the backend), shown as "Complete by". */
+  expiresAt?: string | null;
   interviewType?: string;
   interviewMode?: string | null;
   totalQuestions?: number;
@@ -129,6 +135,8 @@ export default function StepConsent({
   interviewType,
   interviewMode,
   totalQuestions,
+  duration,
+  expiresAt,
   environmentVerificationEnabled,
   recordingStorageDays = null,
   recordingHardDeleteDays = 90,
@@ -136,6 +144,8 @@ export default function StepConsent({
   candidateEmail,
 }: StepConsentProps) {
   const [showFullDesc, setShowFullDesc] = useState(false);
+  // When the screen opened: a deadline already past isn't shown (no Date.now() in render).
+  const [openedAt] = useState(() => Date.now());
   const [showConsentModal, setShowConsentModal] = useState(false);
   const [openLearnMore, setOpenLearnMore] = useState<LearnMoreKey | null>(null);
   const [consents, setConsents] = useState<ConsentState>({
@@ -220,11 +230,9 @@ export default function StepConsent({
     ...(expStr ? [{ icon: Award, text: `${expStr} experience` }] : []),
   ];
 
-  // Job facts first, then the interview's own (mode, questions) — each badge
-  // only when backed by real data. In groups split by a small divider, as on
-  // the assessment's Job & Consent step: the job (type, mode, level), the
-  // interview mode (timed or conversational), then the question count. An
-  // empty group is dropped so no divider stands alone.
+  // The job's facts (type, mode, level) as badges, each only when backed by
+  // real data. The interview's own facts (length, questions, deadline) are in
+  // "What to expect" below.
   type RoleBadge = { key: string; icon: IconComponent; label: string };
   const roleBadgeGroups: RoleBadge[][] = [
     [
@@ -232,15 +240,38 @@ export default function StepConsent({
       ...(jdRemoteType ? [{ key: 'remote', icon: Globe, label: humanize(jdRemoteType) }] : []),
       ...(jdExperienceLevel ? [{ key: 'level', icon: TrendingUp, label: humanize(jdExperienceLevel) }] : []),
     ],
-    /* 'flexible' interviews are conversational; every other mode ('fixed')
-       is timed. */
-    interviewMode === 'flexible'
-      ? [{ key: 'mode', icon: MessagesSquare, label: 'Conversational' }]
-      : [{ key: 'mode', icon: Timer, label: 'Timed' }],
-    interviewMode !== 'flexible' && totalQuestions != null && totalQuestions > 0
-      ? [{ key: 'questions', icon: HelpCircle, label: `${totalQuestions} ${totalQuestions === 1 ? 'question' : 'questions'}` }]
-      : [],
   ].filter((group) => group.length > 0);
+
+  /* "How your AI interview works": only what is true of every interview —
+     the setup steps always run; the answer timer only in timed mode
+     ('flexible' interviews are conversational). */
+  const isConversational = interviewMode === 'flexible';
+  const hasDuration = duration != null && duration > 0;
+  const hasQuestions = !isConversational && totalQuestions != null && totalQuestions > 0;
+  const deadline = expiresAt ? parseIST(expiresAt) : null;
+  const deadlineLabel = deadline && !Number.isNaN(deadline.getTime()) && deadline.getTime() > openedAt
+    ? deadline.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+    : null;
+  const expectSteps: { icon: IconComponent; title: string; text: string }[] = [
+    { icon: ShieldCheck, title: 'Setup', text: 'Verify your email and a live photo, check your camera and microphone, then a short practice round.' },
+    {
+      icon: MessagesSquare,
+      title: 'Interview',
+      text: isConversational
+        ? [hasDuration ? `About ${duration} min` : null, 'a spoken conversation'].filter(Boolean).join(' · ')
+        : [hasDuration ? `${duration} min` : null, hasQuestions ? `${totalQuestions} ${totalQuestions === 1 ? 'question' : 'questions'}` : null, 'answered by speaking'].filter(Boolean).join(' · '),
+    },
+    ...(deadlineLabel ? [{ icon: CalendarClock, title: 'Complete by', text: deadlineLabel }] : []),
+  ];
+  const goodToKnow: { icon: IconComponent; text: string }[] = [
+    ...(isConversational ? [] : [{ icon: Timer, text: 'A timer shows how long you have for each answer.' }]),
+    { icon: RefreshCw, text: 'Didn’t catch a question? Use Repeat Question at the start of your turn.' },
+    { icon: Sparkles, text: 'The practice round isn’t scored.' },
+  ];
+  const aiUse: { icon: IconComponent; text: string }[] = [
+    { icon: Mic, text: 'Your answers are recorded and transcribed.' },
+    { icon: Cpu, text: 'AI helps analyse them for the skills this role needs.' },
+  ];
 
   /* "Jarvis David" → "JD"; a single name gives one letter. */
   const candidateInitials = (candidateName || '')
@@ -326,6 +357,58 @@ export default function StepConsent({
             </div>
           </div>
 
+          {/* How the interview works — before the candidate consents: who runs
+              it, what happens and by when, and how AI is used. */}
+          <section aria-labelledby="how-it-works-title" className="tf-card-soft p-5 sm:p-6">
+            <div className="flex items-center gap-3 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out fill-mode-both motion-reduce:animate-none">
+              <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue flex-shrink-0">
+                <Headset className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 id="how-it-works-title" className="text-lg font-bold text-gray-900 leading-tight">Meet Bina, your AI interviewer</h2>
+                <p className="tf-body-secondary mt-0.5">Bina asks each question out loud and you answer by speaking.</p>
+              </div>
+            </div>
+            <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="min-w-0 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out fill-mode-both motion-reduce:animate-none [animation-delay:80ms]">
+                <h3 className="tf-row-title mb-2.5">What to expect</h3>
+                <ol className="space-y-3">
+                  {expectSteps.map(({ icon: Icon, title: stepTitle, text }) => (
+                    <li key={stepTitle} className="flex items-start gap-3">
+                      <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue flex-shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="tf-row-title">{stepTitle}</p>
+                        <p className="tf-body-secondary leading-snug">{text}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <div className="min-w-0 animate-in fade-in slide-in-from-bottom-2 duration-300 ease-out fill-mode-both motion-reduce:animate-none [animation-delay:160ms]">
+                <h3 className="tf-row-title mb-2.5">Good to know</h3>
+                <ul className="space-y-2.5">
+                  {goodToKnow.map(({ icon: Icon, text }) => (
+                    <li key={text} className="flex items-start gap-2.5 tf-body-secondary leading-snug">
+                      <Icon aria-hidden className="w-4 h-4 mt-0.5 text-brand-blue flex-shrink-0" />
+                      {text}
+                    </li>
+                  ))}
+                </ul>
+                <h3 className="tf-row-title mt-5 mb-2.5">How AI is used</h3>
+                <ul className="space-y-2.5">
+                  {aiUse.map(({ icon: Icon, text }) => (
+                    <li key={text} className="flex items-start gap-2.5 tf-body-secondary leading-snug">
+                      <Icon aria-hidden className="w-4 h-4 mt-0.5 text-brand-blue flex-shrink-0" />
+                      {text}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </section>
+
           {jdDescription && (
             <div ref={jdRef} className="bg-brand-sky/40 dark:bg-brand-blue/10 border border-brand-blue/15 rounded-xl overflow-hidden">
               <div className="px-5 py-3 border-b border-brand-blue/10 flex items-center gap-2">
@@ -360,7 +443,7 @@ export default function StepConsent({
                     .dark .jd-prose code, .dark .jd-prose pre { background-color: var(--surface-hover) !important; color: var(--text-primary) !important; border-color: var(--border) !important; }
                   `}</style>
                   <div className="jd-prose">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]}>{descToShow || ''}</ReactMarkdown>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkBreaks]} components={NEW_TAB_LINK_COMPONENTS}>{descToShow || ''}</ReactMarkdown>
                   </div>
                 </div>
                 {isLongDesc && (
@@ -390,8 +473,8 @@ export default function StepConsent({
 
           <div className="p-5">
             <div className="flex items-start gap-3 mb-4">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-orange/10 text-brand-orange flex-shrink-0">
-                <AlertTriangle className="w-5 h-5" />
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue flex-shrink-0">
+                <Info className="w-5 h-5" />
               </span>
               <div className="min-w-0">
                 <p className="text-lg font-bold text-gray-900 leading-tight">Before You Begin</p>
@@ -607,7 +690,7 @@ export default function StepConsent({
                           </div>
                           <ChevronRight className={`w-5 h-5 text-brand-blue flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
                         </button>
-                        {open && (
+                        <Collapse open={open}>
                           <div className="px-4 pb-4 sm:pl-[4.75rem] tf-body-secondary space-y-2">
                             {key === 'privacy' && (
                               <>
@@ -644,7 +727,7 @@ export default function StepConsent({
                               </>
                             )}
                           </div>
-                        )}
+                        </Collapse>
                       </div>
                     );
                   })}

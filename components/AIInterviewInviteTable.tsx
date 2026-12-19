@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionIdOfRow, attemptIndexOfRow } from '@/components/ai-interview/AttemptTag';
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { Fragment, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -23,6 +24,7 @@ import ReshareModal, { SystemIssueBadge, toastReshareDispute } from '@/component
 import { PRODUCT_NAME } from '@/lib/constants/brand';
 import { showErrorToast as showReshareErrorToast } from '@/lib/utils/errorToast';
 import { capitalizedCase } from '@/lib/utils/candidateNameDisplay';
+import { AttemptTag } from '@/components/ai-interview/AttemptTag';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import { MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { type ListDisplayMode } from '@/components/ui/list-view-toggle';
@@ -135,10 +137,10 @@ export function ReshareSessionDialog({ target, onClose, onDone }: {
       target={target}
       loadPreview={() => aiInterviewService.getReshareSessionPreview(target.id)}
       onCancel={onClose}
-      onConfirm={async ({ reason, dispute }) => {
+      onConfirm={async ({ reason, dispute, expiryDays }) => {
         let res: Awaited<ReturnType<typeof aiInterviewService.reshareSession>>;
         try {
-          res = await aiInterviewService.reshareSession(target.id, reason, dispute);
+          res = await aiInterviewService.reshareSession(target.id, reason, dispute, expiryDays);
         } catch (err: any) {
           showReshareErrorToast(err, "Couldn't re-share the interview");
           throw err;
@@ -232,7 +234,7 @@ const copyInterviewLink = async (inv: any) => {
   toast.success('Interview link copied!');
 };
 
-type TimelineEntry = { label: string; at: string; Icon: LucideIcon; tone: string; reason?: string };
+type TimelineEntry = { label: string; at: string; Icon: LucideIcon; tone: string; reason?: string; tag?: 'Resent' | 'Re-shared' };
 
 /** Milestones oldest-first, every one on its own line. Delegates to
  *  buildFullTimeline (below) over the invitation's own embedded `timeline`
@@ -298,6 +300,12 @@ export const hasMoreTimelineHistory = (inv: any, limit?: number): boolean =>
  *  a change to it) — View History's Status column. */
 const TIMELINE_STATUS_LABELS = new Set(['Invited', 'Revoked', 'Bounced', 'System Check', 'Started', 'Completed', 'Terminated', 'Expired at']);
 
+/** "Invited" rows tagged Resent / Re-shared: what that send was. */
+const SEND_TAG_DESCRIPTION: Record<string, string> = {
+  'Resent': 'Same invitation sent again — same attempt',
+  'Re-shared': 'Candidate given a new attempt with a fresh link',
+};
+
 /** One line under each event in View History, saying what it means. */
 const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
   'Invited': 'Invitation sent to candidate',
@@ -320,13 +328,17 @@ const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
 /** View History on the Job Details AI Interview Result tab: the session's
  *  whole audit trail (the "View full history" modal's source), oldest first. */
 export const loadInterviewHistory = async (inv: any): Promise<TimelineHistoryRow[]> => {
-  const logs = await aiInterviewService.getSessionTimeline(inv.id);
+  // An earlier attempt's trail is the session's audit rows up to the Re-share that replaced it.
+  const logs = inv.is_previous_attempt
+    ? await aiInterviewService.getSessionTimeline(sessionIdOfRow(inv), attemptIndexOfRow(inv) ?? undefined)
+    : await aiInterviewService.getSessionTimeline(inv.id);
   return collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)).map((entry) => ({
     ...entry,
     isStatus: TIMELINE_STATUS_LABELS.has(entry.label),
-    description: entry.reason
-      ? `${TIMELINE_EVENT_DESCRIPTION[entry.label] ?? entry.label} – ${entry.reason}`
-      : TIMELINE_EVENT_DESCRIPTION[entry.label],
+    description: (() => {
+      const base = (entry.tag && SEND_TAG_DESCRIPTION[entry.tag]) || TIMELINE_EVENT_DESCRIPTION[entry.label];
+      return entry.reason ? `${base ?? entry.label} – ${entry.reason}` : base;
+    })(),
   }));
 };
 
@@ -511,6 +523,21 @@ const buildFullTimeline = (
       // Why the email bounced (`details.bounce_reason`, from the NDR).
       const detailReason = log.details?.bounce_reason;
       const reason = typeof detailReason === 'string' && detailReason ? detailReason : undefined;
+      // A send is a first invite, a resend or a re-share — the audit details say which.
+      if (log.action === 'ai_interview_invite' && log.details) {
+        if (log.details.reshare) {
+          const n = Number(log.details.reshare_number);
+          const why = typeof log.details.reshare_reason === 'string' ? log.details.reshare_reason.trim() : '';
+          return {
+            ...describeTimelineAction(log.action), tag: 'Re-shared' as const,
+            at: log.created_at as string,
+            reason: [Number.isFinite(n) && n > 0 ? `Attempt ${n + 1}` : '', why ? `Reason: ${why}` : ''].filter(Boolean).join(' · ') || undefined,
+          };
+        }
+        if (log.details.resend) {
+          return { ...describeTimelineAction(log.action), tag: 'Resent' as const, at: log.created_at as string };
+        }
+      }
       return { ...describeTimelineAction(log.action), at: log.created_at as string, ...(reason ? { reason } : {}) };
     });
 
@@ -914,6 +941,25 @@ export default function AIInterviewInviteTable({
     if (onViewDetails && hasResultToOpen(inv)) {
       actions.push({ key: 'view', label: 'View Results', Icon: Eye, run: () => onViewDetails(inv), iconClassName: 'text-menu-icon-view' });
     }
+    // A re-shared candidate's replaced attempts: open the latest one that was finished.
+    if (onViewDetails && !inv.is_previous_attempt && Number(inv.reshare_count || 0) > 0) {
+      actions.push({
+        key: 'view-previous',
+        label: 'View Previous Results',
+        Icon: History,
+        run: async () => {
+          try {
+            const res = await aiInterviewService.getPreviousAttempts(inv.id);
+            const done = [...res.attempts].reverse().find((a) => a.status === 'completed' || a.status === 'terminated');
+            if (!done) { toast.info('No earlier attempt result is available for this candidate'); return; }
+            onViewDetails({ ...inv, id: `${inv.id}:${done.index}`, session_id: inv.id, is_previous_attempt: true, attempt_index: done.index, attempt_number: done.attempt_number });
+          } catch (e) {
+            showReshareErrorToast(e, "Couldn't load the earlier results");
+          }
+        },
+        iconClassName: 'text-menu-icon-view',
+      });
+    }
     /* View Resume — only for candidates invited from a resume ("Via Resume");
        a direct-email invite has no resume behind it. Any status: the resume is
        the recruiter's own record, not part of the interview. */
@@ -1150,8 +1196,9 @@ export default function AIInterviewInviteTable({
               )}
               <div className={`flex items-start gap-2.5 ${canSelect ? 'pl-7' : ''}`}>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-gray-900 dark:text-slate-50 truncate" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
-                    {capitalizedCase(inv.candidate_name) || 'Unknown'}
+                  <p className="font-medium text-gray-900 dark:text-slate-50 flex items-center gap-1.5 min-w-0" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
+                    <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                    <AttemptTag reshareCount={inv.reshare_count} />
                   </p>
                   <p className="tf-meta truncate" title={inv.candidate_email}>
                     {inv.candidate_email || '—'}
@@ -1287,6 +1334,7 @@ export default function AIInterviewInviteTable({
               title={
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                  <AttemptTag reshareCount={inv.reshare_count} />
                   <SystemIssueBadge inv={inv} />
                 </span>
               }
@@ -1497,8 +1545,9 @@ export default function AIInterviewInviteTable({
                       {/* Capped rather than free: with auto layout a single long
                           email would otherwise set the column width. */}
                       <div className="min-w-0 max-w-[220px]">
-                        <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
-                          {capitalizedCase(inv.candidate_name) || 'Unknown'}
+                        <p className="tf-row-name flex items-center gap-1.5 min-w-0" title={capitalizedCase(inv.candidate_name) || 'Unknown'}>
+                          <span className="truncate">{capitalizedCase(inv.candidate_name) || 'Unknown'}</span>
+                          <AttemptTag reshareCount={inv.reshare_count} />
                         </p>
                         <p className="tf-meta truncate" title={inv.candidate_email}>
                           {inv.candidate_email}

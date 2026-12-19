@@ -70,6 +70,7 @@ import AssessmentInviteTable, {
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 /* The one position every tab's search row lands in. See the note on the
    component: the toolbar itself was already shared, but each tab drew it
    somewhere else, so switching tabs moved the search box. */
@@ -88,6 +89,7 @@ import { isPhoneWidth } from '@/components/ai-interview/ResultRowActions';
 import ListCountBadge from '@/components/ui/list-count-badge';
 import ListViewToggle, { type ListDisplayMode } from '@/components/ui/list-view-toggle';
 import CandidateResultCard from '@/components/assessments/CandidateResultCard';
+import AttemptTag from '@/components/attempts/AttemptTag';
 /* The two shared empty states. ListEmptyState covers a LIST in its two
    flavours — narrowed to nothing by a search/filter (keep the controls, offer
    a reset) versus no records at all; TabEmptyState covers a tab that has no
@@ -105,7 +107,8 @@ import { FilterNumberRange, rangeLabel, rangeNumber } from '@/components/assessm
 import { FilterSelect as ColumnFilterSelect, INVITE_SOURCE_FILTER_OPTIONS } from '@/components/ai-interview/ColumnFilterFields';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import type { AssessmentAttemptResponse, InvitationStatusStats, InvitationStatusPageQuery } from '@/lib/services/assessmentService';
-import { isAssessmentArchived, ASSESSMENT_PAGE_INCLUDE } from '@/lib/services/assessmentService';
+import { isAssessmentArchived, ASSESSMENT_PAGE_INCLUDE, SYSTEM_CREATOR } from '@/lib/services/assessmentService';
+import { istDayKey } from '@/lib/utils/timezone';
 
 import { Job } from '@/lib/types/types';
 import { assessmentService } from '@/lib/services';
@@ -170,6 +173,7 @@ import { useModuleQuota } from '@/contexts/QuotaContext';
 import Dropdown from '@/components/ui/filter-select';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 import AllAssessmentsTable, { VersionPill, type AssessmentRowAction } from '@/components/assessments/AllAssessmentsTable';
+import type { AssessmentListFilterParams, AssessmentStatsResponse } from '@/lib/services/assessmentService';
 import type { AssessmentResponse, AssessmentPageParams, AssessmentResultsPageFilters, AssessmentResultsPageQuery, AssessmentResultsPageStats } from '@/lib/services/assessmentService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import DraftAssessmentExistsModal from '@/components/assessments/DraftAssessmentExistsModal';
@@ -491,6 +495,31 @@ const FLAT_ASSESSMENT_TABS = ['all', 'active', 'draft', 'archived'] as const;
 
 /* The Total Jobs Status filter: the words the job row's status pill shows
    (`renderJobStatusPill`), sent as the raw status the list endpoint reads. */
+/** The rounds an assessment has switched on, as the row's Type label:
+ *  "Technical", "Coding", "Technical + Coding", "HR" … — the round names the
+ *  backend uses (question_load_review._ROUND_LABELS). The Type filter
+ *  (Technical / Coding) matches a row whose label lists that round. */
+const assessmentRoundsLabel = (a: { technical_enabled?: boolean; coding_enabled?: boolean; hr_enabled?: boolean }) =>
+  [a.technical_enabled && 'Technical', a.coding_enabled && 'Coding', a.hr_enabled && 'HR']
+    .filter(Boolean).join(' + ') || '—';
+
+/** The list's one search box, in the browser: Job ID, Job Name ("General
+ *  Assessment" for no-job rows), assessment title and AS-N ("AS-7", "as7",
+ *  "AS-007") — the same fields GET /assessments matches with
+ *  search_scope='all'. `term` is lower-cased and trimmed. */
+const AS_NUMBER_TERM = /^as\s*-?\s*(\d+)$/;
+const matchesAssessmentSearch = (
+  a: { jd_short_id?: string; jd_title?: string; title?: string; short_id?: string; sequence_number?: number },
+  term: string,
+) => {
+  if (!term) return true;
+  const asNumber = AS_NUMBER_TERM.exec(term);
+  if (asNumber && a.sequence_number === Number(asNumber[1])) return true;
+  return `${a.jd_short_id || ''} ${a.jd_title || 'General Assessment'} ${a.title || ''} ${a.short_id || ''}`
+    .toLowerCase()
+    .includes(term);
+};
+
 const TOTAL_JOBS_STATUS_OPTIONS = [
   { value: 'published', label: 'Active' },
   { value: 'draft', label: 'Draft' },
@@ -579,6 +608,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   // Permission checks for CRUD operations (bypass for tenant admin)
   const canCreateAssessment = isTenantAdmin || (user?.permissions?.canCreateAssessments ?? false);
   const canUpdateAssessment = isTenantAdmin || (user?.permissions?.canUpdateAssessments ?? false);
+  // Archive / Unarchive = Edit (what the server checks).
+  const canArchiveAssessment = isTenantAdmin || hasPermissionCode('assessments:update');
   const canDeleteAssessment = isTenantAdmin || (user?.permissions?.canDeleteAssessments ?? false);
   const canDownloadAssessmentPDF = isTenantAdmin || hasPermissionCode('assessments:download_report');
   const canBatchDownloadAssessmentPDF = isTenantAdmin || hasPermissionCode('assessments:batch_download');
@@ -1570,7 +1601,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   // applied in the browser (see the full-set fetch in loadAssessmentsPage).
   const assessmentListSearch = useListSearch({
     initialFilters: {
-      type: 'all' as 'all' | 'Technical' | 'Behavioral' | 'Aptitude',
+      /* Type = a round the assessment has: Technical round on / Coding round
+         on (both on → both match). */
+      type: 'all' as 'all' | 'Technical' | 'Coding',
       status: 'all',
       createdBy: 'all',
       createdFrom: '',
@@ -2000,11 +2033,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         if (typeof s.assessmentSearch === 'string') assessmentListSearch.setQuery(s.assessmentSearch);
         assessmentListSearch.setFilters({
           type:
-            s.filterType === 'Technical' || s.filterType === 'Behavioral' || s.filterType === 'Aptitude'
+            s.filterType === 'Technical' || s.filterType === 'Coding'
               ? s.filterType
               : 'all',
           status: TOTAL_JOBS_STATUS_OPTIONS.some((o) => o.value === s.filterStatus) ? String(s.filterStatus) : 'all',
-          createdBy: typeof s.filterCreatedBy === 'string' ? s.filterCreatedBy : 'all',
+          /* '__system__' = a state saved before the sentinel became 'system'. */
+          createdBy: typeof s.filterCreatedBy === 'string'
+            ? (s.filterCreatedBy === '__system__' ? SYSTEM_CREATOR : s.filterCreatedBy) : 'all',
           createdFrom: typeof s.filterCreatedFrom === 'string' ? s.filterCreatedFrom : '',
           createdTo: typeof s.filterCreatedTo === 'string' ? s.filterCreatedTo : '',
           invitationsMin: typeof s.filterInvitationsMin === 'string' ? s.filterInvitationsMin : '',
@@ -2267,7 +2302,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       sequence_number: a.sequence_number,
       title: a.title,
       description: a.description,
-      type: a.technical_enabled ? 'Technical' : a.hr_enabled ? 'Behavioral' : 'Aptitude',
+      type: assessmentRoundsLabel(a),
       duration: `${a.duration_minutes} min`,
       duration_minutes: a.duration_minutes,
       questions: (a.hr_enabled ? 10 : 0) + (a.technical_enabled ? 10 : 0) + (a.coding_enabled ? 5 : 0),
@@ -2279,12 +2314,14 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       pass_rate: a.pass_rate,
       status: rawStatus === 'published' ? 'Active' : rawStatus === 'closed' ? 'Completed' : rawStatus === 'archived' ? 'Archived' : 'Draft',
       passRate: a.completed_count > 0 ? `${Math.round((a.passed_count / a.completed_count) * 100)}%` : 'N/A',
-      created: a.created_at?.split('T')[0] || new Date().toISOString().split('T')[0],
+      // created_at is the app's IST wall clock, so its date part is the IST day.
+      created: a.created_at?.split('T')[0] || istDayKey(),
       created_at: a.created_at,
       updated_at: a.updated_at,
       /* When the assessment was published (AssessmentResponse.published_at) —
          what the Total Jobs list orders its jobs by, see `orderTotalJobs`. */
       published_at: a.published_at,
+      created_by: a.created_by,
       created_by_name: a.created_by_name || 'System',
       version: a.version || 1,
       // The backend's own clone verdicts, carried through unchanged.
@@ -2883,7 +2920,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
   /* ── Candidate Results: Actions (N) — Export and Download PDF Reports ──
      The Resume Scoring pattern: both act on the ticked rows only. */
-  const resultRowKey = (row: CandidateResultRow) => `${row._assessment_id}-${row.invitation_id}`;
+  /* One row per ATTEMPT: a re-shared candidate's rows share an invitation, so the key is the attempt id. */
+  const resultRowKey = (row: CandidateResultRow) => `${row._assessment_id}-${row.id || row.invitation_id}`;
   const toggleResultSelected = (row: CandidateResultRow) =>
     setSelectedResultKeys((prev) => {
       const next = new Set(prev);
@@ -2902,7 +2940,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     row.status === 'completed' ? 'Completed' : row.status === 'in_progress' ? 'In Progress' : 'Pending';
   const resultScoreText = (value?: number) => (typeof value === 'number' ? `${formatScore(value)}%` : '');
   const RESULT_EXPORT_COLUMNS: { id: string; label: string; headers: string[]; cells: (row: CandidateResultRow) => string[] }[] = [
-    { id: 'candidate', label: 'Candidate', headers: ['Candidate'], cells: (r) => [r.candidate_name || ''] },
+    { id: 'candidate', label: 'Candidate', headers: ['Candidate'], cells: (r) => [`${r.candidate_name || ''}${r.attempt_number ? ` (Attempt ${r.attempt_number})` : ''}`] },
     { id: 'email', label: 'Email', headers: ['Email'], cells: (r) => [r.candidate_email || ''] },
     { id: 'resultStatus', label: 'Status', headers: ['Status'], cells: (r) => [resultStatusLabel(r)] },
     { id: 'techScore', label: 'Tech Score', headers: ['Tech Score'], cells: (r) => [resultScoreText(r.technical_score)] },
@@ -3277,7 +3315,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     collapse: 'lineage',
     jd_id: preSelectedJdId || undefined,
     search: assessmentSearchQuery.trim() || undefined,
-    search_scope: assessmentSearchQuery.trim() ? 'job' : undefined,
+    search_scope: assessmentSearchQuery.trim() ? 'all' : undefined,
     type: filterType !== 'all' ? filterType : undefined,
     status: filterStatus !== 'all' ? filterStatus : undefined,
     created_by: filterCreatedBy !== 'all' ? filterCreatedBy : undefined,
@@ -3315,6 +3353,54 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     void loadAssessmentsForVisibleJobs(totalJobsPaged.items);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverTotalJobs, totalJobsPaged.items]);
+
+  /* ── Tab badges follow the search + filters ────────────────────────────
+     While the list on screen is narrowed, the tab pills count what matches
+     the SAME search / filters (GET /assessments/stats takes the list's whole
+     filter set). The overview stat cards above stay tenant-wide. A flat tab
+     reports its own filters (`onListFiltersChange`); its pinned status is
+     dropped so the other tabs' pills count their own status. */
+  const [flatTabListFilters, setFlatTabListFilters] = useState<AssessmentListFilterParams | null>(null);
+  const tabBadgeFilters: (AssessmentListFilterParams & { job_level?: boolean }) | null = (() => {
+    if (activeTab === 'jobs') {
+      if (!assessmentListSearch.isNarrowed) return null;
+      const q = totalJobsQuery;
+      return {
+        jd_id: q.jd_id, status: q.status, search: q.search, search_scope: q.search_scope, type: q.type,
+        created_by: q.created_by, created_from: q.created_from, created_to: q.created_to,
+        invitations_min: q.invitations_min, invitations_max: q.invitations_max,
+        completed_min: q.completed_min, completed_max: q.completed_max,
+        job_versions_min: q.job_versions_min, job_versions_max: q.job_versions_max,
+        /* Count ranges on each JOB's totals, as the Total Jobs list reads
+           them, so Configured Jobs equals the list's total. */
+        job_level: true,
+      };
+    }
+    if (isFlatAssessmentTab(activeTab) && flatTabListFilters) {
+      const pinned = FLAT_ASSESSMENT_TABLE_CONFIG[activeTab].fixedStatus;
+      return { ...flatTabListFilters, status: flatTabListFilters.status === pinned ? undefined : flatTabListFilters.status };
+    }
+    return null;
+  })();
+  const tabBadgeKey = tabBadgeFilters ? JSON.stringify(tabBadgeFilters) : '';
+  /* `stats: null` = that key's request failed: the pills fall back to the
+     tenant-wide counts instead of pulsing forever. */
+  const [filteredTabStats, setFilteredTabStats] = useState<{ key: string; stats: AssessmentStatsResponse | null } | null>(null);
+  useEffect(() => {
+    if (!tabBadgeKey) return;
+    /* A newer key flips `alive` off, so an older key's late answer (success
+       or failure) can never overwrite the newer one's. */
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      assessmentService.getFilteredStats(JSON.parse(tabBadgeKey) as AssessmentListFilterParams & { job_level?: boolean })
+        .then((result) => { if (alive) setFilteredTabStats({ key: tabBadgeKey, stats: result }); })
+        .catch(() => { if (alive) setFilteredTabStats({ key: tabBadgeKey, stats: null }); });
+    }, 300);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [tabBadgeKey]);
+  const tabBadgeSettled = !!tabBadgeKey && filteredTabStats?.key === tabBadgeKey;
+  const tabBadgeStats = tabBadgeSettled ? filteredTabStats?.stats ?? null : null;
+  const tabBadgesPending = !!tabBadgeKey && !tabBadgeSettled;
   /* The Invitation Status tab's version filters: the job / assessment version
      numbers that exist, read once when its filter panel first opens. */
   const [inviteVersionOptions, setInviteVersionOptions] = useState<{ job: number[]; assessment: number[] } | null>(null);
@@ -3324,15 +3410,18 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       .then((opts) => setInviteVersionOptions({ job: opts.job_versions || [], assessment: opts.versions || [] }))
       .catch(() => { /* the selects keep their "All versions" choice */ });
   }, [showInviteStatusFilters, inviteVersionOptions]);
-  /* The Created By filter's names: every author, from the server, when the
-     panel opens (the page no longer holds every assessment). */
-  const [serverCreators, setServerCreators] = useState<string[]>([]);
+  /* The Created By filter's authors: every author, from the server, as
+     { value: user id | SYSTEM_CREATOR, label: the name rows show } — read
+     when the panel opens, or when a restored filter needs its label. */
+  const [serverCreators, setServerCreators] = useState<{ value: string; label: string }[]>([]);
   useEffect(() => {
-    if (!showAssessmentFilters || serverCreators.length) return;
+    if ((!showAssessmentFilters && filterCreatedBy === 'all') || serverCreators.length) return;
     assessmentService.getFilterOptions()
-      .then((opts) => setServerCreators(opts.creators || []))
+      .then((opts) => setServerCreators(
+        opts.creator_options ?? (opts.creators || []).map((name) => ({ value: name, label: name })),
+      ))
       .catch(() => { /* the loaded rows' authors still show */ });
-  }, [showAssessmentFilters, serverCreators.length]);
+  }, [showAssessmentFilters, filterCreatedBy, serverCreators.length]);
 
   /* Which assessment - and so which JOB VERSION - one invite belongs to.
      Stamped on the row because a job-scoped table holds invites from several
@@ -3687,8 +3776,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     setSelectingAllResults(true);
     try {
       const refs = await assessmentService.getResultsPageIds({ ...completedResultsFilters, sort_by: completedResultsSort });
-      const keyOf = (r: { assessment_id: string; invitation_id: string }) => `${r.assessment_id}-${r.invitation_id}`;
-      const missing = refs.filter((r) => !knownResultRows[keyOf(r)]).map((r) => r.invitation_id);
+      const keyOf = (r: { assessment_id: string; id: string }) => `${r.assessment_id}-${r.id}`;
+      const missing = refs.filter((r) => !knownResultRows[keyOf(r)]).map((r) => r.id);
       const fetched = missing.length
         ? await withResultVersions(await assessmentService.getResultsPageByInvitationIds(missing) as CandidateResultRow[])
         : [];
@@ -4083,6 +4172,27 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       console.log('[TalentFlow] Auto-opening assessment creation for JD:', preSelectedJdId, preSelectedJdTitle);
     }
   }, [autoOpenCreate, preSelectedJdId, preSelectedJdTitle]);
+
+  /* The create flow is inline (no route of its own), so `?create=true` names
+     it on the URL while it is open — a refresh reopens it instead of landing
+     on the list — and comes off (with its jd_id / jd_title) when it closes, so
+     a later refresh doesn't reopen it. Until a flow requested by the URL has
+     actually opened, its params are left alone. Only the address changes. */
+  const creationShownRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (showCreation) creationShownRef.current = true;
+    const url = new URL(window.location.href);
+    if (url.pathname !== '/recruitment/assessments') return;
+    const inUrl = url.searchParams.get('create') === 'true';
+    if (showCreation && !inUrl) {
+      url.searchParams.set('create', 'true');
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    } else if (!showCreation && inUrl && (creationShownRef.current || !autoOpenCreate)) {
+      ['create', 'jd_id', 'jd_title'].forEach((k) => url.searchParams.delete(k));
+      window.history.replaceState(window.history.state, '', url.pathname + url.search);
+    }
+  }, [showCreation, autoOpenCreate]);
 
   // Load all data in parallel on mount (faster than 3 separate useEffects)
   useEffect(() => {
@@ -4781,7 +4891,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      assessment held right before it was archived, gated on the Archive
      permission, same toast. Archived rows get this instead of Activate. */
   const handleUnarchiveAssessment = async (assessmentId: string) => {
-    if (!canDeleteAssessment) {
+    if (!canArchiveAssessment) {
       toast.error('You do not have permission to unarchive assessments');
       return;
     }
@@ -5160,15 +5270,21 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
   const jobSearchTerm = assessmentSearchQuery.trim().toLowerCase();
   const filteredAssessments = assessments.filter((assessment) => {
-    /* Search: Job ID (JD-014) or Job Name only. */
-    if (jobSearchTerm && !`${assessment.jd_short_id || ''} ${assessment.jd_title || ''}`.toLowerCase().includes(jobSearchTerm)) return false;
+    /* Search: Job ID, Job Name, title or AS-N — as the server matches it. */
+    if (!matchesAssessmentSearch(assessment, jobSearchTerm)) return false;
     if (activeTab === 'active' && assessment.status !== 'Active') return false;
     if (activeTab === 'draft' && assessment.status !== 'Draft') return false;
     if (activeTab === 'completed' && assessment.status !== 'Completed') return false;
     if (activeTab === 'archived' && assessment.status !== 'Archived') return false;
 
-    if (filterType !== 'all' && assessment.type !== filterType) return false;
-    if (filterCreatedBy !== 'all' && assessment.created_by_name !== filterCreatedBy) return false;
+    if (filterType === 'Technical' && !assessment.technical_enabled) return false;
+    if (filterType === 'Coding' && !assessment.coding_enabled) return false;
+    /* Created by: the author's user id (SYSTEM_CREATOR = shown as "System");
+       an older saved name still matches its exact display name. */
+    if (filterCreatedBy !== 'all'
+      && String(assessment.created_by ?? '') !== filterCreatedBy
+      && !(filterCreatedBy === SYSTEM_CREATOR && assessment.created_by_name === 'System')
+      && assessment.created_by_name !== filterCreatedBy) return false;
     // `created` is the YYYY-MM-DD date, so the range compares as plain strings.
     if (filterCreatedFrom && assessment.created < filterCreatedFrom) return false;
     if (filterCreatedTo && assessment.created > filterCreatedTo) return false;
@@ -5323,7 +5439,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             // Keep details view open; THE invite popup overlays it.
             void openAssessmentInvite(selectedAssessmentForDetails);
           }}
-          canShare={isTenantAdmin || hasPermissionCode('assessments:share')}
+          canShare={isTenantAdmin || hasPermissionCode('assessments:invite')}
           canEdit={canUpdateAssessment}
           onViewResults={() => {
             setShowDetailsView(false);
@@ -5366,10 +5482,18 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   }
 
 
-  // Everyone who has created one of the loaded assessments, for the filter list.
-  const assessmentCreators = Array.from(
-    new Set([...serverCreators, ...assessments.map((a) => a.created_by_name)].filter(Boolean))
-  ).sort();
+  // Every author (server list, else the loaded rows' authors), by user id.
+  const assessmentCreators = (() => {
+    if (serverCreators.length) return serverCreators;
+    const fromRows = new Map<string, { value: string; label: string }>();
+    for (const a of assessments) {
+      const value = a.created_by_name === 'System' ? SYSTEM_CREATOR : String(a.created_by ?? '');
+      if (value) fromRows.set(value, { value, label: a.created_by_name });
+    }
+    return [...fromRows.values()].sort((x, y) => x.label.localeCompare(y.label));
+  })();
+  const creatorLabel = (value: string) =>
+    assessmentCreators.find((c) => c.value === value)?.label ?? (value === SYSTEM_CREATOR ? 'System' : value);
 
   const assessmentFilterCount = assessmentListSearch.activeFilterCount;
   const assessmentFiltersActive = assessmentListSearch.filtersApplied;
@@ -5393,7 +5517,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   const assessmentListChips: FilterChip[] = [
     filterType !== 'all' && { key: 'type', label: 'Type', value: String(filterType), onRemove: () => assessmentListSearch.setFilter('type', 'all') },
     filterStatus !== 'all' && { key: 'status', label: 'Status', value: TOTAL_JOBS_STATUS_OPTIONS.find((o) => o.value === filterStatus)?.label || String(filterStatus), onRemove: () => assessmentListSearch.setFilter('status', 'all') },
-    filterCreatedBy !== 'all' && { key: 'createdBy', label: 'Created by', value: String(filterCreatedBy), onRemove: () => assessmentListSearch.setFilter('createdBy', 'all') },
+    filterCreatedBy !== 'all' && { key: 'createdBy', label: 'Created by', value: creatorLabel(String(filterCreatedBy)), onRemove: () => assessmentListSearch.setFilter('createdBy', 'all') },
     (filterCreatedFrom !== '' || filterCreatedTo !== '') && { key: 'created', label: 'Created', value: formatChipDateRange(filterCreatedFrom, filterCreatedTo), onRemove: () => assessmentListSearch.setFilters({ ...assessmentListSearch.filters, createdFrom: '', createdTo: '' }) },
     (filterInvitationsMin !== '' || filterInvitationsMax !== '') && { key: 'invitations', label: 'Invitations', value: rangeLabel(filterInvitationsMin, filterInvitationsMax), onRemove: () => assessmentListSearch.setFilters({ ...assessmentListSearch.filters, invitationsMin: '', invitationsMax: '' }) },
     (filterCompletedMin !== '' || filterCompletedMax !== '') && { key: 'completed', label: 'Completed', value: rangeLabel(filterCompletedMin, filterCompletedMax), onRemove: () => assessmentListSearch.setFilters({ ...assessmentListSearch.filters, completedMin: '', completedMax: '' }) },
@@ -5436,7 +5560,25 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     return totals;
   };
 
+  /* Total Jobs on the server: each row's figures are the SERVER's job totals
+     over its filtered assessments (`job_assessments` / `job_invitations` /
+     `job_completed` on the collapsed rows) — the very sums the Invitations /
+     Completed range filters compare, so a row can never show a figure the
+     filter just excluded. The browser bucketing above only covers what this
+     page loaded (all statuses, all versions). */
+  const serverJobTotals = new Map<string, { assessments: number; invitations: number; completed: number }>();
+  if (serverTotalJobs) {
+    totalJobsPaged.items.forEach((raw, i) => {
+      if (raw.job_invitations === undefined || raw.job_invitations === null) return; // older backend
+      serverJobTotals.set(lineageKeyOf(totalJobsRows[i]), {
+        assessments: raw.job_assessments ?? 0,
+        invitations: raw.job_invitations ?? 0,
+        completed: raw.job_completed ?? 0,
+      });
+    });
+  }
   const jobRowTotals = buildJobRowTotals(filteredAssessments);
+  for (const [key, totals] of serverJobTotals) jobRowTotals.set(key, totals);
 
   /**
    * JD ROW id -> the lineage key of the job that row belongs to.
@@ -5711,6 +5853,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   ) => {
     const totals = totalsByLineage.get(lineageKeyOf(assessment))
       ?? { assessments: 0, invitations: 0, completed: 0 };
+    /* The Job List's own row on the server-paged Total Jobs list: the
+       server's filtered job total, so it matches the Completed range filter. */
+    const serverTotals = totalsByLineage === jobRowTotals ? serverJobTotals.get(lineageKeyOf(assessment)) : undefined;
     return [
       { key: 'job-versions', icon: Layers, iconClass: 'text-brand-blue', value: getJobVersionCount(assessment, includeDraftJobVersions), label: 'Job Versions' },
       { key: 'assessments', icon: ClipboardList, iconClass: 'text-brand-cyan', value: totals.assessments, label: 'Assessments' },
@@ -5721,7 +5866,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
          across every job version and every assessment version of it, so it is
          counted over the whole hierarchy instead - see
          `getJobCompletedCandidates`. */
-      { key: 'completed', icon: ClipboardCheck, iconClass: 'text-menu-icon-activate', value: getJobCompletedCandidates(assessment), label: 'Completed' },
+      { key: 'completed', icon: ClipboardCheck, iconClass: 'text-menu-icon-activate', value: serverTotals ? serverTotals.completed : getJobCompletedCandidates(assessment), label: 'Completed' },
     ];
   };
 
@@ -6263,10 +6408,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               }}
               aria-expanded={openVersionsFor === assessment.id}
               title={openVersionsFor === assessment.id ? 'Hide version history' : 'View version history'}
+              /* Same colours as AI Interview's View Versions: solid brand blue
+                 while closed, the version table's brand-sky tint while open. */
               className={`h-8 px-3 inline-flex items-center gap-1.5 whitespace-nowrap border rounded-lg text-xs font-medium transition-all ${
                 openVersionsFor === assessment.id
-                  ? 'bg-brand-blue/10 text-brand-blue border-brand-blue/30'
-                  : 'bg-white dark:bg-slate-900 text-brand-blue border-brand-blue/30 hover:bg-brand-blue/5'
+                  ? 'bg-brand-sky text-brand-blue border-brand-blue/30 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10 dark:bg-slate-800 dark:text-slate-100 dark:border-brand-blue/50 dark:ring-brand-blue/30 dark:shadow-black/20 dark:hover:bg-slate-700'
+                  : 'bg-brand-blue text-white border-brand-blue shadow-sm shadow-brand-blue/30 hover:bg-brand-blue-2 dark:bg-brand-blue dark:text-white dark:border-brand-blue dark:hover:bg-brand-blue-2'
               }`}
             >
               {openVersionsFor === assessment.id ? 'Hide' : 'View'} Versions
@@ -6332,7 +6479,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 /* Coloured only while enabled - the same token the version
                    panel's Track menu item uses; a disabled button keeps the
                    button's own grey. */
-                icon={<Radar className={`w-3.5 h-3.5${hasInvitations ? ' text-menu-icon-secondary' : ''}`} />}
+                /* Same colours as AI Interview's Track: cyan text + border while enabled. */
+                className={hasInvitations ? '!bg-white dark:!bg-slate-900 !text-brand-cyan !border-brand-cyan/30 hover:!bg-brand-cyan/5' : undefined}
+                icon={<Radar className="w-3.5 h-3.5" />}
                 aria-label={reason}
                 title={reason}
               >
@@ -6390,7 +6539,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   openJobResults(`/recruitment/assessments/${assessment.id}/results?job_version_id=all&assessment_version=all&view=total`);
                 }}
                 /* Same rule, with the version panel's Result colour. */
-                icon={<BarChart className={`w-3.5 h-3.5${hasCompleted ? ' text-menu-icon-score' : ''}`} />}
+                /* Same colours as AI Interview's Result: brand-blue text + border while enabled. */
+                className={hasCompleted ? '!bg-white dark:!bg-slate-900 !text-brand-blue !border-brand-blue/30 hover:!bg-brand-blue/5' : undefined}
+                icon={<BarChart className="w-3.5 h-3.5" />}
                 aria-label={reason}
                 title={reason}
               >
@@ -6439,6 +6590,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      lineages with the same key the Job List collapses by (`jobLineageKey`):
      the JD's job_id, then jd_id, then the assessment's own id. */
   const totalJobs = stats.total_jobs_with_assessments;
+  /* No assessment in the module at all. Every tab's search / filter row hangs
+     off this one flag (each still keeps its row while its own search or filter
+     is on), so switching tabs never adds or drops the row above the tab pills
+     and the pills stay put. */
+  const assessmentModuleEmpty = !isLoadingStats && stats.total_assessments === 0;
 
   /* Candidates who have actually SAT an assessment, from the same
      /assessments/stats response the Total and Active figures come from — one
@@ -6819,7 +6975,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 table's and details page's action. */}
             {assessment.status === 'Archived' && (() => {
               const unarchiveJobLocked = jobLockReason(assessment);
-              const unarchiveOff = !canDeleteAssessment || !!unarchiveJobLocked;
+              const unarchiveOff = !canArchiveAssessment || !!unarchiveJobLocked;
               return (
               <button
                 onClick={() => {
@@ -6827,7 +6983,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   handleUnarchiveAssessment(assessment.id);
                 }}
                 aria-disabled={unarchiveOff}
-                title={!canDeleteAssessment ? 'You do not have permission to unarchive assessments' : (unarchiveJobLocked ?? '')}
+                title={!canArchiveAssessment ? 'You do not have permission to unarchive assessments' : (unarchiveJobLocked ?? '')}
                 className={`group w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 transition-colors ${
                   unarchiveOff ? 'text-gray-400 cursor-not-allowed opacity-60' : 'text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-800'
                 }`}
@@ -6855,7 +7011,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             )}
             {assessment.status !== 'Archived' && assessment.status !== 'Draft' && (() => {
             const archiveJobLocked = jobLockReason(assessment);
-            const archiveOff = !canDeleteAssessment || !!archiveJobLocked;
+            const archiveOff = !canArchiveAssessment || !!archiveJobLocked;
             return (
             <button
               onClick={() => {
@@ -6863,7 +7019,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 handleArchiveAssessment(assessment.id);
               }}
               aria-disabled={archiveOff}
-              title={!canDeleteAssessment ? 'You do not have permission to archive assessments' : (archiveJobLocked ?? '')}
+              title={!canArchiveAssessment ? 'You do not have permission to archive assessments' : (archiveJobLocked ?? '')}
               className={`group w-full px-4 py-2.5 text-left text-sm flex items-center gap-2 ${
                 archiveOff
                   ? 'text-gray-400 cursor-not-allowed opacity-60'
@@ -6952,7 +7108,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         : '';
     // Share/Invite — a Draft has nothing published to send, an Archived one is
     // out of circulation, and revoked invites seal it until duplicated.
-    const canShare = isTenantAdmin || hasPermissionCode('assessments:share');
+    // Share opens the invite popup; the server checks Invite Candidates
+    // (assessments:invite) — nothing server-side checks assessments:share.
+    const canShare = isTenantAdmin || hasPermissionCode('assessments:invite');
     const shareReason = !canShare
       ? 'You do not have permission to share assessments'
       : jobLockReason(assessment)
@@ -7046,7 +7204,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     const iconClass = (disabled: boolean, enabledColor: string) =>
       `w-4 h-4 flex-shrink-0 ${disabled ? 'text-gray-300' : enabledColor}`;
 
-    const canShare = isTenantAdmin || hasPermissionCode('assessments:share');
+    const canShare = isTenantAdmin || hasPermissionCode('assessments:invite');
     const shareBlockedReason =
       jobLockReason(assessment) ? jobLockReason(assessment)! :
       assessment.status === 'Draft' ? 'Publish assessment first to share' :
@@ -7419,6 +7577,9 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             pills these cards open are text-only, so none of this is shared
             with them.) */}
         <div className="space-y-3 sm:space-y-4 mb-4 sm:mb-6">
+          {/* The cards are tenant-wide on purpose; say so, so a narrowed list
+              below (and its tab badges) doesn't read as the cards being wrong. */}
+          <p className="tf-caption text-gray-500 dark:text-slate-400">All assessments · not affected by search or filters</p>
           <StatsCardGrid columns={4}>
             {/* Total Jobs — the count of jobs (that have an assessment) this
                 tenant has, opening the job-grouped Total Jobs tab, which is
@@ -7438,7 +7599,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={Briefcase}
               label="Configured Jobs"
-              value={isLoadingStats ? statValuePlaceholder : totalJobs.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : totalJobs}
               sparkline={false}
               onClick={() => openAssessmentsList('jobs')}
             >
@@ -7461,7 +7622,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={FileText}
               label="Total Assessments"
-              value={isLoadingStats ? statValuePlaceholder : stats.total_assessments.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : stats.total_assessments}
               sparkline={false}
               onClick={() => openAssessmentsList('all')}
             >
@@ -7477,7 +7638,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={Globe}
               label="Active Assessments"
-              value={isLoadingStats ? statValuePlaceholder : stats.active_assessments.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : stats.active_assessments}
               sparkline={false}
               onClick={() => openAssessmentsList('active')}
             >
@@ -7493,7 +7654,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
               showClickArrow
               icon={Users}
               label="Total Assessed"
-              value={isLoadingStats ? statValuePlaceholder : candidatesAssessed.toLocaleString()}
+              value={isLoadingStats ? statValuePlaceholder : candidatesAssessed}
               sparkline={false}
               onClick={() => openAssessmentsList('completed-candidates')}
             >
@@ -7550,8 +7711,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
         {/* Total Jobs and Archived — the two tabs the page lists itself. Same
             ListToolbar and handlers as before (More Filters now opens a popup); the
-            wrapper div is the shared slot above. */}
-          {!activeTabOwnsListContent && (
+            wrapper div is the shared slot above.
+            No assessments in the module (`assessmentModuleEmpty`, nothing
+            narrowing) → no toolbar; the empty state carries Create. */}
+          {!activeTabOwnsListContent
+            && !(assessmentModuleEmpty && !assessmentListNarrowed) && (
             <ListToolbarPortal>
               <ListToolbar
                 searchValue={assessmentListSearch.query}
@@ -7559,7 +7723,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 // request, so the toolbar hands keystrokes straight through.
                 searchDebounceMs={0}
                 onSearchChange={assessmentListSearch.setQuery}
-                searchPlaceholder="Search by job name or job ID..."
+                searchPlaceholder="Search job ID, job name, assessment title or AS-N..."
+                searchClearable
                 /* More Filters opens a popup beside the button (a bottom sheet
                    on phones). Its controls edit the hook's draft: Apply
                    commits it, closing without Apply drops it. */
@@ -7582,8 +7747,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           options={[
                             { value: 'all', label: 'All types' },
                             { value: 'Technical', label: 'Technical' },
-                            { value: 'Behavioral', label: 'Behavioral' },
-                            { value: 'Aptitude', label: 'Aptitude' },
+                            { value: 'Coding', label: 'Coding' },
                           ]}
                           className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
                         />
@@ -7602,6 +7766,37 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         />
                       </div>
 
+
+                      <FilterRangeRow>
+                        <div>
+                          <label htmlFor="assessment-created-from" className="block tf-caption mb-1.5">
+                            Created from
+                          </label>
+                          <DateField
+                            id="assessment-created-from"
+                            value={assessmentListSearch.draftFilters.createdFrom}
+                            max={assessmentListSearch.draftFilters.createdTo || undefined}
+                            onChange={(v) => assessmentListSearch.setDraftFilter('createdFrom', v)}
+                            today={istDayKey()}
+                            className="min-w-0"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="assessment-created-to" className="block tf-caption mb-1.5">
+                            Created to
+                          </label>
+                          <DateField
+                            id="assessment-created-to"
+                            value={assessmentListSearch.draftFilters.createdTo}
+                            min={assessmentListSearch.draftFilters.createdFrom || undefined}
+                            onChange={(v) => assessmentListSearch.setDraftFilter('createdTo', v)}
+                            today={istDayKey()}
+                            className="min-w-0"
+                          />
+                        </div>
+                      </FilterRangeRow>
+
                       <div>
                         <label htmlFor="assessment-creator" className="block tf-caption mb-1.5">
                           Created by
@@ -7612,38 +7807,11 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           onChange={(v) => assessmentListSearch.setDraftFilter('createdBy', v)}
                           options={[
                             { value: 'all', label: 'Anyone' },
-                            ...assessmentCreators.map((name) => ({ value: String(name), label: String(name) })),
+                            ...assessmentCreators,
                           ]}
                           className="w-full sm:w-full min-w-0 py-2 sm:py-2 pl-3 sm:pl-3 pr-3 sm:pr-3 rounded-lg sm:rounded-lg text-black dark:text-slate-100"
                         />
                       </div>
-
-                      <div>
-                        <label htmlFor="assessment-created-from" className="block tf-caption mb-1.5">
-                          Created from
-                        </label>
-                        <DateField
-                          id="assessment-created-from"
-                          value={assessmentListSearch.draftFilters.createdFrom}
-                          max={assessmentListSearch.draftFilters.createdTo || undefined}
-                          onChange={(v) => assessmentListSearch.setDraftFilter('createdFrom', v)}
-                          className="min-w-0"
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="assessment-created-to" className="block tf-caption mb-1.5">
-                          Created to
-                        </label>
-                        <DateField
-                          id="assessment-created-to"
-                          value={assessmentListSearch.draftFilters.createdTo}
-                          min={assessmentListSearch.draftFilters.createdFrom || undefined}
-                          onChange={(v) => assessmentListSearch.setDraftFilter('createdTo', v)}
-                          className="min-w-0"
-                        />
-                      </div>
-
                       <FilterNumberRange
                         idPrefix="assessment-invitations"
                         label="Invitations"
@@ -7715,12 +7883,19 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 trailing={<ListViewToggle value={listDisplayMode} onChange={setListDisplayMode} />}
               />
 
-              {assessmentListNarrowed && !isLoading && (
-                <p className="mt-3 tf-body-secondary">
-                  <span className="font-semibold text-gray-900 dark:text-slate-50">{assessmentResultCount}</span>
-                  {' '}job{assessmentResultCount === 1 ? '' : 's'} match
-                  {assessmentSearch.trim() ? ` "${assessmentSearch.trim()}"` : ' your filters'}
-                </p>
+              {/* While a search / filter narrows the list: how many match,
+                  and one way back to everything. */}
+              {assessmentListNarrowed && !isLoading && !totalJobsWaiting && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1" role="status" aria-live="polite">
+                  <p className="tf-body-secondary">
+                    Showing <span className="font-semibold text-gray-900 dark:text-slate-50">{assessmentResultCount.toLocaleString()}</span>
+                    {' '}result{assessmentResultCount === 1 ? '' : 's'}
+                    {assessmentSearchQuery.trim() ? <> for &ldquo;{assessmentSearchQuery.trim()}&rdquo;</> : null}
+                  </p>
+                  <button type="button" onClick={clearAssessmentFilters} className="text-sm font-medium text-brand-blue hover:underline">
+                    Clear all
+                  </button>
+                </div>
               )}
             </ListToolbarPortal>
           )}
@@ -7794,11 +7969,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
              every pill enough to wrap the row onto a third line. */
           const TABS = ([
             // Full name on phones too (the strip scrolls sideways); "Jobs" only from lg to 2xl.
-            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', fullOnPhone: true, count: totalJobs },
-            { key: 'all', label: 'All Assessments', short: 'All', count: stats.total_assessments },
-            { key: 'active', label: 'Active', count: stats.active_assessments },
-            { key: 'draft', label: 'Draft', count: stats.draft_assessments },
-            { key: 'archived', label: 'Archived', count: stats.archived_assessments },
+            /* Narrowed: what matches the search / filters (`tabBadgeStats`);
+               Configured Jobs on its own tab is the list's own job total. */
+            { key: 'jobs', label: 'Configured Jobs', short: 'Jobs', fullOnPhone: true, count: tabBadgeStats ? (activeTab === 'jobs' ? totalJobsPaged.total : tabBadgeStats.total_jobs_with_assessments ?? 0) : totalJobs },
+            { key: 'all', label: 'All Assessments', short: 'All', count: (tabBadgeStats ?? stats).total_assessments },
+            { key: 'active', label: 'Active', count: (tabBadgeStats ?? stats).active_assessments },
+            { key: 'draft', label: 'Draft', count: (tabBadgeStats ?? stats).draft_assessments ?? 0 },
+            { key: 'archived', label: 'Archived', count: (tabBadgeStats ?? stats).archived_assessments ?? 0 },
             { key: 'completed-candidates', label: 'Results', count: candidatesAssessed },
             { key: 'invitation-status', label: 'Invitation Status', short: 'Invites', count: stats.total_invitations },
             // Its own tab, beside Settings — as on the AI Interviews page. It
@@ -7812,6 +7989,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
              position so reordering the list above cannot silently move the
              divider. */
           const AFTER_DIVIDER: readonly string[] = ['settings'];
+          /* The pills that follow the search / filters (see `tabBadgeStats`). */
+          const FILTERED_BADGE_TABS: readonly string[] = ['jobs', 'all', 'active', 'draft', 'archived'];
           /* Candidates and invitations — their own divided group between the
              assessment lists and Settings, as on the AI Interviews page. */
           const CANDIDATE_GROUP: readonly string[] = ['completed-candidates', 'invitation-status'];
@@ -7884,8 +8063,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                      reflow the row when the numbers arrive. */
                   <span className={`px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums ${
                     isActive ? 'bg-white/20 text-white' : 'bg-white text-brand-blue ring-1 ring-brand-blue/15 dark:bg-slate-800'
-                  } ${isLoadingStats ? 'animate-pulse text-transparent' : ''}`}>
-                    {isLoadingStats ? '00' : tab.count.toLocaleString()}
+                  } ${isLoadingStats || (tabBadgesPending && FILTERED_BADGE_TABS.includes(tab.key)) ? 'animate-pulse motion-reduce:animate-none text-transparent' : ''}`}>
+                    {isLoadingStats || (tabBadgesPending && FILTERED_BADGE_TABS.includes(tab.key)) ? '00' : tab.count.toLocaleString()}
                   </span>
                 )}
               </button>
@@ -8030,6 +8209,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 <AllAssessmentsTable
                   key={`assessment-list-${activeTab}`}
                   embedded
+                  moduleEmpty={assessmentModuleEmpty}
                   fixedStatus={config.fixedStatus}
                   clearSortSignal={clearAssessmentSortSignal}
                   sortPreset={activeTab === 'all' ? listSortBy : (listSortBy === 'oldest' ? 'oldest' : 'newest')}
@@ -8038,6 +8218,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   extraRowActions={buildFlatTabExtraActions}
                   reloadSignal={flatTableReloadSignal}
                   onVisibleRowsChange={(rows) => { void loadAssessmentsForVisibleJobs(rows); }}
+                  onListFiltersChange={setFlatTabListFilters}
                   selectAllSlot={selectAllSlotEl}
                   displayMode={listDisplayMode}
                   onDisplayModeChange={setListDisplayMode}
@@ -8147,7 +8328,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       Drawn in every state — loading, error and empty included.
                       It used to be gated on having rows, so on a first visit
                       the slot sat empty while the rows loaded and the search
-                      bar popped in afterwards. */}
+                      bar popped in afterwards. Only when the module has no
+                      assessments at all (not narrowed) does it come off — the
+                      same flag as every tab, so the pills below never move. */}
+                    {!(assessmentModuleEmpty && !completedCandidatesSearch.isNarrowed) && (
                     <ListToolbarPortal>
                       <ListToolbar
                         searchValue={completedCandidatesSearch.query}
@@ -8196,31 +8380,33 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 />
                               </div>
 
-                              <div>
-                                <label htmlFor="result-completed-from" className="block tf-caption mb-1.5">
-                                  Completed from
-                                </label>
-                                <DateField
-                                  id="result-completed-from"
-                                  value={completedCandidatesSearch.draftFilters.completedFrom}
-                                  max={completedCandidatesSearch.draftFilters.completedTo || undefined}
-                                  onChange={(v) => completedCandidatesSearch.setDraftFilter('completedFrom', v)}
-                                  className="min-w-0"
-                                />
-                              </div>
+                              <FilterRangeRow>
+                                <div>
+                                  <label htmlFor="result-completed-from" className="block tf-caption mb-1.5">
+                                    Completed from
+                                  </label>
+                                  <DateField
+                                    id="result-completed-from"
+                                    value={completedCandidatesSearch.draftFilters.completedFrom}
+                                    max={completedCandidatesSearch.draftFilters.completedTo || undefined}
+                                    onChange={(v) => completedCandidatesSearch.setDraftFilter('completedFrom', v)}
+                                    className="min-w-0"
+                                  />
+                                </div>
 
-                              <div>
-                                <label htmlFor="result-completed-to" className="block tf-caption mb-1.5">
-                                  Completed to
-                                </label>
-                                <DateField
-                                  id="result-completed-to"
-                                  value={completedCandidatesSearch.draftFilters.completedTo}
-                                  min={completedCandidatesSearch.draftFilters.completedFrom || undefined}
-                                  onChange={(v) => completedCandidatesSearch.setDraftFilter('completedTo', v)}
-                                  className="min-w-0"
-                                />
-                              </div>
+                                <div>
+                                  <label htmlFor="result-completed-to" className="block tf-caption mb-1.5">
+                                    Completed to
+                                  </label>
+                                  <DateField
+                                    id="result-completed-to"
+                                    value={completedCandidatesSearch.draftFilters.completedTo}
+                                    min={completedCandidatesSearch.draftFilters.completedFrom || undefined}
+                                    onChange={(v) => completedCandidatesSearch.setDraftFilter('completedTo', v)}
+                                    className="min-w-0"
+                                  />
+                                </div>
+                              </FilterRangeRow>
 
                               <FilterNumberRange
                                 idPrefix="result-tech-score"
@@ -8399,6 +8585,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </ListToolbar>
 
                     </ListToolbarPortal>
+                    )}
                   {isLoadingCompletedCandidates && listDisplayMode === 'grid' ? (
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
                   ) : isLoadingCompletedCandidates ? (
@@ -8509,8 +8696,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                         <div className="grid grid-cols-1 @xl/result-cards:grid-cols-2 @4xl/result-cards:grid-cols-3 @7xl/result-cards:grid-cols-4 gap-4 sm:gap-5">
                           {pageItems.map((result) => (
                             <CandidateResultCard
-                              key={`${result._assessment_id}-${result.invitation_id}`}
+                              key={resultRowKey(result)}
                               name={result.candidate_name}
+                              reshareCount={result.reshare_count}
+                              attemptNumber={result.attempt_number}
                               email={result.candidate_email}
                               cid={result.candidate_display_id}
                               jobShortId={result._jd_short_id}
@@ -8622,7 +8811,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                             {pageItems.map((result) => {
                               return (
-                                <tr key={`${result._assessment_id}-${result.invitation_id}`} {...clickableRowProps}
+                                <tr key={resultRowKey(result)} {...clickableRowProps}
                                   onClick={() => openCandidateResult(result, filteredResults)}
                                   className="transition-colors hover:bg-brand-blue/5 cursor-pointer"
                                   title={`View ${result.candidate_name || 'candidate'}'s result`}
@@ -8643,6 +8832,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <p className="min-w-0 max-w-[240px] tf-row-name truncate" title={capitalizedCase(result.candidate_name) || 'Unknown'}>
                                         {capitalizedCase(result.candidate_name) || 'Unknown'}
                                       </p>
+                                      <AttemptTag reshareCount={result.reshare_count} attemptNumber={result.attempt_number} />
                                     </div>
                                   </td>
                                   <td className="tf-td tf-body-secondary whitespace-nowrap">
@@ -8782,8 +8972,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                           <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                           <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                         </DropdownMenuItem>
-                                        {resultReshareItem(result)}
-                                        {resultRefundItem(result)}
+                                        {!result.is_previous_attempt && resultReshareItem(result)}
+                                        {!result.is_previous_attempt && resultRefundItem(result)}
                                         </>
                                       }
                                     />
@@ -8800,7 +8990,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                           const isSelected = selectedResultKeys.has(resultRowKey(result));
                           return (
                             <MobileRecordCard
-                              key={`${result._assessment_id}-${result.invitation_id}`}
+                              key={resultRowKey(result)}
                               selected={isSelected}
                               onClick={() => openCandidateResult(result, filteredResults)}
                               select={
@@ -8833,6 +9023,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               title={
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span className="truncate" title={capitalizedCase(result.candidate_name) || 'Unknown'}>{capitalizedCase(result.candidate_name) || 'Unknown'}</span>
+                                  <AttemptTag reshareCount={result.reshare_count} attemptNumber={result.attempt_number} />
                                 </span>
                               }
                               actions={
@@ -8848,8 +9039,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                       <Eye className="w-3.5 h-3.5 text-menu-icon-view" />
                                       <span className={MENU_ITEM_SCALE_CLASS}>View Result</span>
                                     </DropdownMenuItem>
-                                    {resultReshareItem(result)}
-                                    {resultRefundItem(result)}
+                                    {!result.is_previous_attempt && resultReshareItem(result)}
+                                    {!result.is_previous_attempt && resultRefundItem(result)}
                                     </>
                                   }
                                 />
@@ -9212,6 +9403,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   onEdit: (target) => setEditInviteTarget(target),
                   onRevoke: (target) => setRevokeInviteTarget(target),
                   revokingId: revokeInviteTarget?.id,
+                  onViewPreviousResult: (row) => openInviteResult(row),
                   jdDisabled,
                 });
                 const extraItems = (
@@ -9317,7 +9509,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       Drawn in every state — loading, error and empty included.
                       It used to be gated on having invitations, so on a first
                       visit the slot sat empty while they loaded and the search
-                      bar popped in afterwards. */}
+                      bar popped in afterwards. Off only when the module has no
+                      assessments at all (not narrowed) — the same flag as
+                      every tab, so the pills below never move. */}
+                    {!(assessmentModuleEmpty && inviteStatusFilterCount === 0 && !inviteStatusFilters.search?.trim()) && (
                     <ListToolbarPortal>
                       <ListToolbar
                         searchValue={inviteStatusFilters.search}
@@ -9355,31 +9550,41 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               />
                             </div>
 
-                            <div>
-                              <label htmlFor="invite-sent-from" className="block tf-caption mb-1.5">
-                                Invited from
-                              </label>
-                              <DateField
-                                id="invite-sent-from"
-                                value={inviteStatusDraft.dateFrom}
-                                max={inviteStatusDraft.dateTo || undefined}
-                                onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateFrom: v }))}
-                                className="min-w-0"
-                              />
-                            </div>
+                            <ColumnFilterSelect
+                              id="invite-source-filter"
+                              label="Invite source"
+                              value={inviteStatusDraft.inviteSource ?? ''}
+                              onChange={(v) => setInviteStatusDraft((d) => ({ ...d, inviteSource: v }))}
+                              options={INVITE_SOURCE_FILTER_OPTIONS}
+                              anyLabel="All sources"
+                            />
+                            <FilterRangeRow>
+                              <div>
+                                <label htmlFor="invite-sent-from" className="block tf-caption mb-1.5">
+                                  Invited from
+                                </label>
+                                <DateField
+                                  id="invite-sent-from"
+                                  value={inviteStatusDraft.dateFrom}
+                                  max={inviteStatusDraft.dateTo || undefined}
+                                  onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateFrom: v }))}
+                                  className="min-w-0"
+                                />
+                              </div>
 
-                            <div>
-                              <label htmlFor="invite-sent-to" className="block tf-caption mb-1.5">
-                                Invited to
-                              </label>
-                              <DateField
-                                id="invite-sent-to"
-                                value={inviteStatusDraft.dateTo}
-                                min={inviteStatusDraft.dateFrom || undefined}
-                                onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateTo: v }))}
-                                className="min-w-0"
-                              />
-                            </div>
+                              <div>
+                                <label htmlFor="invite-sent-to" className="block tf-caption mb-1.5">
+                                  Invited to
+                                </label>
+                                <DateField
+                                  id="invite-sent-to"
+                                  value={inviteStatusDraft.dateTo}
+                                  min={inviteStatusDraft.dateFrom || undefined}
+                                  onChange={(v) => setInviteStatusDraft((d) => ({ ...d, dateTo: v }))}
+                                  className="min-w-0"
+                                />
+                              </div>
+                            </FilterRangeRow>
 
                             <FilterNumberRange
                               idPrefix="invite-tech-score"
@@ -9398,14 +9603,6 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               onMinChange={(v) => setInviteStatusDraft((d) => ({ ...d, codingMin: v }))}
                               onMaxChange={(v) => setInviteStatusDraft((d) => ({ ...d, codingMax: v }))}
                               highest={100}
-                            />
-                            <ColumnFilterSelect
-                              id="invite-source-filter"
-                              label="Invite source"
-                              value={inviteStatusDraft.inviteSource ?? ''}
-                              onChange={(v) => setInviteStatusDraft((d) => ({ ...d, inviteSource: v }))}
-                              options={INVITE_SOURCE_FILTER_OPTIONS}
-                              anyLabel="All sources"
                             />
                             <ColumnFilterSelect
                               id="invite-job-version-filter"
@@ -9554,6 +9751,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       </ListToolbar>
 
                     </ListToolbarPortal>
+                    )}
                   {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
                     <CardGridSkeleton count={8} className="xl:grid-cols-4" />
                   ) : isLoadingInviteStatus || !inviteStatusSettled ? (
@@ -9772,7 +9970,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                 `.dark .bg-brand-*` is), so the bar used to stay
                                 at the deep light-mode blue on a dark page. */}
                             <div
-                              className="h-full rounded-full bg-brand-blue transition-all"
+                              className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue transition-all"
                               style={{ width: `${totalInvites > 0 ? Math.round((completedInvites / totalInvites) * 100) : 0}%` }}
                             />
                           </div>
@@ -9840,7 +10038,10 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                   <div className={`flex items-start justify-between gap-2 ${showInviteSelection && !inviteJobLock(inv) ? 'pl-7' : ''}`}>
                                     <div className="flex items-center gap-3 min-w-0">
                                       <div className="min-w-0">
-                                        <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                          <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                          <AttemptTag reshareCount={inv.reshare_count} />
+                                        </div>
                                         <p className="tf-meta truncate" title={inv.candidate_email}>{inv.candidate_email}</p>
                                         <SystemIssueBadge inv={inv} />
                                       </div>
@@ -10007,13 +10208,17 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                                             title={[inv.candidate_name, inv.candidate_email].filter(Boolean).join(' — ')}
                                           >
                                             <span className="font-medium text-gray-900 dark:text-slate-50">{capitalizedCase(inv.candidate_name) || '-'}</span>
+                                            <AttemptTag reshareCount={inv.reshare_count} className="ml-1.5 align-middle" />
                                             {inv.candidate_email && (
                                               <span className="tf-meta"> — {inv.candidate_email}</span>
                                             )}
                                           </p>
                                         ) : (
                                           <div className="min-w-0 max-w-[240px]">
-                                            <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                            <div className="flex min-w-0 items-center gap-1.5">
+                                              <p className="tf-row-name truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</p>
+                                              <AttemptTag reshareCount={inv.reshare_count} />
+                                            </div>
                                             <p className="tf-meta truncate" title={inv.candidate_email}>{inv.candidate_email}</p>
                                             <SystemIssueBadge inv={inv} />
                                           </div>
@@ -10163,6 +10368,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                               title={
                                 <span className="flex min-w-0 items-center gap-2">
                                   <span className="truncate" title={capitalizedCase(inv.candidate_name)}>{capitalizedCase(inv.candidate_name) || '-'}</span>
+                                  <AttemptTag reshareCount={inv.reshare_count} />
                                 </span>
                               }
                               actions={renderInviteRowActions(inv)}
@@ -10325,11 +10531,12 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 {settingsSubTab === 'activity' ? (
                   <AssessmentAuditTrail
                     toolbarSlot={toolbarSlotNode}
+                    moduleEmpty={assessmentModuleEmpty}
                     displayMode={listDisplayMode}
                     onDisplayModeChange={setListDisplayMode}
                   />
                 ) : settingsSubTab === 'consent' && isTenantAdmin ? (
-                  <ConsentLogs defaultFeature="ASSESSMENT" />
+                  <ConsentLogs defaultFeature="ASSESSMENT" moduleEmpty={assessmentModuleEmpty} />
                 ) : settingsSubTab === 'topics' || IS_PRODUCTION_ENV ? (
                   <div className="space-y-4 sm:space-y-6">
                     <div>
@@ -10945,6 +11152,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                  separately. */
               const copy = assessmentEmptyCopy();
               return (
+                <>
                 <ListEmptyState
                   /* Always FileText now. The Archive glyph was for the
                      Archived tab, which no longer reaches this list — it draws
@@ -10981,6 +11189,15 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     </Button>
                   ) : undefined}
                 />
+                  {/* Zero matches: no "create" prompt, a way back instead. */}
+                  {assessmentListNarrowed && (
+                    <div className="-mt-4 mb-6 flex justify-center">
+                      <Button variant="secondary" size="sm" onClick={clearAssessmentFilters} icon={<X className="w-4 h-4" />}>
+                        Clear filters
+                      </Button>
+                    </div>
+                  )}
+                </>
               );
             })()
             : (
@@ -11076,7 +11293,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           resolved when Track was clicked. */}
       {showTrackInvitesModal && selectedAssessmentForTracking && (() => {
         const target = selectedAssessmentForTracking;
-        const canShare = isTenantAdmin || hasPermissionCode('assessments:share');
+        const canShare = isTenantAdmin || hasPermissionCode('assessments:invite');
         const status = String(target?.status ?? '').toLowerCase();
         const inviteBlockedReason = !canShare ? 'You do not have permission to invite candidates'
           : jobLockReason(target) ? jobLockReason(target)!

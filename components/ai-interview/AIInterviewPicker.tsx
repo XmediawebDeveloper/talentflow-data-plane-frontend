@@ -121,7 +121,9 @@ const INTERVIEW_VOCABULARY: VersionHistoryVocabulary = {
 
 /* Rows (Ungrouped) or job cards (Grouped) a page — the assessment picker's
    five, so a page fits the invite popup without a scrollbar. */
-const PAGE_SIZE = 5;
+/* Five a page by default, so the list fits the dialog without a scrollbar;
+   larger sizes are there for anyone who wants to see more at once. */
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
 
 /* Header cell — the AI Talent Match results table's, class for class (its
    background and rule come from the <thead>), as in the assessment picker. */
@@ -143,7 +145,7 @@ export default function AIInterviewPicker({
   const [viewMode, setViewMode] = useState<'grouped' | 'ungrouped'>('ungrouped');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const pageSize = PAGE_SIZE;
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const [configurePreviewId, setConfigurePreviewId] = useState<string | null>(null);
   const jdLineage = useJobVersionLineage();
 
@@ -477,9 +479,12 @@ export default function AIInterviewPicker({
                           lockReason
                             ? 'cursor-not-allowed [&>td:not(.tf-sticky-col)]:opacity-50'
                             : 'hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer'
-                        } ${isSelected ? 'bg-blue-50 dark:bg-slate-800/50' : ''}`}
+                        } ${isSelected ? 'bg-brand-blue/[0.08] dark:bg-brand-blue/15' : ''}`}
                       >
-                        <td className="tf-td tf-sticky-col-left">
+                        {/* Selected: a blue bar down the row's leading edge, a
+                            blue tint and the job name in blue, so the pick is
+                            plain at a glance. */}
+                        <td className={`tf-td tf-sticky-col-left ${isSelected ? '!shadow-[inset_3px_0_0_var(--brand-blue),1px_0_0_0_var(--border)]' : ''}`}>
                           {/* A radio for the single pick, checkboxes when several
                               can be picked — the assessment picker's rule. */}
                           <input
@@ -498,7 +503,7 @@ export default function AIInterviewPicker({
                         </td>
                         <td className="tf-td max-w-[16rem]">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="block truncate min-w-0 font-medium text-gray-900 dark:text-slate-50" title={config.jd_title || config.position || 'Untitled'}>
+                            <span className={`block truncate min-w-0 ${isSelected ? 'font-semibold text-brand-blue' : 'font-medium text-gray-900 dark:text-slate-50'}`} title={config.jd_title || config.position || 'Untitled'}>
                               {config.jd_title || config.position || 'Untitled'}
                             </span>
                             {jobBadge(config)}
@@ -797,8 +802,8 @@ export default function AIInterviewPicker({
           itemsPerPage={pageSize}
           totalItems={total}
           onPageChange={setPage}
-          onItemsPerPageChange={() => setPage(1)}
-          pageSizeOptions={[PAGE_SIZE]}
+          onItemsPerPageChange={setPageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
           minimalOnMobile
           itemLabel={viewMode === 'ungrouped' ? 'interviews' : 'jobs'}
           scrollContainerRef={scrollContainerRef}

@@ -54,6 +54,7 @@ import SearchableSelect from '@/components/ui/searchable-select';
 import FilterSelect from '@/components/ui/filter-select';
 import { tabPill } from '@/components/ui/filter-pills';
 import { DateField } from '@/components/ui/date-field';
+import { FilterRangeRow } from '@/components/ui/filter-range-row';
 import { InviteSourceValue, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import { timelineEvents, hasMoreTimelineHistory, loadInvitationHistory, ReshareInvitationDialog } from '@/components/AssessmentInviteActions';
 import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton } from '@/components/ui/timeline-history-dialog';
@@ -69,6 +70,7 @@ import { JOB_TAB_FILTER_FIELD_CLASS, JOB_TAB_FILTER_LABEL_CLASS, JOB_TAB_FILTER_
 import type { InviteCandidate } from '@/components/talent-match-invite/inviteVersions';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
+import AttemptTag from '@/components/attempts/AttemptTag';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 
@@ -192,6 +194,11 @@ interface CandidateResult {
   id: string;
   invitation_id: string;  // For pending candidates without attempt
   candidateDisplayId?: string;  // Per-tenant candidate ID (CID-01, CID-02, ...)
+  /** Times re-shared; the Attempt tag shows only when above 0. */
+  reshareCount?: number;
+  /** A re-shared candidate lists one row per attempt; an earlier attempt's row cannot change the live invitation. */
+  attemptNumber?: number | null;
+  isPreviousAttempt?: boolean;
   name: string;
   email: string;
   phone?: string;
@@ -941,6 +948,11 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     (appliedDateFrom || appliedDateTo ? 1 : 0) +
     (inviteSourceFilter !== 'all' ? 1 : 0) +
     (cidFilter.trim() ? 1 : 0);
+  /* Anything the user has set that narrows the rows: the More Filters count
+     (version scopes only where their select is on offer, so a scope fixed by
+     the host never counts) plus search, and Status / Result, which the count
+     leaves out when standalone (they sit on the toolbar row there). */
+  const isNarrowed = !!searchQuery || statusFilter !== 'all' || passFailFilter !== 'all' || activeFilterCount > 0;
   /* Embedded in Job Details the More Filters fields take the Scored Resumes
      panel's field / label / select classes; standalone keeps its own. */
   const filterFieldClass = portaled ? JOB_TAB_FILTER_FIELD_CLASS : undefined;
@@ -1198,6 +1210,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           setCandidateResults([]);
           setApiStats({ completed_count: 0, in_progress_count: 0, pending_count: 0, average_score: null });
         } else {
+          // Every attempt of a re-shared candidate is listed (earlier ones tagged, not counted).
           const mapped: CandidateResult[] = responses.flatMap(({ id: sourceAssessmentId, response }) => (response?.items ?? []).map((item: any) => {
             const scoringStatus: string = item.scoring_status || 'pending';
             let status: 'Completed' | 'In Progress' | 'Terminated' | 'Pending' = 'Completed';
@@ -1246,6 +1259,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               id: item.id || item.invitation_id,  // Use invitation_id for pending
               invitation_id: item.invitation_id,
               candidateDisplayId: item.candidate_display_id,
+              reshareCount: item.reshare_count ?? 0,
+              attemptNumber: item.attempt_number ?? null,
+              isPreviousAttempt: !!item.is_previous_attempt,
               name: item.candidate_name || 'Unknown',
               email: item.candidate_email || '',
               phone: item.candidate_phone || '',
@@ -1331,11 +1347,14 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
              "processing" attempts show as In Progress. The rows are the full
              filtered set now (paging is client-side), so these count every
              candidate in scope rather than the page's worth. */
-          const completed = mapped.filter((c: CandidateResult) => c.status === 'Completed');
+          /* One count per candidate: earlier attempts of a re-shared candidate
+             are listed but not counted. */
+          const counted = mapped.filter((c: CandidateResult) => !c.isPreviousAttempt);
+          const completed = counted.filter((c: CandidateResult) => c.status === 'Completed');
           setApiStats({
             completed_count: completed.length,
-            in_progress_count: mapped.filter((c: CandidateResult) => c.status === 'In Progress').length,
-            pending_count: mapped.filter((c: CandidateResult) => c.status === 'Pending').length,
+            in_progress_count: counted.filter((c: CandidateResult) => c.status === 'In Progress').length,
+            pending_count: counted.filter((c: CandidateResult) => c.status === 'Pending').length,
             average_score: completed.length
               ? Math.round(completed.reduce((sum, c) => sum + c.percentage, 0) / completed.length)
               : null,
@@ -1595,6 +1614,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     status_filter?: string;
     passed?: boolean;
     result_ids?: string[];
+    status?: string;
+    date_from?: string;
+    date_to?: string;
+    cid?: string;
   };
 
   /**
@@ -1652,25 +1675,41 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
     setIsExporting(true);
     const _toastId = toast.loading('Preparing export of all filtered results…');
     try {
+      /* The file holds exactly what the table shows: the table lists
+         Completed and Terminated only, so "All" exports those two, and every
+         filter on screen (dates, CID too) goes with it. */
       const filters: ExportFilters = {};
       if (searchQuery.trim()) filters.search = searchQuery.trim();
-      if (statusFilter !== 'all') filters.status_filter = statusFilter.toLowerCase().replace(' ', '_');
+      filters.status = statusFilter === 'all' ? 'completed,terminated' : statusFilter.toLowerCase().replace(' ', '_');
       if (passFailFilter === 'pass') filters.passed = true;
       else if (passFailFilter === 'fail') filters.passed = false;
+      if (appliedDateFrom) filters.date_from = `${appliedDateFrom}T00:00:00`;
+      if (appliedDateTo) filters.date_to = `${appliedDateTo}T23:59:59`;
+      if (cidFilter.trim()) filters.cid = cidFilter.trim();
 
+      /* Invite source is filtered here in the browser on a label the export
+         endpoint doesn't take, so with it on, pin the export to the rows shown. */
+      let groups: Map<string, string[] | null> = new Map(scopedAssessmentIds.map(id => [id, null]));
+      if (inviteSourceFilter !== 'all') {
+        groups = new Map();
+        for (const candidate of filteredCandidates) {
+          const ids = groups.get(candidate.assessmentId) ?? [];
+          ids.push(candidate.id);
+          groups.set(candidate.assessmentId, ids);
+        }
+        if (groups.size === 0) {
+          toast.info('No results match the current filters.', { id: _toastId });
+          return;
+        }
+      }
 
       /* Every assessment in scope, each exporting everything the filters
          match — which under All Versions is the whole job, not just the
          version the page was opened on. */
-      await downloadScopedExport(
-        new Map(scopedAssessmentIds.map(id => [id, null])),
-        filters,
-        'AllResults',
-        columnIds
-      );
+      await downloadScopedExport(groups, filters, 'AllResults', columnIds);
 
       const formatName = selectedFormat === 'csv' ? 'CSV' : 'Excel';
-      toast.success(`All filtered results exported to ${formatName} successfully! (${filteredCandidates.length} results including in-progress)`, { id: _toastId });
+      toast.success(`${filteredCandidates.length} filtered result${filteredCandidates.length === 1 ? '' : 's'} exported to ${formatName}`, { id: _toastId });
       setShowExportModal(false);
       // Export done — clear any selection (hides the bulk bar); no reload.
       setSelectedRows([]);
@@ -1726,7 +1765,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               Resumes row's invite entries, between View Details
               and Download (that row's order), for this row's
               candidate. */}
-          {onOpenInviteDialog && (
+          {onOpenInviteDialog && !candidate.isPreviousAttempt && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
               <RowInviteItems
@@ -1754,7 +1793,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             )}
             <span className={MENU_ITEM_SCALE_CLASS}>Download PDF Report</span>
           </DropdownMenuItem>
-          {UNIT_USED_STATUSES.has(candidate.status) && candidate.invitation_id && (
+          {!candidate.isPreviousAttempt && UNIT_USED_STATUSES.has(candidate.status) && candidate.invitation_id && (
             <DropdownMenuItem
               className={`${portaled ? ROW_MENU_ITEM_CLASS : 'gap-2'} ${!canInviteRows ? 'text-gray-400 cursor-not-allowed opacity-60' : ''}`}
               aria-disabled={!canInviteRows}
@@ -1770,7 +1809,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               <span className={MENU_ITEM_SCALE_CLASS}>Re-share</span>
             </DropdownMenuItem>
           )}
-          {UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
+          {!candidate.isPreviousAttempt && UNIT_USED_STATUSES.has(candidate.status) && candidate.email && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
               <DropdownMenuItem
@@ -1805,13 +1844,17 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
   );
 
   const displayResults = candidateResults;
+  /* Nobody has sat this assessment yet (not a filter miss): the toolbar is
+     hidden and only the empty state with its CTA shows. The server applies
+     some filters, so there is no unfiltered count — `isNarrowed` stands in. */
+  const isTrulyEmpty = !isLoading && !isFetching && displayResults.length === 0 && !isNarrowed;
   /* Actions › Create / Send Assessment | AI Interview: the ticked candidates
      (one per email) into the invite popup — the host's (Job Details), else
      the shared one, for this job. */
   const inviteSelected = (kind: 'assessment' | 'interview') => {
     const seen = new Set<string>();
     const candidates: InviteCandidate[] = displayResults
-      .filter((c) => selectedRows.includes(c.id) && c.email)
+      .filter((c) => selectedRows.includes(c.id) && c.email && !c.isPreviousAttempt)
       .filter((c) => { const k = c.email.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
       .map((c) => ({ id: c.resumeId || c.id, name: c.name, email: c.email, phone: c.phone, resumeId: c.resumeId }));
     if (onOpenInviteDialog) { onOpenInviteDialog(kind, candidates); return; }
@@ -2253,8 +2296,9 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             beside More Filters clears them.
             When `toolbarPortal` is set (the Job Details tab-navigation card
             slot), the whole block portals there with its card chrome dropped so
-            it reads as the tab card's second row; otherwise inline as before. */}
-        {(() => {
+            it reads as the tab card's second row; otherwise inline as before.
+            Hidden while the list is truly empty (`isTrulyEmpty`). */}
+        {!isTrulyEmpty && (() => {
         /* The More Filters fields — every applicable one in its usual order.
            Embedded in Job Details Status leads (it moved here off the
            toolbar row, to make room for Invite), the date range is dropped,
@@ -2310,6 +2354,33 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
           { value: '90+', label: '90%+' },
         ];
         const filterFields = [
+          /* From and To as two fields, each in its own column, with
+             DateField's shared chrome — as Posted From / Posted To on the
+             Job Openings page. */
+          !portaled && (
+            <FilterRangeRow key="date-range">
+              <div>
+                <label className={filterLabelClass}>Submitted From</label>
+                <DateField
+                  id="assessment-results-date-from"
+                  value={filterDraft.dateFrom}
+                  max={filterDraft.dateTo || undefined}
+                  onChange={(v) => setFilterDraft(d => ({ ...d, dateFrom: v }))}
+                  aria-label="Submitted From"
+                />
+              </div>
+              <div>
+                <label className={filterLabelClass}>Submitted To</label>
+                <DateField
+                  id="assessment-results-date-to"
+                  value={filterDraft.dateTo}
+                  min={filterDraft.dateFrom || undefined}
+                  onChange={(v) => setFilterDraft(d => ({ ...d, dateTo: v }))}
+                  aria-label="Submitted To"
+                />
+              </div>
+            </FilterRangeRow>
+          ),
           /* Embedded: Status moved off the toolbar row into the panel, to
              make room for the Invite button there. */
           portaled && filterSelect({
@@ -2398,33 +2469,6 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
               className={portaled ? JOB_TAB_FILTER_CONTROL_CLASS : 'tf-input'}
             />
           </div>,
-          /* From and To as two fields, each in its own column, with
-             DateField's shared chrome — as Posted From / Posted To on the
-             Job Openings page. */
-          !portaled && (
-            <div key="date-from">
-              <label className={filterLabelClass}>Submitted From</label>
-              <DateField
-                id="assessment-results-date-from"
-                value={filterDraft.dateFrom}
-                max={filterDraft.dateTo || undefined}
-                onChange={(v) => setFilterDraft(d => ({ ...d, dateFrom: v }))}
-                aria-label="Submitted From"
-              />
-            </div>
-          ),
-          !portaled && (
-            <div key="date-to">
-              <label className={filterLabelClass}>Submitted To</label>
-              <DateField
-                id="assessment-results-date-to"
-                value={filterDraft.dateTo}
-                min={filterDraft.dateFrom || undefined}
-                onChange={(v) => setFilterDraft(d => ({ ...d, dateTo: v }))}
-                aria-label="Submitted To"
-              />
-            </div>
-          ),
         ].filter(Boolean);
         /* Clear all in the popup: only its own fields, in the draft. */
         const clearedDraft = {
@@ -3021,7 +3065,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             {paginatedCandidates.length === 0 ? (
               <div className="col-span-full px-6 py-12 text-center">
                 <div className="flex flex-col items-center">
-                  {searchQuery || Object.keys(roundFilters).length > 0 || statusFilter !== 'all' || passFailFilter !== 'all' ? (
+                  {isNarrowed ? (
                     <NoMatchingCandidates query={searchQuery} className="py-0" />
                   ) : (
                     /* Card view: the same empty state as the table view. */
@@ -3041,6 +3085,8 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 <CandidateResultCard
                   key={candidate.id}
                   name={showName(candidate.name)}
+                  reshareCount={candidate.reshareCount}
+                  attemptNumber={candidate.attemptNumber}
                   email={candidate.email}
                   cid={candidate.candidateDisplayId}
                   jobShortId={jdShortId}
@@ -3113,6 +3159,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                       title={
                         <span className="flex items-center gap-2 min-w-0">
                           <span className="truncate">{showName(candidate.name) || 'Unknown'}</span>
+                          <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
                           {candidate.candidateDisplayId && (
                             <span className="shrink-0 text-2xs font-mono font-medium text-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20 px-1.5 py-0.5 rounded">
                               {candidate.candidateDisplayId}
@@ -3163,6 +3210,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                         <div className="flex items-start justify-between gap-2">
                           <p className="min-w-0 font-medium text-blue-600 dark:text-blue-400 [overflow-wrap:anywhere]">
                             {showName(candidate.name) || 'Unknown'}
+                            <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} className="ml-1.5 align-middle" />
                           </p>
                           <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                             {resultStatusChip(candidate.status, candidate)}
@@ -3383,7 +3431,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           nothing needs "change what you searched", an assessment
                           nobody has sat needs "go invite someone". */}
                       <div className={TABLE_EMPTY_PANEL_CLASS}>
-                        {searchQuery || Object.keys(roundFilters).length > 0 || statusFilter !== 'all' || passFailFilter !== 'all' ? (
+                        {isNarrowed ? (
                           <NoMatchingCandidates query={searchQuery} className="py-0" />
                         ) : (
                           /* Same illustration, heading and type as the tab's
@@ -3438,7 +3486,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                           {portaled ? (
                             /* The AI Talent Match table's name over email, no avatar. */
                             <div className="min-w-0">
-                              <p className="text-sm font-medium text-blue-600 dark:text-blue-400 truncate max-w-[16rem]" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</p>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <p className="text-sm font-medium text-blue-600 dark:text-blue-400 truncate max-w-[16rem]" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</p>
+                                <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
+                              </div>
                               {candidate.email && <p className="tf-meta truncate max-w-[16rem]" title={candidate.email}>{candidate.email}</p>}
                             </div>
                           ) : (
@@ -3447,7 +3498,10 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                                 shape the invite tracker uses, which is what
                                 let the separate Email column go. */}
                             <div className="min-w-0">
-                              <div className="truncate font-medium text-gray-900 dark:text-slate-50" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</div>
+                              <div className="flex min-w-0 items-center gap-1.5">
+                                <div className="truncate font-medium text-gray-900 dark:text-slate-50" title={showName(candidate.name) || 'Unknown'}>{showName(candidate.name) || 'Unknown'}</div>
+                                <AttemptTag reshareCount={candidate.reshareCount} attemptNumber={candidate.attemptNumber} />
+                              </div>
                               <div className="truncate tf-meta" title={candidate.email || ''}>{candidate.email || '-'}</div>
                             </div>
                           </div>
@@ -3614,6 +3668,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
         <TimelineHistoryDialog
           candidateName={showName(historyFor.name)}
           candidateEmail={historyFor.email}
+          candidateCid={historyFor.candidateDisplayId}
           load={() => loadInvitationHistory(historyFor.timelineSource, historyFor.assessmentId, historyFor.invitation_id || historyFor.id)}
           onClose={() => setHistoryFor(null)}
           subject="Assessment"

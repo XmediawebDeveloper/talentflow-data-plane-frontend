@@ -109,7 +109,7 @@ export interface ConsumptionLogEntry {
 export interface AdjustmentLogEntry {
   id: string;
   unit_type: UnitType;
-  action_type: 'INIT' | 'CONSUME' | 'ADJUST_ADD' | 'ADJUST_DEDUCT' | 'REPLENISH' | 'UPGRADE' | 'REFUND' | 'EXPIRE';
+  action_type: 'INIT' | 'ADJUST_ADD' | 'ADJUST_DEDUCT' | 'REPLENISH' | 'UPGRADE' | 'REFUND' | 'EXPIRE' | 'ADD_ON';
   units_amount: number;
   balance_before: number;
   balance_after: number;
@@ -307,11 +307,13 @@ export const unitPoolService = {
    * Get consumption history for the tenant
    */
   async getConsumptionHistory(params?: {
-    unit_type?: UnitType;
+    unit_type?: UnitType | 'RU';
     user_id?: string;
     start_date?: string;
     end_date?: string;
     status?: string;
+    /** Candidate / JD / file name, user name or email (contains). */
+    search?: string;
     limit?: number;
     offset?: number;
     /** 'audit' = same source as the Team usage totals (includes RS/RU); default = consumption log table */
@@ -585,7 +587,12 @@ export const unitPoolService = {
   async getAdjustmentHistory(
     tenantId: string,
     params?: {
-      unit_type?: UnitType;
+      unit_type?: UnitType | 'RU';
+      /** YYYY-MM-DD (IST), inclusive. Omit for no lower / upper bound. */
+      start_date?: string;
+      end_date?: string;
+      /** One change type (REFUND, ADD_ON, REPLENISH …). */
+      action_type?: string;
       limit?: number;
       offset?: number;
     }
@@ -627,11 +634,12 @@ export const unitPoolService = {
    */
   async exportConsumptionHistory(params?: {
     format?: 'csv' | 'excel';
-    unit_type?: UnitType;
+    unit_type?: UnitType | 'RU';
     user_id?: string;
     status?: string;
     start_date?: string;
     end_date?: string;
+    search?: string;
   }): Promise<Blob> {
     try {
       const response = await api.get('/unit-pool/export/consumption-history', {

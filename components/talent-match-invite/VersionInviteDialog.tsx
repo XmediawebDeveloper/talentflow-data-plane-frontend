@@ -1,10 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
-import { AlertTriangle, ArrowLeft, Check, ClipboardList, Info, Briefcase, Calendar, ChevronDown, Lightbulb, Loader2, Mail, Minus, Plus, User, Trash2, Video, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, ClipboardList, Info, Briefcase, Calendar, ChevronDown, Lightbulb, Loader2, Mail, Minus, Plus, RefreshCw, User, Trash2, Video, X } from 'lucide-react';
 import { toast } from 'sonner';
+import InviteJobChooser from './InviteJobChooser';
+import type { Job } from '@/lib/types/types';
 import { usePathname, useRouter } from 'next/navigation';
-import { saveInviteUnitsHandoff, USAGE_QUOTAS_FROM_INVITE_URL, type InviteUnitsRestore } from '@/lib/utils/inviteUnitsHandoff';
+import { saveInviteUnitsHandoff, USAGE_QUOTAS_FROM_INVITE_URL, type InviteUnitsRequest, type InviteUnitsRestore } from '@/lib/utils/inviteUnitsHandoff';
+import { clearInviteDialogSession, saveInviteDialogSession } from '@/lib/utils/inviteDialogSession';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -33,9 +36,20 @@ import dynamic from 'next/dynamic';
    that click: statically they were ~570 KB gzipped of the ~920 KB this popup
    warms on every dashboard page (ConfigurePreviewDialog alone pulls the AI
    interview details + evaluation report + recharts). */
-const AssessmentConfigureModal = dynamic(() => import('@/components/AssessmentConfigureModal'), { ssr: false, loading: () => null });
+/* While an editor's code loads: the invite popup's own dimmed backdrop and a
+   spinner. The popup and its backdrop hide the moment an editor is set to
+   open, so with nothing here the page behind flashed undimmed until the
+   editor drew its own backdrop. */
+function EditorLoading() {
+  return (
+    <div role="status" aria-label="Loading" className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm">
+      <Loader2 className="w-6 h-6 text-white animate-spin motion-reduce:animate-none" aria-hidden="true" />
+    </div>
+  );
+}
+const AssessmentConfigureModal = dynamic(() => import('@/components/AssessmentConfigureModal'), { ssr: false, loading: () => <EditorLoading /> });
 const ConfigurePreviewDialog = dynamic(() => import('@/components/ai-interview/ConfigurePreviewDialog'), { ssr: false, loading: () => null });
-const AIInterviewWizardDialog = dynamic(() => import('@/components/ai-interview/AIInterviewWizardDialog'), { ssr: false, loading: () => null });
+const AIInterviewWizardDialog = dynamic(() => import('@/components/ai-interview/AIInterviewWizardDialog'), { ssr: false, loading: () => <EditorLoading /> });
 import { AssessmentJobStatusBadge, VersionPill } from '@/components/assessments/AllAssessmentsTable';
 import { formatJobVersionExperience } from '@/components/assessments/AssessmentVersionHistoryPanel';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
@@ -67,6 +81,7 @@ import {
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { noUnitsReason } from '@/components/ui/units';
 import { IconButton } from '@/components/ui/icon-button';
+import { Collapse } from '@/components/ui/collapse';
 
 interface PendingConfirm {
   title: string;
@@ -158,6 +173,7 @@ export default function VersionInviteDialog({
   pickInto,
   openOn,
   restore,
+  offerCreate = false,
 }: {
   kind: InviteKind;
   onClose: () => void;
@@ -200,6 +216,9 @@ export default function VersionInviteDialog({
   preselect?: boolean;
   /** Accepted for older hosts; every send is the background job now. */
   bulk?: boolean;
+  /** No job given: offer "+ Create new" over the list — pick a job, then its
+   *  Create starts (the resume view page). */
+  offerCreate?: boolean;
 }) {
   const { user, isTenantAdmin, hasPermissionCode } = useAuth();
   const p = (user?.permissions || {}) as Record<string, boolean | undefined>;
@@ -209,8 +228,8 @@ export default function VersionInviteDialog({
         canCreate: can('canCreateAssessments'),
         canUpdate: can('canUpdateAssessments'),
         canPublish: can('canUpdateAssessments') || can('canCreateAssessments'),
-        // The Assessments page gates Archive / Unarchive on the delete permission.
-        canArchive: can('canDeleteAssessments'),
+        // Same as the Assessments page: Archive / Unarchive = Edit.
+        canArchive: isTenantAdmin || hasPermissionCode('assessments:update'),
         // What the server checks on send: Assessment → Invite Candidates.
         canInvite: isTenantAdmin || hasPermissionCode('assessments:invite'),
         // A never-sent version's Delete — the Assessments page's delete permission.
@@ -229,6 +248,8 @@ export default function VersionInviteDialog({
   // In a sentence: "assessment", "AI interview" (not "ai interview").
   const singularInText = label.singular.toLowerCase().replace(/ai/, 'AI');
   const article = label.singular === 'Assessment' ? 'an assessment' : 'an AI interview';
+  // Spelled out for the "+ Create new" texts, as `article` is.
+  const kindInText = kind === 'assessment' ? 'assessment' : 'AI interview';
   const off = disabledReason || null;
   const deniedTitle = !perms.canInvite
     ? (!inviteAllowed && inviteDeniedReason ? inviteDeniedReason : `You do not have permission to invite to ${label.plural.toLowerCase()}`)
@@ -238,6 +259,12 @@ export default function VersionInviteDialog({
   const [job, setJob] = useState<InviteJob | null>(jdId ? { jdId, jdCode, jdTitle: jdTitle || '', jobVersionNumber } : null);
   const [pickedVersionId, setPickedVersionId] = useState<string | undefined>(fixedVersionId);
   const [jobPickList, setJobPickList] = useState<AssessmentResponse[] | AIInterviewResponse[] | null>(null);
+  /* "+ Create new" (offerCreate): a job is picked first, then its Create runs
+     once its versions are in. */
+  const [choosingJob, setChoosingJob] = useState(false);
+  const [jobToCreate, setJobToCreate] = useState<Job | null>(null);
+  /* The no-job popup's second view: every published job, to open its versions. */
+  const [jobsMode, setJobsMode] = useState(false);
   const [aiPick, setAiPick] = useState<AIInterviewPickerSelection | null>(null);
   const [asPick, setAsPick] = useState<AssessmentResponse | null>(null);
   /* The job's Disabled / Archived / Draft badge beside its name — the
@@ -282,9 +309,21 @@ export default function VersionInviteDialog({
     : EMPTY_SELECTION));
   const noEmailCount = candidates.filter((c) => !c.email).length;
   const [leftOut, setLeftOut] = useState<LeftOut>(() => (
-    preselect ? {} : Object.fromEntries(recipients.map((c) => [reviewKey({ resume_id: c.resumeId, email: c.email }), 'extra' as const]))
+    restore?.leftOut ? restore.leftOut
+    : preselect ? {} : Object.fromEntries(recipients.map((c) => [reviewKey({ resume_id: c.resumeId, email: c.email }), 'extra' as const]))
   ));
-  const [reviewCounts, setReviewCounts] = useState<ReviewCounts | null>(null);
+  const [reviewCounts, setReviewCounts] = useState<ReviewCounts | null>(restore?.reviewCounts ?? null);
+  /* Has the recruiter done anything a refresh would lose? (A popup put back
+     after a refresh already holds their work.) Picks, typed rows and the
+     message are read from state; moving between steps, picking a version or a
+     job, and unticking on Review are marked here. */
+  const userActed = useRef(!!restore);
+  const initialLeftOut = useRef(leftOut);
+  /* F5 / Ctrl+R / Cmd+R with work in the popup: the refresh question. */
+  const [refreshAsk, setRefreshAsk] = useState(false);
+  /* Set once the recruiter has answered it: the browser's own leave warning
+     is not shown on top. */
+  const refreshing = useRef(false);
   const [message, setMessage] = useState(restore?.message ?? '');
   const messageTouched = useRef(restore?.message !== undefined);
   const [expiryDays, setExpiryDays] = useState(restore?.expiryDays ?? DEFAULT_EXPIRY_DAYS);
@@ -345,8 +384,16 @@ export default function VersionInviteDialog({
   };
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  /* Every way out of the confirm. "+ Create new" keeps the panel hidden while
+     its "Create vN?" is up (see chooseJobToCreate); backing out of it shows
+     the panel again, on the picked job's versions. */
+  const cancelConfirm = () => { setConfirm(null); setOpeningEditor(false); };
   const [creating, setCreating] = useState(false);
   /* The job's first assessment, being configured in the Configure popup. */
+  /* "+ Create new" → Continue: from the press until the Configure popup /
+     AI Interview wizard opens, this popup's panel stays hidden, so its
+     version step never flashes under the one opening. */
+  const [openingEditor, setOpeningEditor] = useState(false);
   const [creatingFirst, setCreatingFirst] = useState<{ topics: ComponentProps<typeof AssessmentConfigureModal>['topicSettings'] | null } | null>(null);
   /* AI interview create / edit: the wizard, in its popup, from this address. */
   const [wizardHref, setWizardHref] = useState<string | null>(null);
@@ -434,16 +481,20 @@ export default function VersionInviteDialog({
     setError((err as Error)?.message || `Could not load ${label.singular.toLowerCase()} versions.`);
     return null;
   };
-  const fetchVersions = (): Promise<InviteVersion[] | null> => {
-    if (!job) return Promise.resolve(null);
-    if (!spansJob) return loadVersions(kind, job.jdId).then((own) => applyVersions(own), applyLoadError);
-    return Promise.all([loadVersions(kind, job.jdId), loadJobAssessmentVersions(job.jdId).catch(() => null)])
+  /* `forJob`: for a caller holding a closure older than the job — "+ Create
+     new" builds its "Create vN?" before the picked job has rendered, so its
+     `job` is still null and a plain reload() read nothing (the draft was
+     made but its editor never opened). */
+  const fetchVersions = (forJob: InviteJob | null = job): Promise<InviteVersion[] | null> => {
+    if (!forJob) return Promise.resolve(null);
+    if (!spansJob) return loadVersions(kind, forJob.jdId).then((own) => applyVersions(own), applyLoadError);
+    return Promise.all([loadVersions(kind, forJob.jdId), loadJobAssessmentVersions(forJob.jdId).catch(() => null)])
       .then(([own, wide]) => applyVersions(own, wide), applyLoadError);
   };
-  const reload = () => {
+  const reload = (forJob: InviteJob | null = job) => {
     setLoading(true);
     setError(null);
-    return fetchVersions();
+    return fetchVersions(forJob);
   };
 
   // State is written in the reply's callbacks; `loading` is set where the job is set.
@@ -478,6 +529,7 @@ export default function VersionInviteDialog({
   const current: Step = step && steps.includes(step) ? step : steps[0];
   const stepIndex = steps.indexOf(current);
   const goTo = (s: Step) => {
+    userActed.current = true;
     setStep(s);
     bodyRef.current?.scrollTo({ top: 0 });
     dialogRef.current?.scrollTo({ top: 0 });
@@ -488,6 +540,7 @@ export default function VersionInviteDialog({
 
   /* Picking another version once candidates are in: say the review re-checks them. */
   const pickVersion = (id: string | null) => {
+    userActed.current = true;
     if (id && versionId && id !== versionId && recipientCount > 0) {
       const v = (jobWideVersions ?? versions).find((x) => x.id === id);
       if (v) setVerNote(`${label.singular} version changed to v${v.version}. Invited status is re-checked for everyone selected; anyone already invited to v${v.version} will be skipped.`);
@@ -599,18 +652,27 @@ export default function VersionInviteDialog({
   const guard = useRef<{ active: boolean; href: string }>({ active: false, href: '' });
   const pushGuard = () => {
     if (guard.current.active && onGuardEntry()) return;
+    // Reopened after a refresh: the popup's entry from before is still on
+    // top, so it is taken over instead of a second one added.
+    if ((window.history.state as { tfInvite?: string } | null)?.tfInvite) {
+      window.history.replaceState({ ...window.history.state, tfInvite: guardId.current }, '', window.location.href);
+      guard.current = { active: true, href: window.location.href };
+      return;
+    }
     window.history.pushState({ ...(window.history.state ?? {}), tfInvite: guardId.current }, '', window.location.href);
     guard.current = { active: true, href: window.location.href };
   };
   const onBrowserBack = useEffectEvent(() => {
     if (onGuardEntry()) return; // Forward onto the popup's own entry: nothing to undo.
+    if (refreshing.current) return; // Discard and refresh: stepping off the popup's entry.
     guard.current.active = false;
+    if (refreshAsk) { setRefreshAsk(false); pushGuard(); return; }
     if (childOverlay.current) { childOverlay.current(); pushGuard(); return; }
     if (viewing) { setViewing(null); pushGuard(); return; }
     if (viewingInterviewId) { setViewingInterviewId(null); pushGuard(); return; }
     // An editor over the popup keeps its unsaved work: Back is held.
     if (editing || creatingFirst || wizardHref) { pushGuard(); return; }
-    if (confirm) { if (!confirmBusy) setConfirm(null); pushGuard(); return; }
+    if (confirm) { if (!confirmBusy) cancelConfirm(); pushGuard(); return; }
     if (!bulkJob && addedCount > 0) { pushGuard(); askDiscard(); return; }
     onClose();
   });
@@ -659,11 +721,12 @@ export default function VersionInviteDialog({
   const closeOnEscape = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
     if (document.querySelector('[role="menu"]')) return;
+    if (refreshAsk) { setRefreshAsk(false); return; }
     if (childOverlay.current) { childOverlay.current(); return; }
     if (viewing) { setViewing(null); return; }
     if (viewingInterviewId) return;
     if (editing || creatingFirst || wizardHref) return;
-    if (confirm && !confirmBusy) setConfirm(null);
+    if (confirm && !confirmBusy) cancelConfirm();
     else requestClose();
   });
   useEffect(() => {
@@ -681,6 +744,7 @@ export default function VersionInviteDialog({
 
   /* Picking from the full list (no job given): the job and the version. */
   const chooseFromList = () => {
+    userActed.current = true;
     if (kind === 'assessment' && asPick) {
       setJob({ jdId: asPick.jd_id, jdCode: asPick.jd_short_id, jdTitle: asPick.jd_title || '', jobVersionNumber: asPick.jd_version });
       setPickedVersionId(asPick.id);
@@ -696,7 +760,19 @@ export default function VersionInviteDialog({
     setLoading(true);
     bodyRef.current?.scrollTo({ top: 0 });
   };
+  /* Picking a published job: its versions open, to send one or create one. */
+  const chooseJobToBrowse = () => {
+    if (!jobToCreate) return;
+    userActed.current = true;
+    setJob({ jdId: jobToCreate.id, jdCode: jobToCreate.job_id, jdTitle: jobToCreate.title, jobVersionNumber: jobToCreate.versionNumber });
+    preselected.current = false;
+    fromListPick.current = true;
+    setStep(null);
+    setLoading(true);
+    bodyRef.current?.scrollTo({ top: 0 });
+  };
   const backToList = () => {
+    setJobToCreate(null);
     setJob(null);
     setPickedVersionId(undefined);
     setVersions([]);
@@ -719,35 +795,37 @@ export default function VersionInviteDialog({
     goTo('version');
   };
 
-  const handleCreate = () => {
-    if (!job) return;
-    if (versions.length === 0 && kind === 'assessment') {
+  /* `list` / `forJob`: passed by "+ Create new", whose job was only just
+     picked — `job` and `versions` have not re-rendered yet. */
+  const handleCreate = (list: InviteVersion[] = versions, forJob: InviteJob | null = job) => {
+    if (!forJob) return;
+    if (list.length === 0 && kind === 'assessment') {
       setCreating(true);
       void api.get('/assessments/settings/topics')
         .then((res) => res?.data ?? null, () => null)
         .then((topics) => setCreatingFirst({ topics }))
-        .finally(() => setCreating(false));
+        .finally(() => { setCreating(false); setOpeningEditor(false); });
       return;
     }
-    if (versions.length === 0) {
-      setWizardJobVersion(ownJobVer);
-      setWizardHref(createPageHref(kind, job.jdId, job.jdTitle, returnUrl));
+    if (list.length === 0) {
+      setWizardJobVersion(forJob.jobVersionNumber ?? ownJobVer);
+      setWizardHref(createPageHref(kind, forJob.jdId, forJob.jdTitle, returnUrl));
       return;
     }
-    const latest = versions[0];
+    const latest = list[0];
     setConfirm({
-      title: `Create v${nextVersionNumber(versions)}?`,
+      title: `Create v${nextVersionNumber(list)}?`,
       message: `A draft copy of v${latest.version} (${latest.name}). v${latest.version} is not changed. Edit and publish the draft before sending it.`,
       confirmText: 'Create Version',
       run: async () => {
         setCreating(true);
         try {
-          const fresh = (await reload()) ?? versions;
+          const fresh = (await reload(forJob)) ?? list;
           const why = createBlockedReason(fresh, perms, kind);
           if (why) { toast.error(why); return; }
           const draftId = await duplicateVersion(fresh[0]);
           toast.success(`v${nextVersionNumber(fresh)} created as a draft.`);
-          const listed = await reload();
+          const listed = await reload(forJob);
           const draft = listed?.find((v) => v.id === draftId);
           if (kind === 'assessment' && draft) {
             try {
@@ -758,8 +836,8 @@ export default function VersionInviteDialog({
               });
             }
           } else if (draft) {
-            setWizardJobVersion(draft.jobVersion ?? ownJobVer);
-            setWizardHref(await versionHref(draft, 'edit', job.jdTitle, returnUrl));
+            setWizardJobVersion(draft.jobVersion ?? forJob.jobVersionNumber ?? ownJobVer);
+            setWizardHref(await versionHref(draft, 'edit', forJob.jdTitle, returnUrl));
           }
         } finally {
           setCreating(false);
@@ -768,6 +846,37 @@ export default function VersionInviteDialog({
     });
   };
 
+  /* "+ Create new": open the picked job's versions and start its Create. */
+  const chooseJobToCreate = () => {
+    if (!jobToCreate) return;
+    userActed.current = true;
+    const picked: InviteJob = { jdId: jobToCreate.id, jdCode: jobToCreate.job_id, jdTitle: jobToCreate.title, jobVersionNumber: jobToCreate.versionNumber };
+    setJob(picked);
+    setChoosingJob(false);
+    preselected.current = false;
+    fromListPick.current = true;
+    setStep(null);
+    setLoading(true);
+    bodyRef.current?.scrollTo({ top: 0 });
+    setCreating(true);
+    setOpeningEditor(true);
+    loadVersions(kind, picked.jdId)
+      .then((list) => {
+        const why = createBlockedReason(list, perms, kind);
+        if (why) toast.info(why);
+        else handleCreate(list, picked);
+        // Stays hidden until the editor opens: the first assessment clears it
+        // once its topics are in (handleCreate), the first interview's wizard
+        // opens now, and a new version's "Create vN?" shows on its own over
+        // the dimmed page — the version step and its "Next: Add candidates"
+        // used to flash up behind it. Its Cancel / run clear it.
+        if (why || (list.length === 0 && kind !== 'assessment')) setOpeningEditor(false);
+      }, (err) => {
+        setOpeningEditor(false);
+        showErrorToast(err, `Couldn't start a new ${kindInText}`);
+      })
+      .finally(() => setCreating(false));
+  };
   const handleAction = (v: InviteVersion, item: VersionActionItem) => {
     if (item.disabledReason || !job) return;
     if ((item.action === 'view' || item.action === 'edit') && v.kind === 'assessment') {
@@ -833,6 +942,9 @@ export default function VersionInviteDialog({
       showErrorToast(err, `Couldn't ${confirm.confirmText.toLowerCase()}`);
     } finally {
       setConfirmBusy(false);
+      // "+ Create new": the panel stayed hidden through the run. An editor it
+      // opened keeps it hidden (editorOpen); a failed / blocked run shows it.
+      setOpeningEditor(false);
     }
   };
 
@@ -879,19 +991,23 @@ export default function VersionInviteDialog({
   const router = useRouter();
   // Buying units is a billing action (2026-11-10): Upgrade Plan, same as the add-on API.
   const canAddUnits = can('canUpgradePlan');
+  /* What this popup was opened with, as the provider reopens it (Add units,
+     a page refresh) — with the job as it is now (picked from the list). */
+  const reopenRequest = (): InviteUnitsRequest => ({
+    kind,
+    job: job ? { jdId: job.jdId, jdCode: job.jdCode, jdTitle: job.jdTitle, versionNumber: job.jobVersionNumber } : undefined,
+    versionId: fixedVersionId,
+    candidates,
+    preselect,
+    pickInto,
+    openOn,
+    hideDuplicate,
+    offerCreate: job ? undefined : offerCreate,
+    inviteGate: { allowed: inviteAllowed, reason: inviteDeniedReason },
+  });
   const addUnits = () => {
     saveInviteUnitsHandoff({
-      request: {
-        kind,
-        job: job ? { jdId: job.jdId, jdCode: job.jdCode, jdTitle: job.jdTitle, versionNumber: job.jobVersionNumber } : undefined,
-        versionId: fixedVersionId,
-        candidates,
-        preselect,
-        pickInto,
-        openOn,
-        hideDuplicate,
-        inviteGate: { allowed: inviteAllowed, reason: inviteDeniedReason },
-      },
+      request: reopenRequest(),
       restore: {
         step: current === 'version' ? 'version' : 'candidates',
         versionId,
@@ -917,6 +1033,96 @@ export default function VersionInviteDialog({
   ) : (
     <span className="block text-xs font-medium">Ask the account owner or a Billing Manager to add units.</span>
   );
+
+  /* A page refresh keeps the recruiter's work: once they have done something
+     in the steps, every change is saved (inviteDialogSession). After the
+     refresh the provider asks Continue (the popup back on the same step with
+     the same version, picks, rows and message) or Discard (the popup opens
+     fresh). Nothing done yet, a send started, or the popup closed: nothing
+     is kept, and a refresh simply closes it. */
+  const hasUnsavedWork = () => !bulkJob && !sending && !!job && !!step
+    && (userActed.current || addedCount > 0 || messageTouched.current || leftOut !== initialLeftOut.current);
+  const persistSession = (autoResume = false) => {
+    if (!job || !hasUnsavedWork()) { clearInviteDialogSession(); return; }
+    const stepName = current === 'version' ? `Choose ${singularInText} version` : STEP_LABEL[current];
+    saveInviteDialogSession({
+      request: reopenRequest(),
+      summary: {
+        jobTitle: job.jdTitle,
+        version: selected ? `${label.singular} v${selected.version}` : label.singular,
+        step: `Step ${stepIndex + 1} of ${steps.length} · ${stepName}`,
+        candidates: reviewCounts && (current === 'review' || current === 'send') ? reviewCounts.all - reviewCounts.left_out : recipientCount,
+      },
+      restore: {
+        step: current,
+        versionId,
+        selection: serverSelection,
+        extras,
+        addTab,
+        ...(pickerList.current ? { list: pickerList.current } : {}),
+        ...(messageTouched.current ? { message, expiryDays } : {}),
+        leftOut,
+        ...(reviewCounts && current === 'send' ? { reviewCounts } : {}),
+      },
+      ...(autoResume ? { autoResume } : {}),
+    });
+  };
+  const saveSession = useEffectEvent(() => persistSession());
+  useEffect(() => { saveSession(); },
+    [job, step, versionId, serverSelection, extras, addTab, message, expiryDays, leftOut, reviewCounts, bulkJob, sending]);
+  useEffect(() => () => clearInviteDialogSession(), []);
+
+  /* Refreshing with work in the popup asks first. A keyboard refresh (F5,
+     Ctrl+R, Cmd+R) opens this popup's own question — Keep changes and
+     refresh (the popup comes back as it was, nothing asked again), Discard and
+     refresh, or Cancel. The browser's reload button and closing the tab can
+     only get the browser's own "Leave site?" warning (no page can draw its own
+     there); after such a refresh the page asks Continue or Discard
+     (InviteDialogProvider). */
+  const onRefreshKey = useEffectEvent((e: KeyboardEvent) => {
+    const key = e.key.toLowerCase();
+    if (!(key === 'f5' || ((e.ctrlKey || e.metaKey) && key === 'r'))) return;
+    if (!hasUnsavedWork()) return;
+    // An editor / preview over the popup would hide the question: the
+    // browser's own warning (beforeunload, below) still guards that refresh.
+    if (editing || creatingFirst || wizardHref || viewing || viewingInterviewId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setRefreshAsk(true);
+  });
+  const onLeavePage = useEffectEvent((e: BeforeUnloadEvent) => {
+    if (refreshing.current || !hasUnsavedWork()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onRefreshKey(e);
+    const onUnload = (e: BeforeUnloadEvent) => onLeavePage(e);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, []);
+  const keepAndRefresh = () => {
+    persistSession(true);
+    refreshing.current = true;
+    window.location.reload();
+  };
+  const discardAndRefresh = () => {
+    clearInviteDialogSession();
+    refreshing.current = true;
+    // Off the popup's own history entry first, so Back after the refresh
+    // goes back a page rather than onto the closed popup's entry.
+    if (guard.current.active && onGuardEntry()) {
+      guard.current.active = false;
+      window.addEventListener('popstate', () => window.location.reload(), { once: true });
+      window.history.back();
+      return;
+    }
+    window.location.reload();
+  };
 
   /* An email typed in that is already picked elsewhere — said at once. */
   const takenEmail = (email: string): string | null => {
@@ -1172,6 +1378,10 @@ export default function VersionInviteDialog({
   /* The footer's one line: what holds the next step, else where things stand. */
   const footerText = off
     ? ''
+    : !job && choosingJob
+      ? (jobToCreate ? 'Job picked — press Continue' : 'Select a job to continue')
+    : !job && jobsMode
+      ? (jobToCreate ? 'Job picked — press Continue' : 'Select a job to continue')
     : !job
       // The list's pick named, once there is one: Continue is the next move.
       ? ((kind === 'assessment' ? asPick : aiPick) ? `${label.singular} picked — press Continue` : `Select ${article} to continue`)
@@ -1262,19 +1472,31 @@ export default function VersionInviteDialog({
     danger: 'border-destructive-line bg-destructive-subtle text-destructive',
   };
 
+  const editorOpen = !!(creatingFirst || editing || wizardHref);
+
   return (
     <>
+      {/* The Configure Assessment popup / AI Interview wizard (create / edit)
+          opens over this one: hidden meanwhile, so the two never show through
+          each other. transition-none on the backdrop and the panel: their
+          duration-200 (for the opening animation) also sets a 200ms
+          transition on `all`, visibility included, so `invisible` took 200ms
+          to apply and the version step / "Next: Add candidates" flashed. */}
       <div
-        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200'}`}
+        className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50 ${minimizing ? 'opacity-0 transition-opacity duration-200' : 'animate-in fade-in duration-200 transition-none'} ${editorOpen ? 'invisible' : ''}`}
+        // The editor opening over the popup takes over this dimmed backdrop:
+        // it skips its own backdrop fade (see modal-motion.ts), so the page
+        // is never shown undimmed between the two.
+        data-backdrop-handoff={editorOpen ? '' : undefined}
         onClick={minimizing ? undefined : requestClose}
       />
-      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''}`}>
+      <ModalA11y innerDialog closeOnEscape={false}><div className={`fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 ${minimizing ? 'pointer-events-none' : ''} ${editorOpen || openingEditor ? 'invisible' : ''}`}>
         <div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="version-invite-title"
-          className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 ${inSteps ? 'max-sm:overflow-y-auto max-sm:overscroll-contain' : ''} relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[70rem] 2xl:max-w-[75rem] h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] 2xl:h-[min(50rem,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}
+          className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 ${inSteps ? 'max-sm:overflow-y-auto max-sm:overscroll-contain' : ''} relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-lg md:max-w-2xl lg:max-w-5xl xl:max-w-[70rem] 2xl:max-w-[75rem] h-[calc(100dvh-1.5rem)] sm:h-[min(48rem,calc(100dvh-3rem))] 2xl:h-[min(50rem,calc(100dvh-3rem))] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200 transition-none'}`}
         >
           {/* Header: what this is, and the units it spends. No X — the
               footer's Cancel closes (the popup standard). While a send runs,
@@ -1353,10 +1575,18 @@ export default function VersionInviteDialog({
                               here ? 'font-semibold text-gray-900 dark:text-slate-50' : open ? 'font-medium text-brand-blue hover:underline underline-offset-2' : 'font-medium text-gray-500 dark:text-slate-500'
                             }`}
                           >
-                            <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                              here || done ? 'bg-brand-blue text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'
-                            }`}>
-                              {done ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
+                            <span className="relative flex h-6 w-6 shrink-0">
+                              {here && (
+                                <>
+                                  <span aria-hidden className="tf-invite-step-ripple" />
+                                  <span aria-hidden className="tf-invite-step-ripple tf-invite-step-ripple--late" />
+                                </>
+                              )}
+                              <span className={`relative flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
+                                here || done ? 'bg-brand-blue text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-400'
+                              }`}>
+                                {done ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
+                              </span>
                             </span>
                             <span className={here ? 'min-w-0 truncate max-sm:hidden' : 'max-lg:hidden'}>{stepLabel(s, label.singular)}</span>
                           </button>
@@ -1421,10 +1651,60 @@ export default function VersionInviteDialog({
             )}
             {off ? (
               <div className="rounded-xl border border-dashed border-gray-200 dark:border-slate-700 py-10 px-4 text-center tf-body-secondary">{off}</div>
+            ) : !job && choosingJob ? (
+              <div className="space-y-3">
+                <button type="button" onClick={() => setChoosingJob(false)} className="inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:text-brand-blue-2 hover:underline underline-offset-2">
+                  <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                  Choose an existing {kindInText} instead
+                </button>
+                <div>
+                  <h3 className={INTRO_H}>Choose the job to create {article} for</h3>
+                  <p className={INTRO_P}>Every {kindInText} belongs to a job. Pick one, then create the {kindInText} and send it.</p>
+                </div>
+                <InviteJobChooser kind={kind} selectedId={jobToCreate?.id ?? null} onSelect={setJobToCreate} scrollContainerRef={bodyRef} />
+              </div>
             ) : !job ? (
               /* No job given: every published one, any job — the pick names
                  the job and the version. */
-              jobPickList === null ? (
+              <>
+              {offerCreate && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-dashed border-brand-blue/30 bg-brand-blue/[0.03] px-3 sm:px-4 py-3">
+                  <p className="tf-body-secondary min-w-0 flex-1 basis-60">Need a new one? Create {article} for a job, or choose an existing one below.</p>
+                  {/* Greyed out with the reason, never hidden, when the role can't create. */}
+                  <button
+                    type="button"
+                    onClick={() => { if (perms.canCreate) setChoosingJob(true); }}
+                    disabled={!perms.canCreate}
+                    title={perms.canCreate ? undefined : `You don't have permission to create ${article}. Ask your administrator for access.`}
+                    className="tf-btn tf-btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-sm max-sm:w-full max-sm:justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    Create new {kindInText}
+                  </button>
+                </div>
+              )}
+              {/* Two views of the same step: what already exists, or every published job. */}
+              <div role="group" aria-label="What to show" className="mb-4 inline-flex rounded-lg border border-gray-200 dark:border-slate-700 p-0.5">
+                {([
+                  { jobs: false, text: `Existing ${kind === 'assessment' ? 'assessments' : 'AI interviews'}` },
+                  { jobs: true, text: 'Published jobs' },
+                ] as const).map((tab) => (
+                  <button
+                    key={tab.text}
+                    type="button"
+                    aria-pressed={jobsMode === tab.jobs}
+                    onClick={() => { setJobsMode(tab.jobs); setJobToCreate(null); }}
+                    className={`h-8 px-3 rounded-md text-xs font-medium transition-colors motion-reduce:transition-none ${
+                      jobsMode === tab.jobs ? 'bg-brand-blue text-white shadow-sm' : 'text-gray-700 dark:text-slate-300 hover:bg-brand-blue/5'
+                    }`}
+                  >
+                    {tab.text}
+                  </button>
+                ))}
+              </div>
+              {jobsMode ? (
+                <InviteJobChooser kind={kind} browse selectedId={jobToCreate?.id ?? null} onSelect={setJobToCreate} scrollContainerRef={bodyRef} />
+              ) : jobPickList === null ? (
                 <div className="space-y-3" aria-busy="true" aria-label={`Loading ${kind === 'assessment' ? 'assessments' : 'AI interviews'}`}>
                   <Skeleton className="h-10 w-full rounded-lg" />
                   {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
@@ -1447,7 +1727,8 @@ export default function VersionInviteDialog({
                     scrollContainerRef={bodyRef}
                   />
                 </div>
-              )
+              )}
+              </>
             ) : bulkJob ? (
               /* The send's live counts and per-candidate rows; the floating
                  widget keeps following it after this popup closes. */
@@ -1530,7 +1811,7 @@ export default function VersionInviteDialog({
                                 <span className="inline-flex items-center gap-1 min-w-0"><User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />Created by: <span className="font-medium text-gray-700 dark:text-slate-200 truncate">{jd.createdBy || '—'}</span></span>
                               </span>
                             </button>
-                            {open && (
+                            <Collapse open={open}>
                               <div className="border-t border-gray-100 dark:border-slate-700/60 px-3 sm:px-4 py-3">
                                 <VersionList
                                   kind={kind}
@@ -1543,7 +1824,7 @@ export default function VersionInviteDialog({
                                   onSelect={pickVersion}
                                   createBlocked={blocked}
                                   creating={creating}
-                                  onCreate={handleCreate}
+                                  onCreate={() => handleCreate()}
                                   perms={perms}
                                   busyId={busyId}
                                   onAction={handleAction}
@@ -1551,7 +1832,7 @@ export default function VersionInviteDialog({
                                   hideCreate={!own}
                                 />
                               </div>
-                            )}
+                            </Collapse>
                           </div>
                         );
                       })}
@@ -1569,7 +1850,7 @@ export default function VersionInviteDialog({
                     onSelect={pickVersion}
                     createBlocked={blocked}
                     creating={creating}
-                    onCreate={handleCreate}
+                    onCreate={() => handleCreate()}
                     perms={perms}
                     busyId={busyId}
                     onAction={handleAction}
@@ -1750,8 +2031,8 @@ export default function VersionInviteDialog({
                   )}
                   {!job && !off ? (
                     <button
-                      onClick={chooseFromList}
-                      disabled={!listPicked}
+                      onClick={choosingJob ? chooseJobToCreate : jobsMode ? chooseJobToBrowse : chooseFromList}
+                      disabled={choosingJob || jobsMode ? !jobToCreate : !listPicked}
                       className="tf-btn tf-btn-primary flex-1 sm:flex-none min-w-0 max-sm:basis-full flex px-4 py-2 text-sm bg-brand-blue hover:bg-brand-blue-2 transition-colors shadow-md shadow-brand-blue/25 ring-1 ring-white/10 whitespace-normal font-normal"
                     >
                       Continue
@@ -1775,13 +2056,40 @@ export default function VersionInviteDialog({
             </div>
           </div>
 
+          {refreshAsk && (
+            /* The refresh question, drawn as this popup's other confirms are. */
+            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-end justify-center overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6 max-sm:p-0">
+              <div role="alertdialog" aria-modal="true" aria-labelledby="version-invite-refresh" aria-describedby="version-invite-refresh-desc" className="w-full max-w-lg rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-4 sm:p-5 max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/20">
+                    <RefreshCw className="h-4 w-4 text-brand-blue" />
+                  </span>
+                  <h3 id="version-invite-refresh" className="tf-section-title">Refresh the page?</h3>
+                </div>
+                <p id="version-invite-refresh-desc" className="mt-2 tf-body-secondary">
+                  {current === 'version' ? `You are choosing the ${singularInText} version` : `You are on ${STEP_LABEL[current]}`}
+                  {recipientCount > 0 ? `, with ${plural(recipientCount, 'candidate')} selected` : ''}. Keep your changes to come back to this step after the refresh, or discard them.
+                </p>
+                <div className="mt-4 flex justify-end gap-2 max-sm:flex-col-reverse">
+                  <Button variant="secondary" size="sm" onClick={() => setRefreshAsk(false)} className="max-sm:w-full sm:mr-auto">Cancel</Button>
+                  <Button variant="secondary" size="sm" onClick={discardAndRefresh} className="max-sm:w-full">Discard and refresh</Button>
+                  <Button variant="primary" size="sm" onClick={keepAndRefresh} className="max-sm:w-full" autoFocus>Keep changes and refresh</Button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {confirm && (
             /* Phones: the dialog panel is the scroll container there, so an
                absolute overlay would sit at the top of the scrolled content
                (popup clipped, half the page undimmed). Fixed covers the screen
                the user is actually looking at; sm+ keeps the in-panel overlay.
-               Phones show the confirm as a bottom sheet, like every AlertDialog. */
-            <div className="absolute max-sm:fixed inset-0 z-20 max-sm:z-[60] flex items-center max-sm:items-end justify-center overscroll-contain bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px] p-4 sm:p-6 max-sm:p-0">
+               Phones show the confirm as a bottom sheet, like every AlertDialog.
+               While "+ Create new" keeps the panel hidden, the confirm shows by
+               itself (visible overrides the panel's invisible), fixed over the
+               popup's own dimmed backdrop, without the white veil that would
+               draw an empty panel around it. */
+            <div className={`${openingEditor ? 'visible fixed z-[60] max-sm:bg-gray-900/40 max-sm:dark:bg-black/60' : 'absolute max-sm:fixed z-20 max-sm:z-[60] bg-white/80 dark:bg-slate-900/80 max-sm:bg-gray-900/40 max-sm:dark:bg-black/60 backdrop-blur-[1px]'} inset-0 flex items-center max-sm:items-end justify-center overscroll-contain p-4 sm:p-6 max-sm:p-0`}>
               {confirm.discard ? (
                 /* Discard: no corner X — Cancel keeps editing, the red button
                    discards and closes. */
@@ -1805,7 +2113,7 @@ export default function VersionInviteDialog({
                     </p>
                   </div>
                   <div className="mt-5 grid grid-cols-2 gap-3 max-sm:flex max-sm:flex-col-reverse">
-                    <Button variant="secondary" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">
+                    <Button variant="secondary" onClick={cancelConfirm} disabled={confirmBusy} className="w-full">
                       {confirm.cancelText ?? 'Cancel'}
                     </Button>
                     <Button
@@ -1825,7 +2133,7 @@ export default function VersionInviteDialog({
                 <h3 id="version-invite-confirm" className="tf-section-title">{confirm.title}</h3>
                 <p className="mt-1.5 tf-body-secondary">{confirm.message}</p>
                 <div className="mt-4 grid grid-cols-2 gap-2 max-sm:flex max-sm:flex-col-reverse">
-                  <Button variant="secondary" size="sm" onClick={() => setConfirm(null)} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
+                  <Button variant="secondary" size="sm" onClick={cancelConfirm} disabled={confirmBusy} className="w-full">{confirm.cancelText ?? 'Cancel'}</Button>
                   <Button
                     variant={confirm.destructive ? 'destructive' : 'primary'}
                     size="sm"

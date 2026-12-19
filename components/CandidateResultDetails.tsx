@@ -18,6 +18,9 @@ import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
 import ViewResumeButton from '@/components/ui/view-resume-button';
+import AssessmentAttemptSwitcher from '@/components/assessments/AssessmentAttemptSwitcher';
+import AttemptTag from '@/components/attempts/AttemptTag';
+import { hasReshares } from '@/lib/utils/attempts';
 import ResumeHoverPreview from '@/components/ResumeHoverPreview';
 import { RESUME_EMAIL_MISMATCH_MESSAGE, emailsMatch, normalizeEmail, pickResumeByEmail, resumeEmailOf, verifyResumeBelongsToInvite } from '@/lib/utils/resumeEmailMatch';
 import { Tooltip as HoverTooltip } from '@/components/ui/tooltip';
@@ -319,6 +322,10 @@ export default function CandidateResultDetails({
   };
   const [detailedResult, setDetailedResult] = useState<DetailedResultResponse | null>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(true);
+  /* Which candidate_id the result on screen belongs to. After an attempt switch
+     (or Prev / Next) the URL changes one render before loading starts; until the
+     new attempt lands the skeleton shows, never the other attempt's data. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const [detailsError, setDetailsError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>('technical-knowledge');
   const [candidateData, setCandidateData] = useState<CandidateBasicInfo | null>(null);
@@ -534,11 +541,14 @@ export default function CandidateResultDetails({
   };
 
   useEffect(() => {
+    // A reply for an attempt the page has already moved off must not land.
+    let stale = false;
     const fetchDetailedResults = async () => {
       setIsLoadingDetails(true);
       setDetailsError(null);
       try {
         const details = await assessmentService.getResultDetails(assessmentId, candidateId, { logView });
+        if (stale) return;
         setDetailedResult(details);
 
         if (details.round_scores.length > 0) {
@@ -584,6 +594,7 @@ export default function CandidateResultDetails({
           sections
         });
       } catch (error: any) {
+        if (stale) return;
         console.error('Failed to fetch detailed results:', error);
         // A 404 here means the id doesn't name a result — most often the
         // candidate was invited but never started. "Please try again" sends
@@ -594,11 +605,15 @@ export default function CandidateResultDetails({
             : 'Failed to load detailed results. Please try again.'
         );
       } finally {
-        setIsLoadingDetails(false);
+        if (!stale) {
+          setIsLoadingDetails(false);
+          setLoadedFor(candidateId);
+        }
       }
     };
 
     fetchDetailedResults();
+    return () => { stale = true; };
   }, [assessmentId, candidateId]);
 
   // Pull the assessment record for its JD-snapshot fields. Mirrors what the
@@ -828,6 +843,9 @@ export default function CandidateResultDetails({
   const [pollHealth, setPollHealth] = useState<'ok' | 'failing' | 'timeout'>('ok');
   const [isRetryingScoring, setIsRetryingScoring] = useState(false);
   const canRetryScoring = isTenantAdmin || hasPermissionCode('assessments:review');
+  /* A re-shared candidate has several attempts; every one is a full result
+     (scoring, insights and re-scoring work on any of them). */
+  const isReshared = hasReshares(detailedResult?.reshare_count);
   useEffect(() => {
     if (!detailedResult || detailedResult.scoring_status !== 'processing') return;
     let cancelled = false;
@@ -1164,7 +1182,7 @@ export default function CandidateResultDetails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detailedResult?.scoring_status, detailedResult?.candidate_insights?.interview_strength, candidateId]);
 
-  if (isLoadingDetails) {
+  if (isLoadingDetails || loadedFor !== candidateId) {
     // Mirrors the real detail layout below: the blue assessment bar, the
     // candidate header, the Assessment Info grid card, then the two-column
     // (left nav / right content) body — so the skeleton lines up with the
@@ -1299,6 +1317,7 @@ export default function CandidateResultDetails({
       assessmentMeta?.jd_short_id || propJdId,
       assessmentMeta?.jd_title || jdTitle || jdData?.title,
       detailedResult?.candidate_name || candidateData?.name || candidateDisplayId,
+      hasReshares(detailedResult?.reshare_count) && detailedResult?.attempt_number ? `Attempt ${detailedResult.attempt_number}` : '',
       date,
     ].map(clean).filter(Boolean);
     return `${parts.join(' - ').slice(0, 200)}.pdf`;
@@ -1337,6 +1356,16 @@ export default function CandidateResultDetails({
           />
         </div>
       )}
+      {/* Attempts of a re-shared candidate — the same bar as the AI Interview result page. */}
+      {detailedResult?.invitation_id && isReshared && (
+        <AssessmentAttemptSwitcher
+          assessmentId={assessmentId}
+          invitationId={detailedResult.invitation_id}
+          reshareCount={detailedResult.reshare_count ?? 0}
+          currentAttemptId={detailedResult.id}
+          completedAt={detailedResult.completed_at || detailedResult.started_at}
+        />
+      )}
       {/* Header — one card, as on the AI Interview candidate result page
           (CandidateResultsView): who the candidate is, what they sat and when,
           the two document actions on the right, and the round scores along
@@ -1361,6 +1390,7 @@ export default function CandidateResultDetails({
                       </Badge>
                     );
                   })()}
+                  <AttemptTag reshareCount={detailedResult?.reshare_count} attemptNumber={detailedResult?.attempt_number} className="!text-xs !px-2" />
                 </div>
                 {/* CID | email | Job ↗ — the job opens its Job Details page
                     when the assessment knows its JD row. */}
@@ -1482,7 +1512,7 @@ export default function CandidateResultDetails({
                           result: detailedResult,
                           fileName: buildResultPdfFilename(),
                           passMark: Number(assessmentMeta?.passing_threshold) || 70,
-                          assessmentTitle: assessmentTitle || detailedResult.assessment_title,
+                          assessmentTitle: `${assessmentTitle || detailedResult.assessment_title}${isReshared && detailedResult.attempt_number ? ` (Attempt ${detailedResult.attempt_number})` : ''}`,
                           roleTitle: jdTitle || assessmentMeta?.jd_title || detailedResult.ai_generation_audit?.generation_params?.jd_title || null,
                           candidateCid: candidateDisplayId || detailedResult.candidate_display_id || null,
                           resultUrl: typeof window !== 'undefined' ? window.location.href : null,
@@ -1950,7 +1980,7 @@ export default function CandidateResultDetails({
                   <p className="tf-body-secondary sm:text-base mb-4">
                     Click &quot;Generate Insights&quot; to analyze this candidate&apos;s Technical and Coding performance
                   </p>
-                  <Button
+                  {(<Button
                     variant="primary"
                     onClick={handleGenerateInsights}
                     disabled={isGeneratingInsights}
@@ -1967,7 +1997,7 @@ export default function CandidateResultDetails({
                         Generate AI Insights
                       </>
                     )}
-                  </Button>
+                  </Button>)}
                 </div>
               )}
             </div>
@@ -2102,7 +2132,7 @@ export default function CandidateResultDetails({
                         {!isHR && scoringDone && (
                           <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden mb-3 ring-1 ring-black/[0.03]">
                             <div
-                              className={`h-3 rounded-full ${section.percentage >= 70 ? 'bg-green-500' : section.percentage >= 40 ? 'bg-brand-orange' : 'bg-red-500'}`}
+                              className={`animate-bar-grow origin-left motion-reduce:animate-none h-3 rounded-full ${section.percentage >= 70 ? 'bg-green-500' : section.percentage >= 40 ? 'bg-brand-orange' : 'bg-red-500'}`}
                               style={{ width: `${Math.min(section.percentage, 100)}%` }}
                             />
                           </div>
@@ -2125,13 +2155,13 @@ export default function CandidateResultDetails({
                       <div className="w-full h-2.5 rounded-full overflow-hidden flex bg-slate-100 mb-2 ring-1 ring-black/[0.03]">
                         {submittedQ > 0 && (
                           <div
-                            className="h-full bg-green-500 transition-all"
+                            className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-green-500 transition-all"
                             style={{ width: `${submittedPct}%` }}
                           />
                         )}
                         {(unansweredQ + skippedQ) > 0 && (
                           <div
-                            className="h-full bg-red-500 transition-all"
+                            className="animate-bar-grow origin-left motion-reduce:animate-none h-full bg-red-500 transition-all"
                             style={{ width: `${unansweredPct + skippedPct}%` }}
                           />
                         )}
@@ -3096,6 +3126,7 @@ export default function CandidateResultDetails({
                     {recordingExpired?.key === candidateId ? (
                       /* Same card as the AI Interview result page, in place of the player. */
                       <RecordingExpiredEmptyState
+                        requestKey={`assessment-${candidateId}`}
                         message={recordingExpired.until
                           ? `Recording expired on ${formatISTStamp(recordingExpired.until)} IST`
                           : 'Recording expired'}

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
+import { useState, useEffect, useEffectEvent, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { Copy, GitBranch, Loader2, X, CheckCircle, AlertCircle, Clock, Calendar, ChevronDown, ChevronRight, FileText, Info, RefreshCw, Ban, Lightbulb, Minus, Upload, Layers, Search } from 'lucide-react';
 import AppModal, { AppModalFooterButtons } from '@/components/ui/app-modal';
 import ListPagination from '@/components/ListPagination';
@@ -35,6 +36,11 @@ import { setUploadHistoryOpener } from '@/lib/backgroundTasks';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
+import { RESUME_VIEW_SOURCE_PARAM } from '@/lib/constants/resumePools';
+import {
+  RESUME_VIEW_FROM_UPLOAD_HISTORY, saveUploadHistoryHandoff, takeUploadHistoryReturn,
+} from '@/lib/utils/uploadHistoryHandoff';
 
 // Dynamic import to avoid SSR issues with docx-preview dependency
 const DuplicateResumeModal = dynamic(() => import('@/components/DuplicateResumeModal'), {
@@ -66,6 +72,15 @@ export interface ResumeUploadFlowOptions {
   successHint?: string;
   /** false: the host announces a single upload itself. */
   successToast?: boolean;
+  /**
+   * Upload History › a file's View Resume:
+   * - 'page' (a page such as My Resumes): opens Resume View; its breadcrumb
+   *   (and the browser's Back) brings the popup back as it was.
+   * - 'preview' (default; a host that is itself a popup): the in-app resume
+   *   preview on top, so closing it returns to Upload History and the popup
+   *   under it is never lost.
+   */
+  historyViewResume?: 'page' | 'preview';
 }
 
 /**
@@ -76,6 +91,7 @@ export interface ResumeUploadFlowOptions {
  * renders `uploadFlowElements` and reacts through the callbacks.
  */
 export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
+  const router = useRouter();
   // Callbacks are read at call time: polling outlives the render that started it.
   const optsRef = useRef(opts);
   useEffect(() => {
@@ -127,6 +143,15 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
      resolved against the folder tree instead. */
   const [pendingUploadFolderLabel, setPendingUploadFolderLabel] = useState<string | undefined>();
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
+  /* Someone else's resume, uploader without Shared Database access: the
+     server sends only who added it, when, and why it matched. */
+  const [restrictedDup, setRestrictedDup] = useState<{
+    candidateName: string;
+    fileName: string;
+    uploadedBy: string;
+    uploadedAt: string;
+    match: string;
+  } | null>(null);
 
   const [isUploadHistoryModalOpen, setIsUploadHistoryModalOpen] = useState(false);
   const [isUploadHistoryMinimized, setIsUploadHistoryMinimized] = useState(false);
@@ -204,6 +229,48 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
   const [selectedVersionedItems, setSelectedVersionedItems] = useState<Map<string, VersionedBatchItem>>(new Map());
   // Upload History: batches whose file list dropdown is open (collapsed by default).
   const [expandedUploadBatches, setExpandedUploadBatches] = useState<Set<string>>(new Set());
+  /* Upload History › View Resume with a 'preview' host: the in-app viewer. */
+  const [historyPreview, setHistoryPreview] = useState<{ id: string; name: string; fileName?: string } | null>(null);
+  /* Back from Resume View (breadcrumb or browser Back): reopen Upload History
+     as it was left — tab, view, pill, opened uploads, table pages — with the
+     file's details popup on top. Page hosts only, so a popup host mounted on
+     the same page never opens a second copy. The marker lives in the address
+     — browser-only, so read after mount (as useScoringUnitsReturn does). */
+  const reopenUploadHistoryOnReturn = useEffectEvent(() => {
+    if (optsRef.current.historyViewResume !== 'page') return;
+    const r = takeUploadHistoryReturn();
+    if (!r) return;
+    setUploadHistoryTab(r.tab);
+    setUploadHistoryView(r.view);
+    setUploadHistoryFilter(r.filter);
+    setExpandedUploadBatches(new Set(r.expandedBatches));
+    setUploadHistoryTableUi(r.tableUi);
+    setIsUploadHistoryMinimized(false);
+    setIsUploadHistoryModalOpen(true);
+    if (r.item) setSelectedHistoryItem(r.item);
+  });
+  // A frame after mount: the page settles first, and a mount that is undone
+  // straight away (Strict Mode) never takes the marker.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => reopenUploadHistoryOnReturn());
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const handleHistoryViewResume = (resumeId: string) => {
+    const item = selectedHistoryItem;
+    if (opts.historyViewResume === 'page') {
+      saveUploadHistoryHandoff({
+        tab: uploadHistoryTab,
+        view: uploadHistoryView,
+        filter: uploadHistoryFilter,
+        expandedBatches: [...expandedUploadBatches],
+        tableUi: uploadHistoryTableUi,
+        item,
+      });
+      router.push(`/recruitment/resume-view/${resumeId}?${RESUME_VIEW_SOURCE_PARAM}=${RESUME_VIEW_FROM_UPLOAD_HISTORY}`);
+      return;
+    }
+    setHistoryPreview({ id: resumeId, name: item?.candidateName || item?.fileName || 'Resume', fileName: item?.fileName });
+  };
   const [isBulkResolveModalOpen, setIsBulkResolveModalOpen] = useState(false);
 
   // The mount fetch can land before AuthProvider has resolved the user, and the
@@ -238,8 +305,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       fileName: item.file_name,
       status: item.status === 'duplicated' ? 'duplicate' : item.status,
       errorMessage: item.error_message,
+      retryable: item.retryable !== false,
       candidateName: item.candidate_name,
       resumeId: item.resume_id,
+      canOverwrite: item.can_overwrite !== false,
     })) || [],
   });
 
@@ -353,7 +422,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
      matched resume, or it could not be read) — the caller keeps its old popup. */
   const [historyResolve, setHistoryResolve] = useState<{ itemId: string; dup: DuplicateFile } | null>(null);
   const openHistoryResolution = async (
-    item: { id: string; fileName: string; resumeId?: string; uploadedAt?: string },
+    item: { id: string; fileName: string; resumeId?: string; uploadedAt?: string; canOverwrite?: boolean },
     isDuplicate: boolean,
   ): Promise<boolean> => {
     if (!item.resumeId) return false;
@@ -365,6 +434,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           fileName: item.fileName,
           uploadedAt: item.uploadedAt,
           isDuplicate,
+          canOverwrite: item.canOverwrite,
           contentDifferences: [],
           existingResume: {
             id: r.id,
@@ -580,6 +650,21 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
   };
 
   const pollingIntervalsRef = useRef<Set<NodeJS.Timeout>>(new Set());
+  // Upload requests (single or bulk) whose files are still being sent.
+  const inFlightUploadsRef = useRef(0);
+
+  // Warn before the tab/window closes while an upload is being sent or a bulk
+  // upload is still being polled, so the user doesn't silently lose it.
+  useEffect(() => {
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      if (pollingIntervalsRef.current.size > 0 || inFlightUploadsRef.current > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, []);
 
   // Start (or restart) polling for a batch — used after retry so items progress in real-time
   const startBatchPolling = (batchId: string) => {
@@ -605,8 +690,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                   fileName: item.file_name,
                   status: item.status === 'duplicated' ? 'duplicate' : item.status,
                   errorMessage: item.error_message,
+                  retryable: item.retryable !== false,
                   candidateName: item.candidate_name,
                   resumeId: item.resume_id,
+                  canOverwrite: item.can_overwrite !== false,
                 })) || [],
               }
             : record
@@ -629,11 +716,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       }
     }, 3000);
     pollingIntervalsRef.current.add(pollInterval);
-    // Safety: stop polling after 10 minutes regardless
+    // Safety: stop polling after 60 minutes regardless (it stops by itself when done)
     setTimeout(() => {
       clearInterval(pollInterval);
       pollingIntervalsRef.current.delete(pollInterval);
-    }, 600000);
+    }, 3600000);
   };
 
   const openUploadToFolder = (folderId?: string, scoped = false) => {
@@ -702,6 +789,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       contentDifferences: string[];
       isDuplicate: boolean;
       targetFolderId?: string;
+      canOverwrite?: boolean;
     };
   }> => {
     setUploadStartedThisSession(true);
@@ -762,7 +850,13 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
 
     if (files.length === 1) {
       try {
-        const r = await resumeService.upload(files[0], targetFolderId);
+        inFlightUploadsRef.current += 1;
+        let r: Awaited<ReturnType<typeof resumeService.upload>>;
+        try {
+          r = await resumeService.upload(files[0], targetFolderId);
+        } finally {
+          inFlightUploadsRef.current -= 1;
+        }
         optsRef.current.onResumeStored?.(r, 'upload');
         if (optsRef.current.successToast !== false) {
           toast.success(`Resume uploaded successfully${optsRef.current.successHint ? `. ${optsRef.current.successHint}` : ''}`);
@@ -818,18 +912,32 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           candidateName: r.candidate_name || files[0].name
         };
       } catch (error: any) {
-        console.log('[UPLOAD-ERROR] Caught error:', error);
-        console.log('[UPLOAD-ERROR] Response status:', error?.response?.status);
-        console.log('[UPLOAD-ERROR] Response data:', error?.response?.data);
-
+        // Note: do not console.log the error response body — on a 409 it carries
+        // the existing candidate's name/email (PII) and would leak to the
+        // browser console on shared machines.
         // Check for duplicate error (409 Conflict)
         if (error?.response?.status === 409) {
           const detail = error?.response?.data?.detail;
-          console.log('[UPLOAD-ERROR] 409 detail:', detail);
           const existingResume = detail?.existing_resume;
           const isExactDuplicate = detail?.is_exact_duplicate ?? true;
           const contentDifferences = detail?.content_differences || [];
-          console.log('[UPLOAD-ERROR] existingResume:', existingResume);
+
+          if (detail?.restricted) {
+            const at = detail.existing_resume?.upload_date ? new Date(detail.existing_resume.upload_date) : null;
+            setRestrictedDup({
+              candidateName: detail.existing_resume?.candidate_name || '—',
+              fileName: detail.file_name || files[0]?.name || '—',
+              uploadedBy: detail.existing_resume?.uploaded_by_name || 'Another team member',
+              uploadedAt: at && !Number.isNaN(at.getTime())
+                ? at.toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })
+                : '—',
+              match: detail.match_basis === 'email' ? 'Same candidate email'
+                : detail.match_basis === 'content' ? 'Same resume content'
+                : 'Same file',
+            });
+            setIsUploadModalOpen(false);
+            return { success: false, error: 'This candidate is already in your company\'s Resume Database.' };
+          }
 
           if (existingResume) {
             // Return existing resume info - UploadModal will decide how to handle it
@@ -865,6 +973,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                 contentDifferences: contentDifferences,
                 isDuplicate: isExactDuplicate,
                 targetFolderId: targetFolderId,
+                canOverwrite: detail?.can_overwrite !== false,
               }
             };
           }
@@ -928,7 +1037,11 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           // that hides why the upload actually failed.
           const detail = error?.response?.data?.detail;
           const backendMessage = typeof detail === 'string' ? detail : detail?.message;
-          return { success: false, error: backendMessage || `Failed to upload ${files[0].name}` };
+          const httpStatus = error?.response?.status;
+          return {
+            success: false,
+            error: backendMessage || `Failed to upload ${files[0].name} (${httpStatus ? `server error ${httpStatus}` : 'could not reach the server'}). Please try again.`,
+          };
         }
       }
     }
@@ -939,7 +1052,13 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
       // Completed tab in the Upload History modal serves as the history
       // view, so wiping on every new upload would defeat its purpose.
 
-      const batch = await resumeService.uploadBulk(files, targetFolderId);
+      inFlightUploadsRef.current += 1;
+      let batch: Awaited<ReturnType<typeof resumeService.uploadBulk>>;
+      try {
+        batch = await resumeService.uploadBulk(files, targetFolderId);
+      } finally {
+        inFlightUploadsRef.current -= 1;
+      }
 
       let initialStatuses: any[] = [];
       try {
@@ -949,8 +1068,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           fileName: item.file_name,
           status: item.status === 'duplicated' ? 'duplicate' : item.status,
           errorMessage: item.error_message,
+          retryable: item.retryable !== false,
           candidateName: item.candidate_name,
           resumeId: item.resume_id,
+          canOverwrite: item.can_overwrite !== false,
         })) || [];
       } catch (e) {
         console.error('Error fetching initial batch status:', e);
@@ -1001,8 +1122,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                     fileName: item.file_name,
                     status: item.status === 'duplicated' ? 'duplicate' : item.status,
                     errorMessage: item.error_message,
+                    retryable: item.retryable !== false,
                     candidateName: item.candidate_name,
                     resumeId: item.resume_id,
+                    canOverwrite: item.can_overwrite !== false,
                   })) || [],
                 }
               : record
@@ -1031,21 +1154,28 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
             if (stored.length > 0) optsRef.current.onBatchFinished?.(stored);
           }
         } catch (pollError) {
+          // A single failed status check (a brief network blip) must NOT kill
+          // the poll — that leaves the batch stuck at "⚡ Processing..." forever
+          // even though the upload keeps running. Only stop when the batch is
+          // genuinely gone (404/410); otherwise keep polling and let the
+          // 10-minute safety timeout below bound it.
           console.error('Error polling batch status:', pollError);
-          // On error, stop polling this batch to prevent infinite errors
-          clearInterval(pollInterval);
-          pollingIntervalsRef.current.delete(pollInterval);
+          const pollErrStatus = (pollError as { response?: { status?: number } })?.response?.status;
+          if (pollErrStatus === 404 || pollErrStatus === 410) {
+            clearInterval(pollInterval);
+            pollingIntervalsRef.current.delete(pollInterval);
+          }
         }
       }, 3000); // FIXED: Poll every 3 seconds (was 1 second) = 3x fewer requests
 
       pollingIntervalsRef.current.add(pollInterval);
 
-      // Set a timeout to stop polling after 10 minutes
+      // Safety timeout: stop polling after 60 minutes (it stops by itself when done)
       const stopTimeout = setTimeout(() => {
         clearInterval(pollInterval);
         pollingIntervalsRef.current.delete(pollInterval);
-        console.log('[Upload] Polling stopped after 10 minutes timeout');
-      }, 600000);
+        console.log('[Upload] Polling stopped after 60 minutes timeout');
+      }, 3600000);
 
       return { success: true };
     } catch (error: any) {
@@ -1060,9 +1190,23 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         // Duplicate error (409 Conflict)
         message = error?.response?.data?.detail?.message || 'All files are duplicates';
       }
+      const allInvalid = error?.response?.status === 400 && error?.response?.data?.detail?.error === 'ALL_FILES_INVALID'
+        ? error.response.data.detail
+        : null;
       // The upload dialog closed when this started, so say it here, and drop
       // the optimistic "Uploading N files..." placeholder that will never fill.
-      if (error?.response?.status === 403 || error?.response?.status === 409) {
+      if (allInvalid) {
+        // Name each file and why it was refused, not just "All N files failed".
+        const rejected: { file_name?: string; error_message?: string }[] = allInvalid.validation_errors || [];
+        const SHOWN = 5;
+        const lines = rejected.slice(0, SHOWN).map(r => `• ${r.file_name || 'File'}: ${r.error_message || 'Invalid file'}`);
+        if (rejected.length > SHOWN) lines.push(`…and ${rejected.length - SHOWN} more`);
+        message = allInvalid.message || 'All files failed validation. No files were uploaded.';
+        toast.error(message, {
+          description: <span className="whitespace-pre-line">{lines.join('\n')}</span>,
+          duration: 12000,
+        });
+      } else if (error?.response?.status === 403 || error?.response?.status === 409) {
         toast.error(message);
       } else {
         showErrorToast(error, "Couldn't start the upload");
@@ -1175,6 +1319,7 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
               existingResume: duplicateData.existingResume,
               contentDifferences: duplicateData.contentDifferences || [],
               isDuplicate: duplicateData.isDuplicate,
+              canOverwrite: duplicateData.canOverwrite,
             }]);
             setPendingUploadFolderId(duplicateData.targetFolderId);
             setPendingUploadFolderLabel(duplicateData.targetFolderPath);
@@ -1433,10 +1578,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                   /* ── One file table, used by the Table view and by each upload's
                      "Show files". Row click, version picking and Retry / Cancel
                      call the same handlers the file list always used. ── */
-                  type UploadFile = { id: string; status: string; fileName: string; errorMessage?: string; candidateName?: string; resumeId?: string };
+                  type UploadFile = { id: string; status: string; fileName: string; errorMessage?: string; candidateName?: string; resumeId?: string; retryable?: boolean; canOverwrite?: boolean };
                   type UploadRecord = (typeof displayRecords)[number];
                   const isVersionedFile = (f: UploadFile) => f.status === 'versioned' || f.status === 'version';
-                  const toVersionItem = (f: UploadFile) => ({ id: f.id, fileName: f.fileName, candidateName: f.candidateName || '', resumeId: f.resumeId });
+                  const toVersionItem = (f: UploadFile) => ({ id: f.id, fileName: f.fileName, candidateName: f.candidateName || '', resumeId: f.resumeId, canOverwrite: f.canOverwrite });
                   /* One file's status, in the same words and colours as the pills. */
                   const fileStatus = (file: UploadFile) => {
                     const s = file.status;
@@ -1486,7 +1631,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                     type Row = { file: UploadFile; record: UploadRecord };
                     const canActOn = ({ file, record }: Row) => !!file.id
                       && !record.id.startsWith('temp-') && !record.id.startsWith('local-') && !String(file.id).startsWith('temp-')
-                      && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled');
+                      && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled')
+                      && file.retryable !== false; // refused at upload: nothing stored to retry
                     const toBulkItem = ({ file, record }: Row): UploadHistoryBulkItem => ({ batchId: record.id, itemId: file.id, fileName: file.fileName, status: file.status });
                     const actionableShown = opts.selectable ? shownRows.filter(canActOn) : [];
                     const pickedRows = opts.selectable ? searchedRows.filter(r => uploadHistorySelected.has(r.file.id) && canActOn(r)) : [];
@@ -1630,7 +1776,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                               const isSelected = selectedVersionedItems.has(file.id);
                               const recordIsTemp = record.id.startsWith('temp-') || record.id.startsWith('local-');
                               const canAct = file.id && !recordIsTemp && !String(file.id).startsWith('temp-')
-                                && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled');
+                                && (file.status === 'pending' || file.status === 'error' || file.status === 'cancelled')
+                                && (file as any).retryable !== false;
                               return (
                                 <li key={`${record.id}:${file.id || i}`} {...clickableProps}
                                   onClick={() => {
@@ -1724,7 +1871,10 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                                       {record.date && <div className="truncate">{formatDateTimeIST(record.date)}</div>}
                                     </div>
                                   )}
-                                  <div className="flex items-center justify-start sm:justify-end gap-1" onClick={e => e.stopPropagation()}>
+                                  {/* Only the Retry / Cancel buttons keep the click to themselves
+                                      (a disabled one included) — the rest of the cell, the › arrow
+                                      too, opens the row's popup like any other part of the row. */}
+                                  <div className="flex items-center justify-start sm:justify-end gap-1" onClick={e => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }}>
                                     {canAct && (
                                       <IconButton bare label="Retry this file" tooltip={file.status === 'cancelled' ? 'Re-queue this cancelled file' : 'Retry this file'}
                                         type="button"
@@ -2407,6 +2557,17 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
         <UploadHistoryDetailModal
           item={selectedHistoryItem}
           onClose={() => setSelectedHistoryItem(null)}
+          onViewResume={handleHistoryViewResume}
+        />
+      )}
+      {/* Above the details popup (z-[70]); closing it returns there. */}
+      {historyPreview && (
+        <ResumeTextPreviewModal
+          resumeId={historyPreview.id}
+          title={historyPreview.name}
+          subtitle={historyPreview.fileName}
+          zIndexClassName="z-[80]"
+          onClose={() => setHistoryPreview(null)}
         />
       )}
 
@@ -2418,6 +2579,44 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
           onResolve={(resolutions) => { void resolveHistoryItem(resolutions[0]?.action ?? 'discard'); }}
         />
       )}
+
+      {/* Duplicate of another recruiter's resume, no Shared Database access. */}
+      <AlertDialog open={!!restrictedDup} onOpenChange={(open) => { if (!open) setRestrictedDup(null); }}>
+        <AlertDialogContent className="sm:max-w-lg" hideClose>
+          <AlertDialogHeader className="text-left">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full bg-amber-100" aria-hidden="true">
+                <AlertCircle className="h-6 w-6 text-amber-600" />
+              </div>
+              <div className="flex-1 min-w-0 pt-1">
+                <AlertDialogTitle className="text-xl font-bold text-gray-900">Resume already exists</AlertDialogTitle>
+                <AlertDialogDescription className="mt-1 tf-body-muted">
+                  This candidate is already in your company&rsquo;s Resume Database.
+                </AlertDialogDescription>
+              </div>
+            </div>
+          </AlertDialogHeader>
+          {restrictedDup && (
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
+              {([
+                ['Candidate', restrictedDup.candidateName],
+                ['Your file', restrictedDup.fileName],
+                ['Uploaded by', restrictedDup.uploadedBy],
+                ['Uploaded on', restrictedDup.uploadedAt],
+                ['Match', restrictedDup.match],
+              ] as const).map(([label, value]) => (
+                <div key={label} className="contents">
+                  <dt className="text-gray-500">{label}</dt>
+                  <dd className="min-w-0 truncate font-medium text-gray-900" title={value}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <AlertDialogFooter className="border-t border-gray-100 pt-4">
+            <AlertDialogAction>Close</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {isBulkResolveModalOpen && selectedVersionedItems.size > 0 && (
         <BulkVersionResolutionModal

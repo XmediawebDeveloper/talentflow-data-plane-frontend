@@ -1,6 +1,7 @@
 'use client';
 
-import { Building2, Save, Edit2, Loader2, X, AlertCircle, CheckCircle2, MapPin, FileText, Globe, Mail, Phone, Briefcase, Users, CalendarDays, ExternalLink, Copy, Check, Navigation, Map as MapIcon, LocateFixed, ChevronRight, RefreshCw, type LucideIcon } from 'lucide-react';
+import { Building2, Save, Edit2, Loader2, X, AlertCircle, CheckCircle2, MapPin, FileText, Globe, Mail, Phone, Briefcase, Users, CalendarDays, ExternalLink, Check, Navigation, Map as MapIcon, LocateFixed, ChevronRight, RefreshCw, type LucideIcon } from 'lucide-react';
+import { CopyIcon } from '@/components/ui/copy-icon';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -320,7 +321,7 @@ export default function CompanyProfilePage() {
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const isDirty = (Object.keys(initialFormState) as (keyof typeof initialFormState)[])
     .some(k => companyData[k] !== savedData[k]);
-  const { pendingHref, clearPending } = useLeaveGuard(isEditing && isDirty);
+  const { pendingHref, clearPending, leave } = useLeaveGuard(isEditing && isDirty);
 
   // The Branding logo, for the hero. Only for users who may read Branding, so
   // nobody gets a 403; everyone else keeps the initials.
@@ -728,7 +729,7 @@ export default function CompanyProfilePage() {
               </div>
               <div className="mb-2 h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-slate-700">
                 <div
-                  className="h-full rounded-full bg-brand-blue transition-[width] duration-500"
+                  className="animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full bg-brand-blue transition-[width] duration-500"
                   style={{ width: `${completeness}%` }}
                 />
               </div>
@@ -1152,7 +1153,7 @@ export default function CompanyProfilePage() {
           title="Leave without saving?"
           subtitle="Your edits to the company profile will be lost."
           cancelLabel="Stay"
-          actions={[{ label: 'Leave', onClick: () => { const href = pendingHref; clearPending(); if (href) router.push(href); } }]}
+          actions={[{ label: 'Leave', onClick: leave }]}
         >
           <p className="tf-body-secondary">Click Stay, then Save Changes to keep them.</p>
         </AppModal>
@@ -1409,7 +1410,7 @@ function CopyButton({ text, label, showText }: { text: string; label: string; sh
       aria-label={`Copy ${label}`}
       className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-600 dark:hover:text-slate-300"
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-brand-teal" /> : <Copy className="h-3.5 w-3.5" />}
+      <CopyIcon copied={copied} className="h-3.5 w-3.5" checkClassName="text-brand-teal" />
       {showText && <span>{copied ? 'Copied' : `Copy ${label}`}</span>}
     </button>
   );

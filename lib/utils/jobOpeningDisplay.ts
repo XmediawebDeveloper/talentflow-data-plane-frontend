@@ -496,6 +496,23 @@ export const inactiveAssessmentRepresentative = (
 };
 
 /**
+ * The newest Published / Republished version of a lineage whose EVERY
+ * published version is already taken (`hasAssessment`) — the "Max versions
+ * reached" card. The Create Assessment / Create AI Interview pickers used to
+ * drop such a job; it now stays listed, greyed out and unselectable, so a
+ * recruiter sees it was used up rather than wondering where it went. `null`
+ * when the lineage has no published version or still has a free one.
+ */
+export const maxedOutRepresentative = (
+  bucket: Job[],
+  hasAssessment: (version: Job) => boolean,
+): Job | null => {
+  const published = bucket.filter(isSelectableVersion);
+  if (published.length === 0 || !published.every(hasAssessment)) return null;
+  return published[0];
+};
+
+/**
  * The Create Assessment / Create AI Interview job list: one row per job, each
  * on its newest Published / Republished version that does NOT already have an
  * assessment (or AI interview) — so the main card is always a version the
@@ -606,6 +623,9 @@ export const needsVersionPicker = (
 export type JobSortBy = 'date' | 'updated' | 'applicants' | 'assessed' | 'interviewed' | 'title' | 'status' | 'industry';
 export type JobSortOrder = 'asc' | 'desc';
 
+/** Status sort, 'asc': live jobs first, archived last. */
+const STATUS_SORT_ORDER = ['Published', 'Republished', 'Draft', 'Disabled', 'Closed', 'Archived'];
+
 /** The listing's sort. 'desc' inverts the natural order (newest/largest first). */
 export const sortJobs = (list: Job[], sortBy: JobSortBy, sortOrder: JobSortOrder): Job[] =>
   [...list].sort((a, b) => {
@@ -636,9 +656,16 @@ export const sortJobs = (list: Job[], sortBy: JobSortBy, sortOrder: JobSortOrder
       case 'title':
         comparison = a.title.localeCompare(b.title);
         break;
-      case 'status':
-        comparison = a.status.localeCompare(b.status);
+      case 'status': {
+        // Lifecycle order of the badge the card shows (Republished is derived, not
+        // stored), live jobs first. Ties keep the incoming newest-first order.
+        const rank = (j: Job) => {
+          const i = STATUS_SORT_ORDER.indexOf(getDisplayStatus(j.status, j.currentVersion));
+          return i === -1 ? STATUS_SORT_ORDER.length : i;
+        };
+        comparison = rank(a) - rank(b);
         break;
+      }
       case 'industry': {
         // Case-insensitive, with jobs that have no industry always last.
         const indA = (a.industry_type || '').trim().toLowerCase();

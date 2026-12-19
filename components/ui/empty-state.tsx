@@ -36,7 +36,7 @@ export function EmptyState({
   return (
     <div className="flex-1 flex items-center justify-center py-12 sm:py-20 px-4">
       <div className="text-center max-w-md mx-auto">
-        <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-5 sm:mb-6 rounded-full bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center">
+        <div className="animate-in zoom-in-75 fade-in-0 duration-300 motion-reduce:animate-none w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-5 sm:mb-6 rounded-full bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center">
           <Icon className="w-8 h-8 sm:w-10 sm:h-10 text-[var(--text-muted)]" />
         </div>
 
