@@ -524,7 +524,8 @@ export const hasMoreTimelineHistory = (inv: any, limit: number = COMPACT_TIMELIN
 export const loadInvitationHistory = async (inv: any, assessmentId: string, invitationId: string): Promise<TimelineHistoryRow[]> => {
   const logs = await assessmentService.getInvitationTimeline(assessmentId, invitationId);
   // buildFullTimeline hands back newest first; reversed to time order.
-  return buildFullTimeline(inv, [...(inv.timeline || []), ...logs]).reverse().map((entry) => ({
+  // Endpoint rows first: they carry `details` (the Re-shared / Resent tag); the embedded ones don't.
+  return buildFullTimeline(inv, [...logs, ...(inv.timeline || [])]).reverse().map((entry) => ({
     ...entry,
     isStatus: isStatusEntry(entry),
     description: describeEntry(entry),
