@@ -27,6 +27,10 @@ export interface NotificationListResponse {
   total: number;
   unread_count: number;
   has_more: boolean;
+  /** Unread rows matching the category/search filter (newer backends). */
+  filter_unread_count?: number | null;
+  /** Unread chat rows — unread_count minus this is the bell's count (newer backends). */
+  chat_unread_count?: number | null;
 }
 
 export interface NotificationCountResponse {
@@ -52,13 +56,15 @@ class NotificationService {
     unreadOnly: boolean = false,
     category?: string,
     /** The Notifications page passes true so a failed load can say so; the
-     *  header bell keeps the soft empty-list fallback. */
-    { throwOnError = false }: { throwOnError?: boolean } = {}
+     *  header bell keeps the soft empty-list fallback. `search` matches the
+     *  title or message. */
+    { throwOnError = false, search }: { throwOnError?: boolean; search?: string } = {}
   ): Promise<NotificationListResponse> {
     try {
       const params: any = { limit, offset };
       if (unreadOnly) params.unread_only = true;
       if (category) params.category = category;
+      if (search?.trim()) params.search = search.trim();
 
       const response = await api.get('/notifications', { params });
       return response.data;
@@ -112,9 +118,13 @@ class NotificationService {
   /**
    * Mark all notifications as read
    */
-  async markAllAsRead(): Promise<{ marked_count: number; message: string }> {
+  async markAllAsRead(options?: { category?: string; search?: string; excludeChat?: boolean }): Promise<{ marked_count: number; message: string }> {
     try {
-      const response = await api.post('/notifications/mark-all-read');
+      const params: Record<string, string | boolean> = {};
+      if (options?.category) params.category = options.category;
+      if (options?.search?.trim()) params.search = options.search.trim();
+      if (options?.excludeChat) params.exclude_chat = true;
+      const response = await api.post('/notifications/mark-all-read', undefined, { params });
       return response.data;
     } catch (error) {
       console.error('Error marking all notifications as read:', error);
@@ -166,15 +176,29 @@ class NotificationService {
    * Delete all notifications, optionally only those matching the
    * list's unread/category filter.
    */
-  async deleteAllNotifications(options?: { unreadOnly?: boolean; category?: string }): Promise<{ deleted_count: number }> {
+  async deleteAllNotifications(options?: { unreadOnly?: boolean; category?: string; search?: string }): Promise<{ deleted_count: number }> {
     try {
       const params: any = {};
       if (options?.unreadOnly) params.unread_only = true;
       if (options?.category) params.category = options.category;
+      if (options?.search?.trim()) params.search = options.search.trim();
       const response = await api.delete('/notifications', { params });
       return response.data;
     } catch (error) {
       console.error('Error deleting all notifications:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Delete the selected notifications (max 200, the current user's own only).
+   */
+  async deleteNotificationsBulk(ids: string[]): Promise<{ deleted_count: number }> {
+    try {
+      const response = await api.post('/notifications/bulk/delete', { ids });
+      return response.data;
+    } catch (error) {
+      console.error('Error deleting notifications:', error);
       throw error;
     }
   }

@@ -3,6 +3,7 @@
 import { BarChart3, Users, TrendingUp, TrendingDown, Briefcase, Download, Activity, ClipboardCheck, Video, Sparkles, Zap, Upload, Info } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
@@ -18,6 +19,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { exportRows, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import { tabPill } from '@/components/ui/filter-pills';
 import TeamPerformance from '@/components/reports/TeamPerformance';
+import { clickableRowProps } from '@/lib/a11y/clickableProps';
+import { activityLogsHref } from '@/lib/utils/activityLogLinks';
 
 const RANGES: PerformanceRange[] = ['7days', '30days', '90days', '1year'];
 const RANGE_LABEL: Record<PerformanceRange, string> = {
@@ -197,7 +200,10 @@ export function PerformanceReportSkeleton() {
 }
 
 export default function Analytics() {
-  const { isTenantAdmin, hasPermissionCode } = useAuth();
+  const { user, isTenantAdmin, hasPermissionCode } = useAuth();
+  const router = useRouter();
+  /* Top Jobs rows open that job (older backends send no id: row stays plain). */
+  const openJob = (id?: string) => { if (id) router.push(`/recruitment/job-details?id=${encodeURIComponent(id)}`); };
   const canExportAnalytics = isTenantAdmin || hasPermissionCode('analytics:export');
   const [timeRange, setTimeRange] = useState<PerformanceRange>('30days');
   const [report, setReport] = useState<PerformanceReport | null>(null);
@@ -457,8 +463,12 @@ export default function Analytics() {
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {topJobs.map((job, idx) => (
-                      <tr key={idx} className="hover:bg-gray-50">
-                        <td className="max-w-xs py-2.5 pr-3"><span className="tf-cell-name block truncate" title={job.title}>{job.title}</span></td>
+                      <tr
+                        key={job.id ?? idx}
+                        className={job.id ? 'cursor-pointer hover:bg-gray-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-blue/40' : 'hover:bg-gray-50'}
+                        {...(job.id ? { ...clickableRowProps, onClick: () => openJob(job.id), 'aria-label': `Open job ${job.title}` } : {})}
+                      >
+                        <td className="max-w-xs py-2.5 pr-3"><span className={`tf-cell-name block truncate ${job.id ? 'text-brand-blue' : ''}`} title={job.title}>{job.title}</span></td>
                         <td className="tf-td py-2.5 text-right tabular-nums">{job.scored}</td>
                         <td className="tf-td py-2.5 text-right tabular-nums">{job.assessments}</td>
                         <td className="tf-td py-2.5 text-right tabular-nums">{job.interviews}</td>
@@ -483,8 +493,9 @@ export default function Analytics() {
               <MobileRecordList>
                 {topJobs.map((job, idx) => (
                   <MobileRecordCard
-                    key={idx}
+                    key={job.id ?? idx}
                     title={job.title}
+                    onClick={job.id ? () => openJob(job.id) : undefined}
                     badges={<span className={statusChip(job.status)}>{job.status}</span>}
                     meta={[{ icon: <Briefcase className="h-3.5 w-3.5" aria-hidden />, label: `${pct(job.completion_rate)} completion` }]}
                     fields={[
@@ -557,7 +568,7 @@ export default function Analytics() {
           </Section>
         </div>
 
-        <Section title="Recent Activity" aside={viewAll('/audits/activity', 'View all')}>
+        <Section title="Recent Activity" aside={isTenantAdmin && user?.id ? viewAll(activityLogsHref({ user: user.id, userName: user.name }), 'View all') : undefined}>
           {activity.length === 0 ? (
             <EmptyNote>No recent activity yet.</EmptyNote>
           ) : (

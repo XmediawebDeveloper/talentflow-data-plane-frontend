@@ -13,8 +13,9 @@ import {
   AlertCircle,
   RefreshCw,
   ArrowRightLeft,
-  CircleHelp,
   UsersRound,
+  Info,
+  ChevronDown,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -30,6 +31,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import InactiveMembersBanner, { type InactiveMemberItem } from '@/components/teams/InactiveMembersBanner';
 import { TEAM_HELP, TeamNote } from '@/components/teams/teamHelpText';
 import TeamsHowItWorks from '@/components/teams/TeamsHowItWorks';
+import LastActive from '@/components/teams/LastActive';
 import { rememberBillingPeriod, useTeamUnitsPeriod } from '@/components/teams/reportControls';
 import type { TeamStatsCardKey } from '@/components/teams/TeamStatsCards';
 import { formatTeamUnits, formatTeamDateTime, type TeamUnits } from '@/components/teams/TeamCard';
@@ -52,7 +54,7 @@ import TeamHistory from '@/components/teams/TeamHistory';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { toISODateIST } from '@/lib/utils/dateUtils';
+import { parseIST, toISODateIST } from '@/lib/utils/dateUtils';
 import { PageHeader } from '@/components/ui/page-header';
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
@@ -228,7 +230,9 @@ export default function TeamManagementPage() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'teams' | 'usage' | 'analytics' | 'history' | 'guide'>('teams');
+  const [activeTab, setActiveTab] = useState<'teams' | 'usage' | 'analytics' | 'history'>('teams');
+  // "How Teams work" panel under the header: closed by default, opened from its header.
+  const [guideOpen, setGuideOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTeamLead, setFilterTeamLead] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -281,14 +285,15 @@ export default function TeamManagementPage() {
   // left off. Re-detect the scroll container when the tab or two-step view flips
   // (height changes drastically between the cards overview and the list).
   const rootRef = useScrollRestoration<HTMLDivElement>('org-team-management', !isLoading, [pageView, activeTab]);
-  const memberSort = useTableSort<'name' | 'team' | 'role' | 'lead'>({ descFirst: ['lead'] });
+  const memberSort = useTableSort<'name' | 'team' | 'role' | 'lead' | 'lastActive'>({ descFirst: ['lead', 'lastActive'] });
   // currentPage and the people pager are persisted too; the page reset on
   // filter change uses useResetPageOnChange, so the restore doesn't clobber them.
   const listStateRestored = useListStatePersistence(
     'org-team-management',
     { activeTab, pageView, listView, searchQuery, filterTeamLead, attentionFilter, memberTeamFilter, sortBy, sortDir, displayMode, itemsPerPage, peoplePageSize, currentPage, peoplePager, memberSortKey: memberSort.sortKey, memberSortDir: memberSort.sortDir },
     (s) => {
-      if (s.activeTab === 'teams' || s.activeTab === 'usage' || s.activeTab === 'analytics' || s.activeTab === 'history' || s.activeTab === 'guide') {
+      // A saved 'guide' (the old How Teams work tab, now a panel) is ignored, so it lands on Teams.
+      if (s.activeTab === 'teams' || s.activeTab === 'usage' || s.activeTab === 'analytics' || s.activeTab === 'history') {
         setActiveTab(s.activeTab as typeof activeTab);
       }
       // A 'cards' value saved before the list became the default is ignored.
@@ -309,7 +314,7 @@ export default function TeamManagementPage() {
       if (typeof s.itemsPerPage === 'number' && TEAM_PAGE_SIZES.includes(s.itemsPerPage)) setItemsPerPage(s.itemsPerPage);
       if (typeof s.currentPage === 'number' && s.currentPage >= 1) setCurrentPage(s.currentPage);
       // Members column sort; restored with the pager, whose key includes it, so the page survives.
-      if (s.memberSortKey === null || s.memberSortKey === 'name' || s.memberSortKey === 'team' || s.memberSortKey === 'role' || s.memberSortKey === 'lead') {
+      if (s.memberSortKey === null || s.memberSortKey === 'name' || s.memberSortKey === 'team' || s.memberSortKey === 'role' || s.memberSortKey === 'lead' || s.memberSortKey === 'lastActive') {
         memberSort.setSort?.(s.memberSortKey, s.memberSortDir === 'desc' ? 'desc' : 'asc');
       }
       const pager = s.peoplePager as { key?: unknown; page?: unknown } | undefined;
@@ -464,6 +469,14 @@ export default function TeamManagementPage() {
   );
 
 
+  // User id → last sign-in (null = never), from the users list the page already
+  // loads. Team member objects carry no last_login; null map = list not loaded →
+  // the Last active column is left out. Deactivated members aren't in it ("—").
+  const lastLoginById = useMemo(
+    () => (allUsers ? new Map(allUsers.map((u) => [u.id, u.last_login ?? null] as const)) : null),
+    [allUsers],
+  );
+
   // Team Members view: flatten members across all teams, tag each with their team.
   // Search filters by member name/email or the team they belong to.
   const flattenedMembers = useMemo(() => {
@@ -499,8 +512,12 @@ export default function TeamManagementPage() {
         team: (r) => r.teamName,
         role: (r) => formatRole(r.role),
         lead: (r) => r.isLead,
+        lastActive: (r) => {
+          const at = lastLoginById?.get(r.memberId);
+          return at ? parseIST(at).getTime() : null;
+        },
       }),
-    [flattenedMembers, memberSort.sortKey, memberSort.sortDir],
+    [flattenedMembers, memberSort.sortKey, memberSort.sortDir, lastLoginById],
   );
 
   // Active users who are in no team (one user belongs to at most one team).
@@ -791,15 +808,13 @@ export default function TeamManagementPage() {
 
   // Inner view tabs — single source of truth so the mobile slider and the
   // desktop underline row stay identical (labels, icons, permission gating).
-  type InnerTabKey = 'teams' | 'usage' | 'analytics' | 'history' | 'guide';
+  type InnerTabKey = 'teams' | 'usage' | 'analytics' | 'history';
   const innerTabs: { key: InnerTabKey; label: string; short: string; icon: typeof Users; enabled: boolean; denyMsg?: string }[] = [
     { key: 'teams', label: 'Teams', short: 'Teams', icon: Users, enabled: true },
     { key: 'usage', label: 'Team Usage', short: 'Usage', icon: BarChart3, enabled: canViewUsageTab, denyMsg: 'You do not have permission to view team usage' },
     { key: 'analytics', label: 'Analytics', short: 'Analytics', icon: TrendingUp, enabled: canViewAnalyticsTab, denyMsg: 'You do not have permission to view team analytics' },
     // Anyone who can view teams; the backend scopes the history to their teams.
     ...(isTenantAdmin || hasPermission('canViewTeams') ? [{ key: 'history' as const, label: 'Teams History', short: 'History', icon: History, enabled: true }] : []),
-    // Plain-language guide to the whole module — for everyone.
-    { key: 'guide', label: 'How Teams work', short: 'Guide', icon: CircleHelp, enabled: true },
   ];
   const shownTab: InnerTabKey = innerTabs.some((t) => t.key === activeTab && t.enabled) ? activeTab : 'teams';
   const selectInnerTab = (t: { key: InnerTabKey; enabled: boolean; denyMsg?: string }) => {
@@ -1095,6 +1110,26 @@ export default function TeamManagementPage() {
               }
             />
 
+            {/* ── How Teams work: closed by default, a click opens it ── */}
+            <section className="mb-5 rounded-xl border border-brand-blue/15 bg-brand-blue/[0.04] dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+              <button
+                type="button"
+                onClick={() => setGuideOpen((o) => !o)}
+                aria-expanded={guideOpen}
+                aria-controls="teams-guide-body"
+                className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left"
+              >
+                <Info className="h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+                <span className="tf-label flex-1">How Teams work</span>
+                <ChevronDown className={`h-4 w-4 shrink-0 text-brand-blue transition-transform duration-200 motion-reduce:transition-none ${guideOpen ? 'rotate-180' : ''}`} aria-hidden />
+              </button>
+              {guideOpen && (
+                <div id="teams-guide-body" className="px-4 pb-4">
+                  <TeamsHowItWorks />
+                </div>
+              )}
+            </section>
+
             {/* Phones / tablets: no outer frame — the tabs and the tab's cards sit on the page. */}
             <div className="tf-card-soft mb-6 overflow-hidden max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:dark:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:overflow-visible">
               {/* Mobile / tablet (<lg): one segmented control — the sliding
@@ -1202,8 +1237,6 @@ export default function TeamManagementPage() {
                   onOpenTeam={canViewUsageTab ? (teamId) => { setUsageFocusTeamId(teamId); setActiveTab('usage'); } : undefined}
                 />
               </>
-            ) : shownTab === 'guide' ? (
-              <TeamsHowItWorks />
             ) : shownTab === 'history' ? (
               <TeamHistory onOpenTeam={handleViewDetails} openableTeamIds={existingTeamIds} />
             ) : loadError ? (
@@ -1252,6 +1285,21 @@ export default function TeamManagementPage() {
 
                 {!isTenantAdmin && teams.length > 0 && <TeamNote text={TEAM_HELP.nonAdminScope} />}
                 <InactiveMembersBanner items={inactiveMembers} onRemove={removeInactiveMember} />
+
+                {/* People in no team — admins only (unassigned_users is null for others),
+                    and only once the user list is loaded, so the Unassigned view can list them. */}
+                {isTeamsView && stats?.unassigned_users != null && allUsers && unassignedUsers.length > 0 && (
+                  <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-brand-blue/15 bg-brand-blue/[0.04] px-4 py-2.5 dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+                    <UserMinus className="h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+                    <p className="min-w-0 flex-1 tf-body-secondary">
+                      <span className="font-semibold tabular-nums text-gray-900 dark:text-slate-50">{unassignedUsers.length}</span>{' '}
+                      {unassignedUsers.length === 1 ? "person isn't" : "people aren't"} in any team.
+                    </p>
+                    <Button size="sm" variant="secondary" className="shrink-0" onClick={() => openListView('unassigned')}>
+                      {canEditTeams ? 'View and add to teams' : 'View unassigned'}
+                    </Button>
+                  </div>
+                )}
 
                 {/* One toolbar row: search, filters, sort, count, export, grid/list.
                     Only when the open view has something to search: no teams /
@@ -1363,7 +1411,7 @@ export default function TeamManagementPage() {
                     ) : listView === 'members' ? (
                       <ClearSortChip
                         sort={memberSort}
-                        labels={{ name: 'Member', team: 'Team', role: 'Role', lead: 'Lead' }}
+                        labels={{ name: 'Member', team: 'Team', role: 'Role', lead: 'Lead', lastActive: 'Last active' }}
                         onClear={() => memberSort.clearSort?.()}
                       />
                     ) : null}
@@ -1468,12 +1516,13 @@ export default function TeamManagementPage() {
                             ]}
                             fields={[
                               { label: 'Role', value: row.role ? <span className="capitalize">{formatRole(row.role)}</span> : null },
+                              { label: 'Last active', value: lastLoginById?.has(row.memberId) ? <LastActive at={lastLoginById.get(row.memberId) ?? null} /> : null },
                             ]}
                           />
                         ))}
                       </MobileRecordList>
                       <div className="hidden overflow-x-auto tf-table-shell lg:block">
-                        <table className="w-full min-w-[640px]">
+                        <table className="w-full min-w-[720px]">
                           <thead className="bg-white dark:bg-slate-900">
                             <tr className="text-left">
                               {canEditTeams && <th className="tf-th-cell w-10"><span className="sr-only">Select</span></th>}
@@ -1486,6 +1535,11 @@ export default function TeamManagementPage() {
                               <th className="tf-th-cell tf-th" aria-sort={ariaSort(memberSort, 'role')}>
                                 <SortableHeader label="Role" column="role" sort={memberSort} />
                               </th>
+                              {lastLoginById && (
+                                <th className="tf-th-cell tf-th" aria-sort={ariaSort(memberSort, 'lastActive')}>
+                                  <SortableHeader label="Last active" column="lastActive" sort={memberSort} />
+                                </th>
+                              )}
                               <th className="tf-th-cell tf-th text-right" aria-sort={ariaSort(memberSort, 'lead')}>
                                 <SortableHeader label="Lead" column="lead" sort={memberSort} align="right" />
                               </th>
@@ -1517,6 +1571,13 @@ export default function TeamManagementPage() {
                                     <span className="text-gray-500 dark:text-slate-500">—</span>
                                   )}
                                 </td>
+                                {lastLoginById && (
+                                  <td className="tf-td" onClick={(e) => e.stopPropagation()}>
+                                    {lastLoginById.has(row.memberId)
+                                      ? <LastActive at={lastLoginById.get(row.memberId) ?? null} />
+                                      : <span className="tf-hint">—</span>}
+                                  </td>
+                                )}
                                 <td className="tf-td text-right">
                                   {row.isLead ? (
                                     <span className="tf-badge bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/15">
@@ -1581,14 +1642,16 @@ export default function TeamManagementPage() {
                                 </span>
                               )}
                               {canEditTeams && (
-                                <IconButton
-                                  variant="ghost"
+                                <Button
                                   size="sm"
-                                  label={`Add ${u.name} to a team`}
+                                  variant="secondary"
+                                  className="shrink-0"
+                                  icon={<UserPlus className="h-4 w-4" />}
+                                  aria-label={`Add ${u.name} to a team`}
                                   onClick={() => setMoveTarget({ mode: 'add', userIds: [u.id], subject: u.name })}
                                 >
-                                  <UserPlus className="h-4 w-4" />
-                                </IconButton>
+                                  Add to team
+                                </Button>
                               )}
                             </li>
                           ))}
@@ -1637,6 +1700,7 @@ export default function TeamManagementPage() {
           units={selectedTeam ? unitsByTeam?.[selectedTeam.id] : undefined}
           unitsPeriod={unitsPeriod.label}
           createdByName={selectedTeam ? createdBy?.[selectedTeam.id] : undefined}
+          lastLoginById={lastLoginById}
           onRemoveMember={isTenantAdmin && selectedTeam ? (memberId) => removeInactiveMember(selectedTeam.id, memberId) : undefined}
           onClearLead={isTenantAdmin && selectedTeam ? () => handleClearLead(selectedTeam.id) : undefined}
         />

@@ -29,6 +29,8 @@ import {
   GitCommitVertical,
   Link2,
   Columns3,
+  ArrowDown,
+  ArrowUp,
 } from 'lucide-react';
 import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
@@ -44,9 +46,11 @@ import {
   type ErrorOrigin,
   type RefundFlag,
 } from '@/lib/types/auditSession';
-import { formatIST } from '@/lib/utils/dateUtils';
+import { formatIST, parseIST, formatISTDate } from '@/lib/utils/dateUtils';
+import { userService } from '@/lib/services/userService';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
+import { readActivityLogFilters, stripActivityLogFilters } from '@/lib/utils/activityLogLinks';
 import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 import { DateField } from '@/components/ui/date-field';
 import { Button } from '@/components/ui/button';
@@ -128,6 +132,8 @@ const OPTIONAL_COLUMNS = [
   { key: 'units', label: 'Units', hideClass: '[&_[data-col=units]]:hidden' },
 ] as const;
 const HIDDEN_COLS_KEY = 'audit-trail-hidden-cols';
+// Technical columns start hidden; a choice already saved in this browser is kept.
+const DEFAULT_HIDDEN_COLS = ['origin', 'code', 'refund', 'units'];
 const REL_PAGE_SIZE = 5;
 
 // Phones get the wrapping toolbar; tablets and up keep one line.
@@ -407,7 +413,22 @@ const formatAgo = (ms: number) => {
   return `${Math.round(m / 60)} hr ago`;
 };
 
-const ORIGIN_FILTER_LABELS: Record<string, string> = { TENANT: 'Tenant', SYSTEM: 'System', NONE: 'Normal' };
+const ORIGIN_FILTER_LABELS: Record<string, string> = { TENANT: "Your team's errors", SYSTEM: 'Platform errors', NONE: 'No error' };
+
+// "When" column: "2 min ago" up to a week, then the date. `now` is passed in so
+// the text refreshes with the page's 30-second clock.
+const whenAgo = (dateStr: string, now: number): string => {
+  const t = parseIST(dateStr).getTime();
+  if (isNaN(t)) return '—';
+  const mins = Math.max(0, Math.floor((now - t) / 60000));
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hr ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days} ${days === 1 ? 'day' : 'days'} ago`;
+  return formatISTDate(dateStr);
+};
 const REFUND_FILTER_LABELS: Record<string, string> = { YES: 'Refunded', NO: 'Not refunded' };
 
 /** Bounce reasons (backend bounce_monitor._bounce_reason) that mean the email address itself is wrong. */
@@ -499,6 +520,10 @@ export default function AuditTrailPage() {
   const [ipFilter, setIpFilter] = useState('');
   // user_id selected from the Active Users popup; sent to the API as user_id.
   const [userFilter, setUserFilter] = useState('');
+  // Time order of the whole list (sorted on the server, before paging).
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  // Everyone in the organization, for the User filter (not just the most active).
+  const [allUsers, setAllUsers] = useState<Array<{ id: string; name: string; email: string }>>([]);
   /* What the More Filters popup edits: copied from the filters when it opens,
      written back on Apply, dropped when it closes without Apply. */
   const [filtersDraft, setFiltersDraft] = useState({
@@ -595,7 +620,8 @@ export default function AuditTrailPage() {
   const [hiddenCols, setHiddenCols] = useState<string[]>([]);
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(HIDDEN_COLS_KEY) || '[]');
+      const raw = localStorage.getItem(HIDDEN_COLS_KEY);
+      const saved = raw === null ? DEFAULT_HIDDEN_COLS : JSON.parse(raw);
       // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of a saved preference
       if (Array.isArray(saved)) setHiddenCols(saved.filter((k) => typeof k === 'string'));
     } catch { /* ignore a bad saved value */ }
@@ -663,7 +689,7 @@ export default function AuditTrailPage() {
 
   // Prevent duplicate fetches in development mode
   const hasFetched = useRef(false);
-  const prevFilters = useRef({ page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter });
+  const prevFilters = useRef({ page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter, sortOrder });
   /* Bumped by every fetchAuditLogs / fetchStats run, so only the latest
      request applies. The mount fetch runs with default filters before the
      saved ones are restored, then again with them; whichever landed last
@@ -678,7 +704,7 @@ export default function AuditTrailPage() {
   const rootRef = useScrollRestoration<HTMLElement>('audits-trail', !loading, [pageView]);
   useListStatePersistence(
     'audits-trail',
-    { pageView, searchQuery, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, page, pageSize },
+    { pageView, searchQuery, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, page, pageSize, sortOrder },
     (s) => {
       if (s.pageView === 'cards' || s.pageView === 'list') setPageView('list');
       if (typeof s.searchQuery === 'string') setSearchQuery(s.searchQuery);
@@ -692,9 +718,29 @@ export default function AuditTrailPage() {
       if (typeof s.errorCodeFilter === 'string') setErrorCodeFilter(s.errorCodeFilter);
       if (s.refundFilter === '' || s.refundFilter === 'YES' || s.refundFilter === 'NO') setRefundFilter(s.refundFilter);
       if (typeof s.userFilter === 'string') setUserFilter(s.userFilter);
+      if (s.sortOrder === 'newest' || s.sortOrder === 'oldest') setSortOrder(s.sortOrder);
       if (typeof s.page === 'number') setPage(s.page);
     },
   );
+  // Filters from a link (e.g. ?user=… from Users, ?search=role from Roles). Runs
+  // after the restore above, so the link's filters replace any saved ones; the
+  // params then leave the URL (?log= stays).
+  useEffect(() => {
+    const f = readActivityLogFilters(window.location.search);
+    if (!f) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time seed from the link, like the restore above
+    clearAllFilters();
+    if (f.user) {
+      setUserFilter(f.user);
+      const name = f.userName;
+      if (name) setPivotNames((prev) => ({ ...prev, [f.user!]: name }));
+    }
+    if (f.search) setSearchQuery(f.search);
+    if (f.action) setActionFilter(f.action);
+    if (f.entity) setEntityFilter(f.entity);
+    const next = stripActivityLogFilters(window.location.href);
+    if (next !== window.location.href) window.history.replaceState(window.history.state, '', next);
+  }, []);
 
   const fetchAuditLogs = useCallback(async () => {
     // A half-picked custom range would fetch everything — wait for both days.
@@ -740,6 +786,7 @@ export default function AuditTrailPage() {
       if (issueFilter) {
         params.append('issue', issueFilter);
       }
+      if (sortOrder === 'oldest') params.append('sort', 'oldest');
 
       appendListDateRange(params);
 
@@ -785,7 +832,7 @@ export default function AuditTrailPage() {
       if (!isStale()) setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- appendListDateRange reads only the range values listed here
-  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter]);
+  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter, sortOrder]);
 
   const fetchStats = useCallback(async () => {
     if (isCustomRange && !customRangeReady) return;
@@ -917,6 +964,20 @@ export default function AuditTrailPage() {
     fetchTotalUsers();
     fetchAuditLogs();
     fetchStats();
+    // Full user list for the User filter (active and deactivated: both can be in the log).
+    (async () => {
+      try {
+        const out: Array<{ id: string; name: string; email: string }> = [];
+        for (let p = 1; p <= 20; p++) {
+          const res = await userService.listUsersPaged({ page: p, page_size: 1000, sort_by: 'name', sort_dir: 'asc' });
+          out.push(...(res.items || []).map((u) => ({ id: u.id, name: u.name || u.email, email: u.email })));
+          if (out.length >= (res.total ?? 0) || (res.items || []).length < 1000) break;
+        }
+        setAllUsers(out);
+      } catch (err) {
+        console.error('Error fetching users for the User filter:', err);
+      }
+    })();
   }, []);
 
   // Re-fetch when filters change (compare with previous values)
@@ -939,13 +1000,15 @@ export default function AuditTrailPage() {
       prev.userFilter !== userFilter ||
       prev.searchQuery !== searchQuery ||
       prev.ipFilter !== ipFilter;
+    // A new sort order only reorders the list; the counts stay the same.
+    const sortChanged = prev.sortOrder !== sortOrder;
 
-    if (filtersChanged && hasFetched.current) {
-      prevFilters.current = { page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter };
+    if ((filtersChanged || sortChanged) && hasFetched.current) {
+      prevFilters.current = { page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter, sortOrder };
       fetchAuditLogs();
-      fetchStats();
+      if (filtersChanged) fetchStats();
     }
-  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter]);
+  }, [page, pageSize, actionFilter, entityFilter, dateRange, customFrom, customTo, errorOriginFilter, issueFilter, errorCodeFilter, refundFilter, statusFilter, candidateFilter, userFilter, searchQuery, ipFilter, sortOrder]);
 
   // Fetch AI generation audit data when an assessment-related log is selected
   useEffect(() => {
@@ -1053,7 +1116,7 @@ export default function AuditTrailPage() {
       case 'session_start':  return log.session_start_time || '';
       case 'session_end':    return log.session_end_time || '';
       case 'duration':       return String(log.total_session_duration ?? '');
-      case 'refund':         return log.refund_flag;
+      case 'refund':         return log.refund_flag === 'YES' ? 'Refunded' : '';
       case 'ip_address':     return log.ip_address || ipDisplay(log).text;
       case 'device':         return parseUserAgent(log.user_agent)?.label || '';
       default:               return '';
@@ -1232,7 +1295,7 @@ export default function AuditTrailPage() {
     entityFilter && { key: 'entity', name: 'Entity', value: optionLabel(availableEntities, entityFilter), clear: () => { setEntityFilter(''); setPage(1); } },
     userFilter && {
       key: 'user', name: 'User',
-      value: stats?.top_active_users.find(u => u.user_id === userFilter)?.user_name || pivotNames[userFilter] || knownUserNamesRef.current[userFilter] || 'Selected user',
+      value: stats?.top_active_users.find(u => u.user_id === userFilter)?.user_name || allUsers.find(u => u.id === userFilter)?.name || pivotNames[userFilter] || knownUserNamesRef.current[userFilter] || 'Selected user',
       clear: () => { setUserFilter(''); setPage(1); },
     },
     errorOriginFilter && { key: 'origin', name: 'Origin', value: ORIGIN_FILTER_LABELS[errorOriginFilter] ?? errorOriginFilter, clear: () => { setErrorOriginFilter(''); setPage(1); } },
@@ -1414,12 +1477,16 @@ export default function AuditTrailPage() {
                     value={filtersDraft.user}
                     onChange={(v) => setDraft({ user: v })}
                     options={[
-                      // The period's top active users — the Active Users popup's list
-                      // (unfaceted, so picking one user doesn't hide the others).
-                      ...(cardStats?.top_active_users ?? stats?.top_active_users ?? [])
-                        .map((u) => ({ value: u.user_id, label: u.user_name, hint: `${u.action_count} actions` })),
-                      // Keep a selected user selectable even if not in that list
-                      ...(filtersDraft.user && !(cardStats?.top_active_users ?? stats?.top_active_users ?? []).some((u) => u.user_id === filtersDraft.user)
+                      // Everyone in the organization (email as the hint). Until that list
+                      // loads, the period's top active users stand in.
+                      ...(allUsers.length > 0
+                        ? allUsers.map((u) => ({ value: u.id, label: u.name, hint: u.email }))
+                        : (cardStats?.top_active_users ?? stats?.top_active_users ?? [])
+                            .map((u) => ({ value: u.user_id, label: u.user_name, hint: u.user_email || `${u.action_count} actions` }))),
+                      // Keep the selected user visible even if not in that list
+                      ...(filtersDraft.user && !(allUsers.length > 0
+                        ? allUsers.some((u) => u.id === filtersDraft.user)
+                        : (cardStats?.top_active_users ?? stats?.top_active_users ?? []).some((u) => u.user_id === filtersDraft.user))
                         ? [{ value: filtersDraft.user, label: (filtersDraft.user === userFilter && filterChips.find((c) => c.key === 'user')?.value) || 'Selected user' }] : []),
                     ]}
                     placeholder="All Users"
@@ -1452,9 +1519,9 @@ export default function AuditTrailPage() {
                     onChange={(v) => setDraft({ origin: v as '' | ErrorOrigin })}
                     options={[
                       { value: '', label: 'All Origins' },
-                      { value: 'TENANT', label: 'Tenant' },
-                      { value: 'SYSTEM', label: 'System' },
-                      { value: 'NONE', label: 'Normal' },
+                      { value: 'TENANT', label: "Your team's errors" },
+                      { value: 'SYSTEM', label: 'Platform errors' },
+                      { value: 'NONE', label: 'No error' },
                     ]}
                   />
                   <SearchableSelect
@@ -1575,7 +1642,7 @@ export default function AuditTrailPage() {
                   toggle: () => { setIssueFilter(''); setErrorOriginFilter(errorOriginFilter === 'SYSTEM' ? '' : 'SYSTEM'); } },
                 { key: 'violations', label: 'Violations', count: c.violations ?? 0, dot: 'bg-purple-500', active: issueFilter === 'violations',
                   toggle: () => { setErrorOriginFilter(''); setIssueFilter(issueFilter === 'violations' ? '' : 'violations'); } },
-                { key: 'tenant', label: 'Tenant errors', count: c.tenant_errors ?? 0, dot: 'bg-amber-500', active: errorOriginFilter === 'TENANT',
+                { key: 'tenant', label: "Your team's errors", count: c.tenant_errors ?? 0, dot: 'bg-amber-500', active: errorOriginFilter === 'TENANT',
                   toggle: () => { setIssueFilter(''); setErrorOriginFilter(errorOriginFilter === 'TENANT' ? '' : 'TENANT'); } },
                 { key: 'candidate', label: 'Candidate issues', count: c.candidate ?? 0, dot: 'bg-sky-500', active: issueFilter === 'candidate',
                   toggle: () => { setErrorOriginFilter(''); setIssueFilter(issueFilter === 'candidate' ? '' : 'candidate'); } },
@@ -1676,7 +1743,7 @@ export default function AuditTrailPage() {
                     }
                     meta={[
                       { label: isCandidateActor(log) ? '' : (log.user_email || '') },
-                      { icon: <Clock className="w-3.5 h-3.5" />, label: formatDate(log.created_at) },
+                      { icon: <Clock className="w-3.5 h-3.5" />, label: <span title={formatDate(log.created_at)}><span className="font-semibold text-gray-700 dark:text-slate-200">{whenAgo(log.created_at, now)}</span> · {formatDate(log.created_at)}</span> },
                     ]}
                     footer={
                       impact.text !== '—' ? (
@@ -1714,6 +1781,18 @@ export default function AuditTrailPage() {
                   <tr className="bg-white dark:bg-slate-900 backdrop-blur-sm shadow-[inset_0_-1px_0_0_rgb(229_231_235)] dark:shadow-[inset_0_-1px_0_0_rgb(51_65_85_/_0.6)]">
                     {/* User = name + role + user ID; Status = status + impact (error origin is
                         already in the status label, and stays in the details modal and export). */}
+                    <th className="px-4 py-4 text-left tf-th whitespace-nowrap" aria-sort={sortOrder === 'newest' ? 'descending' : 'ascending'}>
+                      <button
+                        type="button"
+                        onClick={() => { setSortOrder((o) => (o === 'newest' ? 'oldest' : 'newest')); setPage(1); }}
+                        title={sortOrder === 'newest' ? 'Newest first. Click for oldest first.' : 'Oldest first. Click for newest first.'}
+                        className="inline-flex items-center gap-1 rounded hover:text-brand-blue focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-blue/40"
+                      >
+                        When
+                        {sortOrder === 'newest' ? <ArrowDown className="h-3.5 w-3.5" aria-hidden /> : <ArrowUp className="h-3.5 w-3.5" aria-hidden />}
+                        <span className="sr-only">{sortOrder === 'newest' ? '(newest first)' : '(oldest first)'}</span>
+                      </button>
+                    </th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">User</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Action</th>
                     <th className="px-4 py-4 text-left tf-th whitespace-nowrap">Details</th>
@@ -1734,6 +1813,10 @@ export default function AuditTrailPage() {
                         onClick={() => setSelectedLog(log)}
                         className={`${isSystemError(log) ? SYSTEM_ERROR_ROW : 'hover:bg-gray-50 dark:hover:bg-slate-800'} transition-colors cursor-pointer`}
                       >
+                        <td className="tf-td whitespace-nowrap" title={formatDate(log.created_at)}>
+                          <span className="tf-row-name block">{whenAgo(log.created_at, now)}</span>
+                          <span className="mt-0.5 block tf-meta">{formatDate(log.created_at)}</span>
+                        </td>
                         <td className="tf-td whitespace-nowrap">
                           <div className="flex items-center gap-3">
                             <NameAvatar name={log.user_name} fallback={log.user_email} userId={log.user_id} size="md" />
@@ -1786,10 +1869,6 @@ export default function AuditTrailPage() {
                           <span className="tf-body max-w-[220px] truncate block" title={getDetailsSummary(log)}>
                             <Highlight text={getDetailsSummary(log)} q={searchQuery} />
                           </span>
-                          <span className="mt-0.5 flex items-center gap-1 tf-meta whitespace-nowrap">
-                            <Clock aria-hidden className="w-3 h-3 text-gray-500 dark:text-slate-500" />
-                            {formatDate(log.created_at)}
-                          </span>
                         </td>
                         <td className="tf-td whitespace-nowrap">
                           {(() => {
@@ -1830,9 +1909,11 @@ export default function AuditTrailPage() {
                           )}
                         </td>
                         <td data-col="refund" className="tf-td whitespace-nowrap">
-                          <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${REFUND_FLAG_COLORS[log.refund_flag]}`}>
-                            {log.refund_flag}
-                          </span>
+                          {log.refund_flag === 'YES' ? (
+                            <span className={`inline-flex px-2.5 py-1 rounded-lg text-xs font-semibold ${REFUND_FLAG_COLORS.YES}`}>Refunded</span>
+                          ) : (
+                            <span className="tf-body-muted">—</span>
+                          )}
                         </td>
                         <td data-col="units" className="tf-td whitespace-nowrap">
                           {impact.text !== '—' ? (
@@ -2136,10 +2217,10 @@ export default function AuditTrailPage() {
                       </span>
                     </PanelRow>
                   )}
-                  <PanelRow label="Refund Flag">
-                    <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${REFUND_FLAG_COLORS[log.refund_flag]}`}>
-                      {log.refund_flag}
-                    </span>
+                  <PanelRow label="Refund">
+                    {log.refund_flag === 'YES' ? (
+                      <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${REFUND_FLAG_COLORS.YES}`}>Refunded</span>
+                    ) : '—'}
                   </PanelRow>
                   {log.error_origin !== 'NONE' && (log.units_consumed ?? 0) > 0 && (
                     <PanelRow label="Billing Impact">{getBillingImpact(log.error_origin).description}</PanelRow>
