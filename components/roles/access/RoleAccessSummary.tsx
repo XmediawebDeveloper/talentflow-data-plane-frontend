@@ -17,6 +17,9 @@ import {
 } from '@/lib/permissions/moduleLevels';
 import { getPermissionLabel } from '@/lib/constants/permissionCategories';
 import { AccessDot, AccessLevelKey, ModuleIcon } from './AccessDots';
+import { AlertTriangle, Check, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { DANGER_TEXT, dangerSummary, joinList, plainSummary } from '@/lib/permissions/roleInsights';
 
 const listText = (items: string[]) =>
   items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
@@ -122,6 +125,72 @@ export default function RoleAccessSummary({ codes, roleName, description, eyebro
           </button>
         </p>
       )}
+    </div>
+  );
+}
+
+/** Sensitive access the role has, as warning badges with a one-line reason. */
+export function RoleDangerList({ codes, className = '' }: { codes: Set<string>; className?: string }) {
+  const danger = dangerSummary(codes);
+  if (!danger.length) return null;
+  return (
+    <ul className={`m-0 list-none space-y-1.5 p-0 ${className}`} aria-label="Sensitive access">
+      {danger.map(({ kind, codes: dc }) => (
+        <li key={kind} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px]">
+          <Badge variant="warning"><AlertTriangle aria-hidden />{DANGER_TEXT[kind].label}</Badge>
+          <span className="text-gray-600 dark:text-slate-300">
+            {DANGER_TEXT[kind].why}{' '}
+            <span className="text-gray-500 dark:text-slate-400">({joinList(dc.map((c) => getPermissionLabel(c)).slice(0, 3))}{dc.length > 3 ? ` +${dc.length - 3} more` : ''})</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Plain-English "Can / Cannot" lines for a role. `compact` (role cards): one
+ * clamped line each plus a "Sensitive" badge; full (editor, View popup): every
+ * item plus the sensitive-access list with reasons. Updates live with `codes`.
+ */
+export function RolePlainSummary({ codes, compact = false, className = '' }: { codes: Set<string>; compact?: boolean; className?: string }) {
+  const { can, cannot } = plainSummary(codes);
+  const canText = can.length ? joinList(can) : 'only see the dashboard and support';
+  const cannotText = cannot.length ? joinList(cannot) : 'nothing is off limits';
+  if (compact) {
+    const danger = dangerSummary(codes);
+    return (
+      <div className={`min-w-0 space-y-0.5 text-[12.5px] text-gray-600 dark:text-slate-300 ${className}`}>
+        <p className="m-0 line-clamp-2" title={`Can: ${canText}`}>
+          <span className="font-semibold text-success-strong">Can:</span> {canText}
+        </p>
+        <p className="m-0 line-clamp-1" title={`Cannot: ${cannotText}`}>
+          <span className="font-semibold text-gray-900 dark:text-slate-100">Cannot:</span> {cannotText}
+        </p>
+        {danger.length > 0 && (
+          <Badge
+            variant="warning"
+            className="mt-1 max-w-full whitespace-normal text-left"
+            title={danger.map((d) => `${DANGER_TEXT[d.kind].label}: ${DANGER_TEXT[d.kind].why}`).join('\n')}
+          >
+            <AlertTriangle aria-hidden />
+            Sensitive: {joinList(danger.map((d) => DANGER_TEXT[d.kind].label))}
+          </Badge>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className={`rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-[13px] dark:border-slate-700 dark:bg-slate-900 ${className}`}>
+      <p className="m-0 flex gap-2">
+        <Check className="mt-0.5 h-4 w-4 shrink-0 text-success-strong" aria-hidden />
+        <span><b className="font-semibold text-gray-900 dark:text-slate-100">Can:</b> <span className="text-gray-600 dark:text-slate-300">{canText}.</span></span>
+      </p>
+      <p className="m-0 mt-1.5 flex gap-2">
+        <X className="mt-0.5 h-4 w-4 shrink-0 text-gray-500" aria-hidden />
+        <span><b className="font-semibold text-gray-900 dark:text-slate-100">Cannot:</b> <span className="text-gray-600 dark:text-slate-300">{cannotText}.</span></span>
+      </p>
+      <RoleDangerList codes={codes} className="mt-2.5 border-t border-gray-100 pt-2.5 dark:border-slate-800" />
     </div>
   );
 }

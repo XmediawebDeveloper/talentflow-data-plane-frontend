@@ -70,24 +70,24 @@ const BLOCKS: Block[] = [
   },
 ];
 
-/** "How Teams work" tab: the whole module explained, one rule + one example per card. */
+/** Body of the "How Teams work" panel (Team Management header): the whole
+ *  module explained, one rule + one example per card, compact enough for a panel. */
 export default function TeamsHowItWorks() {
   return (
-    <section aria-labelledby="teams-how-it-works-title">
-      <h2 id="teams-how-it-works-title" className="tf-section-title">How Teams work</h2>
-      <p className="mt-1 tf-body-secondary">Everything about teams in plain words, with an example for each.</p>
-      <div className="mt-4 grid gap-3 rounded-xl bg-brand-blue/[0.04] p-3 ring-1 ring-brand-blue/15 sm:grid-cols-2 dark:bg-brand-blue/10">
+    <>
+      <p className="tf-hint mb-3">Everything about teams in plain words, with an example for each.</p>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {BLOCKS.map((b) => (
-          <div key={b.title} className="min-w-0 rounded-lg bg-white p-3 text-sm shadow-sm dark:bg-slate-900">
-            <h3 className="font-semibold text-gray-900 dark:text-slate-50">{b.title}</h3>
-            <p className="mt-1 text-gray-700 dark:text-slate-300">{b.text}</p>
-            <p className="mt-2 rounded-md bg-gray-50 px-2 py-1.5 text-xs text-gray-600 dark:bg-slate-800 dark:text-slate-400">
+          <div key={b.title} className="min-w-0 rounded-lg bg-white p-2.5 text-xs shadow-sm dark:bg-slate-900">
+            <h3 className="font-semibold text-gray-800 dark:text-slate-100">{b.title}</h3>
+            <p className="mt-1 text-gray-600 dark:text-slate-300">{b.text}</p>
+            <p className="mt-1.5 rounded-md bg-gray-50 px-2 py-1 text-gray-600 dark:bg-slate-800 dark:text-slate-400">
               <span className="font-medium text-gray-700 dark:text-slate-300">Example: </span>
               {b.example}
             </p>
           </div>
         ))}
       </div>
-    </section>
+    </>
   );
 }
