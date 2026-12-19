@@ -1,10 +1,11 @@
-import { Sparkles, CheckCircle2, Loader2, AlertCircle, Lightbulb, Minus } from 'lucide-react';
+import { Sparkles, CheckCircle2, Loader2, AlertCircle, Lightbulb, Minus, X } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { aiMatchService, MatchedCandidate } from '@/lib/services/aiMatchService';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { markLocalTalentMatch, removeBackgroundTask, upsertBackgroundTask } from '@/lib/backgroundTasks';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import { IconButton } from '@/components/ui/icon-button';
 
 interface AITalentMatchProgressPanelProps {
   jobTitle: string;
@@ -29,7 +30,6 @@ export default function AITalentMatchProgressPanel({
   const [progress, setProgress] = useState(0);
   const [currentStep, setCurrentStep] = useState(1);
   const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const selectedModel = 'bge-small-en-v1.5';  // 384d - must match stored resume embeddings
 
   const hasStarted = useRef(false);
@@ -136,14 +136,13 @@ export default function AITalentMatchProgressPanel({
         clearInterval(progressInterval);
         clearInterval(stepInterval);
         setProgress(100);
-        setCurrentStep(steps.length);
-        setIsLoading(false);
+        // Past the last step, so every step reads Completed at 100%.
+        setCurrentStep(steps.length + 1);
+        setHeldResults(candidates);
 
-        if (viewRef.current === 'popup') {
-          // Straight to the results — no 0.5 s hold on the 100% bar.
-          handOver(candidates);
-        } else {
-          setHeldResults(candidates);
+        // Popup open: it stays at 100% until the recruiter clicks Close (which
+        // opens the results) — it no longer closes by itself.
+        if (viewRef.current !== 'popup') {
           toast.success(`AI matching finished — ${jobTitle}`, {
             description: `${candidates.length} matching candidate${candidates.length === 1 ? '' : 's'} found.`,
             duration: 10000,
@@ -156,7 +155,6 @@ export default function AITalentMatchProgressPanel({
         clearInterval(stepInterval);
         const errorMessage = err instanceof Error ? err.message : 'Failed to run AI match';
         setError(errorMessage);
-        setIsLoading(false);
         onError?.(errorMessage);
       }
     };
@@ -169,7 +167,6 @@ export default function AITalentMatchProgressPanel({
     setError(null);
     setProgress(0);
     setCurrentStep(1);
-    setIsLoading(true);
     hasStarted.current = false;
     startMatching();
   };
@@ -204,19 +201,32 @@ export default function AITalentMatchProgressPanel({
   return (
     <ModalA11y><div className={`fixed inset-0 bg-gray-900/50 backdrop-blur-sm flex items-center justify-center max-sm:items-end max-sm:p-0 z-50 p-4 sm:p-6 ${minimizing ? 'opacity-0 transition-opacity duration-200 pointer-events-none' : 'animate-in fade-in duration-200'}`}>
       <div className={`max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 relative bg-white rounded-2xl shadow-2xl shadow-brand-blue/10 border border-gray-100 ring-1 ring-black/[0.02] max-w-[95vw] sm:max-w-2xl w-full p-4 sm:p-6 max-h-[calc(100dvh-2rem)] overflow-y-auto ${minimizing ? 'origin-bottom-right translate-x-[30vw] translate-y-[35vh] scale-[0.12] opacity-0 transition-[translate,scale,opacity] duration-[260ms] ease-in' : 'animate-in zoom-in-95 duration-200'}`}>
-        {isLoading && (
+        <div className="absolute top-3 right-3 sm:top-4 sm:right-4 flex items-center gap-2">
           <Button
             variant="secondary"
             size="sm"
             onClick={minimize}
-            className="w-8 !px-0 sm:w-auto sm:!px-3 absolute top-3 right-3 sm:top-4 sm:right-4"
+            className="w-8 !px-0 sm:w-auto sm:!px-3"
             aria-label="Minimize"
             title="Minimize — matching carries on; follow it from the icon bottom right"
           >
             <Minus className="w-4 h-4" />
             <span className="hidden sm:inline">Minimize</span>
           </Button>
-        )}
+          {/* Shown once matching reaches 100%: closes the popup and opens the results. */}
+          {heldResults && (
+            <IconButton
+              label="Close and view the results"
+              tooltipPosition="bottom"
+              variant="secondary"
+              size="sm"
+              onClick={() => handOver(heldResults)}
+              className="w-8 !px-0"
+            >
+              <X className="w-4 h-4" />
+            </IconButton>
+          )}
+        </div>
         <div className="text-center mb-3 sm:mb-4">
           <div className="relative w-11 h-11 sm:w-14 sm:h-14 mx-auto mb-2 sm:mb-3">
             <div className="absolute inset-0 rounded-full bg-brand-blue/15 animate-pulse"></div>
