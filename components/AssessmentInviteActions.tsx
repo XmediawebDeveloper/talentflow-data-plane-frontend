@@ -1006,6 +1006,7 @@ export function InvitationHistoryDialog({ target, onClose, getAssessmentId }: {
       key={target.id}
       candidateName={capitalizedCase(target.candidate_name) || null}
       candidateEmail={target.candidate_email}
+      candidateCid={target.candidate_display_id}
       load={() => loadInvitationHistory(target, getAssessmentId(target), target.id)}
       onClose={onClose}
       subject="Assessment"

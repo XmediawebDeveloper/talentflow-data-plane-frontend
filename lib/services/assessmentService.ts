@@ -1237,9 +1237,9 @@ export const assessmentService = {
    */
   async listResultsPage(query: AssessmentResultsPageQuery): Promise<{ items: any[]; total: number }> {
     try {
-      // One row per candidate (the latest attempt); earlier attempts open from the result page's switcher.
+      // Every attempt is a row (earlier ones tagged "Attempt N"), so a re-share never hides a finished result.
       const response = await api.get<{ items: any[]; total: number }>('/assessments/results-page', {
-        params: { ...cleanResultsPageParams(query), latest_only: true },
+        params: cleanResultsPageParams(query),
       });
       return { items: response.data?.items || [], total: response.data?.total ?? 0 };
     } catch (error) {
@@ -1265,7 +1265,7 @@ export const assessmentService = {
   ): Promise<{ id: string; invitation_id: string; assessment_id: string; candidate_display_id?: string | null; is_previous_attempt?: boolean }[]> {
     try {
       const response = await api.get<{ items: any[] }>('/assessments/results-page/ids', {
-        params: { ...cleanResultsPageParams(filters), latest_only: true },
+        params: cleanResultsPageParams(filters),
       });
       return response.data?.items || [];
     } catch (error) {
