@@ -190,17 +190,22 @@ const saveBlob = (blob: Blob, fileName: string) => {
 
 const safeName = (text: string) => text.replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
 
-/** The JD as a Text, Word or PDF file. `namePrefix` (e.g. the job code) goes before the title. */
+/** A JD ID as it reads in the app (JD-251): its hyphen kept. */
+const safeId = (text: string) => text.replace(/[^a-z0-9-]+/gi, '_').replace(/^_|_$/g, '');
+
+/** The JD as a Text, Word or PDF file, named "<JD ID>_<JD title>" (e.g. JD-251_Python_Developer.pdf).
+ *  `namePrefix` is the JD ID; `nameSuffix` (e.g. V2) only where one download holds several versions of a JD. */
 const buildJDFile = async (
   format: JDDownloadFormat,
   title: string,
   markdown: string,
   sections: JDDownloadSection[] = [],
   namePrefix = '',
+  nameSuffix = '',
 ): Promise<{ blob: Blob; fileName: string }> => {
   const blocks = buildJDBlocks(title, markdown, sections);
   const docTitle = blocks[0]?.kind === 'title' ? blocks[0].text : 'Job_Description';
-  const fileName = `${safeName(`${namePrefix} ${docTitle}`) || 'Job_Description'}_JD.${format}`;
+  const fileName = `${[safeId(namePrefix), safeName(docTitle), safeName(nameSuffix)].filter(Boolean).join('_') || 'Job_Description'}.${format}`;
   const blob = format === 'txt'
     ? new Blob([toPlainText(blocks)], { type: 'text/plain' })
     : format === 'docx' ? await toDocxBlob(blocks) : await toPdfBlob(blocks);
@@ -214,30 +219,33 @@ export const downloadJobDescription = async (
   markdown: string,
   sections: JDDownloadSection[] = [],
   namePrefix = '',
+  nameSuffix = '',
 ): Promise<string> => {
-  const { blob, fileName } = await buildJDFile(format, title, markdown, sections, namePrefix);
+  const { blob, fileName } = await buildJDFile(format, title, markdown, sections, namePrefix, nameSuffix);
   saveBlob(blob, fileName);
   return fileName;
 };
 
 /** A saved JD as the job's Overview "Job Description" box shows it: the JD text
- *  only, nothing else. The file name leads with the job code and version, so two
- *  versions of one job never share a name. */
+ *  only, nothing else. The file name is the JD ID, the title, then the version
+ *  (JD-251_Python_Developer_V2). */
 export const savedJDDownloadContent = (jd: JDResponse) => {
   const text = jd.description || jd.source_description || '';
   return {
     title: jd.title || '',
     markdown: stripEmptyCertificationSections(jd.creation_method === 'manual' ? normalizeManualJDToMarkdown(text) : text),
     sections: [] as JDDownloadSection[],
-    namePrefix: [jd.job_id, jd.version_number ? `v${jd.version_number}` : ''].filter(Boolean).join(' '),
+    namePrefix: jd.job_id || '',
+    nameSuffix: jd.version_number ? `V${jd.version_number}` : '',
   };
 };
 
 /** Downloads several saved JDs as one ZIP; returns the ZIP's name.
- *  With `lineages` (JD id → its job's versions), a job with more than one
- *  version gets its own folder holding its versions, oldest first; a
- *  single-version job sits at the top of the ZIP. Without them (the lineage
- *  request failed), every file sits at the top of the ZIP. */
+ *  Every file is "<JD ID>_<JD title>_V<n>". A JD with more than one version in
+ *  this ZIP gets its own folder, "<JD ID>_<JD title>" (the latest version's
+ *  title), holding them oldest first; a JD with one sits at the top of the ZIP.
+ *  `lineages` (JD id → its job's versions) groups the versions of one job;
+ *  without them (the lineage request failed) they are grouped by JD ID. */
 export const downloadJobDescriptionsZip = async (
   format: JDDownloadFormat,
   jds: JDResponse[],
@@ -246,17 +254,27 @@ export const downloadJobDescriptionsZip = async (
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const used = new Set<string>();
-  // One folder per job, keyed by its v1 id so two jobs with the same title stay apart.
-  const folders = new Map<string, string>(); // v1 id → folder name
+  // One folder per job, keyed by its v1 id (else its JD ID) so two jobs with the same title stay apart.
+  const folders = new Map<string, string>(); // job key → folder name
   const usedFolders = new Set<string>();
+  // Without a lineage: the newest downloaded version of each JD ID names its folder.
+  const newestByJdId = new Map<string, JDResponse>();
+  for (const jd of jds) {
+    const seen = jd.job_id ? newestByJdId.get(jd.job_id) : undefined;
+    if (jd.job_id && (!seen || (jd.version_number || 0) > (seen.version_number || 0))) newestByJdId.set(jd.job_id, jd);
+  }
+  const lineageOf = (jd: JDResponse) => [...(lineages?.[jd.id] || [])].sort((a, b) => a.version_number - b.version_number);
+  const keyOf = (jd: JDResponse) => lineageOf(jd)[0]?.id || jd.job_id || jd.id;
+  // How many versions of each JD this ZIP holds: one goes at the top, more get a folder.
+  const filesPerJob = new Map<string, number>();
+  for (const jd of jds) filesPerJob.set(keyOf(jd), (filesPerJob.get(keyOf(jd)) || 0) + 1);
   const folderFor = (jd: JDResponse): string => {
-    if (!lineages) return '';
-    const lineage = [...(lineages[jd.id] || [])].sort((a, b) => a.version_number - b.version_number);
-    if (lineage.length <= 1) return '';
-    const key = lineage[0]?.id || jd.id;
+    const lineage = lineageOf(jd);
+    const key = keyOf(jd);
+    if ((filesPerJob.get(key) || 0) <= 1) return '';
     if (!folders.has(key)) {
-      const latest = lineage.find(v => v.is_latest_version) || lineage[lineage.length - 1];
-      const base = safeName(`${latest?.job_id || jd.job_id || ''} ${latest?.title || jd.title || ''}`).slice(0, 60) || 'Job_Description';
+      const latest = lineage.find(v => v.is_latest_version) || lineage[lineage.length - 1] || (jd.job_id ? newestByJdId.get(jd.job_id) : undefined) || jd;
+      const base = [safeId(latest?.job_id || jd.job_id || ''), safeName(latest?.title || jd.title || '')].filter(Boolean).join('_').slice(0, 60) || 'Job_Description';
       let name = base;
       for (let n = 2; usedFolders.has(name.toLowerCase()); n++) name = `${base}_${n}`;
       usedFolders.add(name.toLowerCase());
@@ -266,8 +284,8 @@ export const downloadJobDescriptionsZip = async (
   };
   const ordered = [...jds].sort((a, b) => (a.version_number || 0) - (b.version_number || 0));
   for (const jd of ordered) {
-    const { title, markdown, sections, namePrefix } = savedJDDownloadContent(jd);
-    const { blob, fileName } = await buildJDFile(format, title, markdown, sections, namePrefix);
+    const { title, markdown, sections, namePrefix, nameSuffix } = savedJDDownloadContent(jd);
+    const { blob, fileName } = await buildJDFile(format, title, markdown, sections, namePrefix, nameSuffix);
     const folder = folderFor(jd);
     let name = `${folder}${fileName}`;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${folder}${fileName.replace(/(\.\w+)$/, `_${n}$1`)}`;
