@@ -156,12 +156,12 @@ export default function SupportDesk() {
 
           {/* Side by side from lg (was md): at 768 the Table / Kanban switch sat on top of the area tabs and cut "Unit Disputes". */}
           <div className="mb-4 flex flex-col gap-3 border-b border-gray-200 dark:border-slate-700 lg:flex-row lg:items-end">
-            <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto">
+            <div role="tablist" aria-label="Ticket areas" className="flex min-w-0 gap-1 overflow-x-auto md:-mb-px">
               {tabs.map(t => (
                 <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} aria-disabled={t.locked}
                   title={t.locked ? 'You do not have permission to view unit disputes' : undefined}
                   onClick={() => { if (!t.locked) setTab(t.key); }}
-                  className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-sm font-medium ${
+                  className={`flex shrink-0 items-center gap-2 border-b-2 px-3 pb-2.5 pt-1 text-sm font-medium ${
                     tab === t.key ? 'border-brand-blue text-brand-blue' : t.locked ? 'cursor-not-allowed border-transparent text-gray-500 opacity-60' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-slate-200'
                   }`}>
                   {t.icon}{t.label}{t.locked && <Lock className="h-3.5 w-3.5" />}

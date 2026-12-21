@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { UserPlus } from 'lucide-react';
+import { ArrowRightLeft, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { userService, type ApiUser } from '@/lib/services/userService';
@@ -15,6 +15,7 @@ import NameAvatar from '@/components/ui/name-avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGlobalDialog } from '@/components/providers/GlobalDialogProvider';
 import { formatIST } from '@/lib/utils/dateUtils';
+import FilterSelect from '@/components/ui/filter-select';
 
 const PAGE_SIZE = 20;
 
@@ -24,11 +25,15 @@ const PAGE_SIZE = 20;
  * to add people — give the role to existing people, or invite a new person
  * with this role (opens Invite User with the role already picked).
  */
-export default function RoleMembers({ role, roleNames, onChanged }: {
+export default function RoleMembers({ role, roleNames, onChanged, roles, standalone = false }: {
   role: RoleListItem;
   roleNames: Record<string, string>;
-  /** People were added: the caller refreshes its role counts. */
+  /** People were added or moved: the caller refreshes its role counts. */
   onChanged?: () => void;
+  /** Every role: when given, each person gets "Move to another role". */
+  roles?: RoleListItem[];
+  /** Shown on its own (the card's People popup): no top divider. */
+  standalone?: boolean;
 }) {
   const router = useRouter();
   const { user, isTenantAdmin, hasPermissionCode, hasPermission } = useAuth();
@@ -44,6 +49,11 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
   const [saving, setSaving] = useState(false);
   // Bumped after people get the role, so the picker reloads their new roles.
   const [pickerKey, setPickerKey] = useState(0);
+  // "Move to another role": the person being moved, the chosen role, busy flag.
+  const [moving, setMoving] = useState<ApiUser | null>(null);
+  const [moveTo, setMoveTo] = useState('');
+  const [movingBusy, setMovingBusy] = useState(false);
+  const moveTargets = (roles ?? []).filter((r) => r.id !== role.id && r.code.toLowerCase() !== 'tenant_admin').sort((a, b) => a.name.localeCompare(b.name));
 
   const load = useCallback(async (nextPage: number) => {
     setLoading(true);
@@ -94,10 +104,39 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
     }
   };
 
+  const movePerson = async () => {
+    const target = moveTargets.find((r) => String(r.id) === moveTo);
+    if (!moving || !target) return;
+    const who = moving.name || moving.email;
+    const isMe = !!user?.id && String(user.id) === String(moving.id);
+    const ok = await dialog.confirm({
+      title: `Move ${who} to ${target.name}?`,
+      message: `${isMe ? 'Your' : 'Their'} access changes right away: ${role.name} → ${target.name}. Each person has one role.`,
+      variant: 'warning',
+      confirmText: 'Move',
+      cancelText: 'Cancel',
+    });
+    if (!ok) return;
+    setMovingBusy(true);
+    try {
+      await rbacService.assignUserRoles(moving.id, { role_ids: [target.id] });
+      toast.success(`${who} moved to ${target.name}`);
+      setMoving(null);
+      setMoveTo('');
+      setPickerKey((k) => k + 1);
+      void load(1);
+      onChanged?.();
+    } catch (error) {
+      showErrorToast(error, `Couldn't move ${who} to ${target.name}`);
+    } finally {
+      setMovingBusy(false);
+    }
+  };
+
   const invite = () => router.push(`/organization/user-management?invite=1&role=${role.id}`);
 
   return (
-    <div className="mt-5 border-t border-gray-100 pt-4 dark:border-slate-800">
+    <div className={standalone ? '' : 'mt-5 border-t border-gray-100 pt-4 dark:border-slate-800'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">
           People with this role · {total}
@@ -115,8 +154,13 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
 
       {people.length > 0 ? (
         <ol className="mt-2 divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-slate-800 dark:border-slate-700">
-          {people.map((p, i) => (
-            <li key={p.id} className="flex items-center gap-3 px-3.5 py-2">
+          {people.map((p, i) => {
+            // The account owner never changes role here (the server refuses it too).
+            const movable = !!roles && (p.role || '').toLowerCase() !== 'tenant_admin';
+            const isMoving = moving?.id === p.id;
+            return (
+            <li key={p.id} className="px-3.5 py-2">
+              <div className="flex items-center gap-3">
               <span className="w-6 shrink-0 text-right text-[13px] tabular-nums text-gray-500 dark:text-slate-500">{i + 1}.</span>
               <NameAvatar name={p.name} fallback={p.email} src={p.avatar_url} userId={p.id} size="sm" />
               <span className="min-w-0 flex-1">
@@ -131,8 +175,38 @@ export default function RoleMembers({ role, roleNames, onChanged }: {
               <span className="hidden shrink-0 text-xs text-gray-500 dark:text-slate-400 sm:block" title={p.last_login ? formatIST(p.last_login) : undefined}>
                 {p.last_login ? `Last sign-in ${formatIST(p.last_login)}` : 'Never signed in'}
               </span>
+              {movable && !isMoving && (
+                <button
+                  type="button"
+                  aria-disabled={!canAssign || undefined}
+                  title={canAssign ? `Move ${p.name || p.email} to another role` : 'You do not have permission to change user roles'}
+                  onClick={() => { if (canAssign) { setMoving(p); setMoveTo(''); } }}
+                  className={`inline-flex shrink-0 items-center gap-1 text-[13px] font-medium ${canAssign ? 'text-brand-blue hover:underline dark:text-blue-300' : 'cursor-not-allowed text-gray-500 dark:text-slate-500'}`}
+                >
+                  <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden /> Move
+                </button>
+              )}
+              </div>
+              {isMoving && (
+                <div className="mt-2 flex flex-col gap-2 pl-9 sm:flex-row sm:items-center">
+                  <FilterSelect
+                    ariaLabel={`Move ${p.name || p.email} to`}
+                    value={moveTo}
+                    onChange={setMoveTo}
+                    disabled={movingBusy}
+                    options={moveTargets.map((r) => ({ value: String(r.id), label: r.name, group: r.is_system ? 'System roles' : 'Custom roles' }))}
+                    placeholder="Move to…"
+                    className="w-full sm:w-56"
+                  />
+                  <div className="flex gap-2">
+                    <Button variant="primary" size="sm" className="h-9" disabled={!moveTo || movingBusy} loading={movingBusy} onClick={() => void movePerson()}>Move</Button>
+                    <Button variant="secondary" size="sm" className="h-9" disabled={movingBusy} onClick={() => setMoving(null)}>Cancel</Button>
+                  </div>
+                </div>
+              )}
             </li>
-          ))}
+            );
+          })}
         </ol>
       ) : !loading ? (
         <p className="mt-1.5 text-xs text-gray-500 dark:text-slate-400">Nobody has this role yet.</p>

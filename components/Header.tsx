@@ -111,6 +111,9 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
   // Plan upgrade and add-on purchase need Subscription & Billing Access
   // (Upgrade Plan) — same as the Current Plan page and the add-on API (2026-11-10).
   const canBuyForPlan = isTenantAdmin || hasPermission('canUpgradePlan');
+  // Plan / trial expiry notices go to the owner + users who can open Current Plan
+  // (backend check-status uses the same rule), so they may trigger the check too.
+  const canCheckPlanStatus = isTenantAdmin || hasPermissionCode('current_plan:read');
   const BUY_BLOCKED_MESSAGE = "Your role can't upgrade the plan or buy add-ons. Ask the account owner or a Billing Manager.";
   const { theme: storedTheme, setTheme } = useTheme();
   // The saved theme only exists in the browser; until mount, render as Light so
@@ -414,8 +417,8 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
       return;
     }
     setUnreadCount(prev => prev + 1);
-    // Dispatch event to trigger refresh if panel is open
-    window.dispatchEvent(new CustomEvent('wsNotificationReceived'));
+    // Dispatch event to trigger refresh if panel is open (the Notifications page listens too)
+    window.dispatchEvent(new CustomEvent('wsNotificationReceived', { detail: notification }));
   }, [fetchChatUnread, router]);
 
   // Handle count update from WebSocket - stable callback. The pushed count
@@ -544,14 +547,15 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
     });
   }, [user, quotaData, fetchNotificationCount]);
 
-  // Status notifications: Check expiry, quota exhausted, quota low on every quota
-  // refresh (fetchQuotaStatus, plan change, WebSocket), so a quota that runs low
-  // mid-session is notified without a re-login. The endpoint is idempotent; the
-  // last-payload key only skips re-sending an unchanged status.
+  // Status notifications: plan / trial expiry, checked on every quota refresh
+  // (fetchQuotaStatus, plan change, WebSocket). Owner + Current Plan viewers only —
+  // the backend ignores anyone else, and unit low / used-up notices come from the backend's
+  // unit alerts. The endpoint is idempotent; the last-payload key only skips
+  // re-sending an unchanged status.
   const lastStatusCheckKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!user || !quotaData) return;
+    if (!user || !quotaData || !canCheckPlanStatus) return;
     if (!['active', 'trial', 'expired'].includes(quotaData.subscription_status || '')) return;
 
     // Build quota payload from quotaData
@@ -595,7 +599,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
         fetchNotificationCount();
       }
     });
-  }, [user, quotaData, fetchNotificationCount]);
+  }, [user, quotaData, canCheckPlanStatus, fetchNotificationCount]);
 
   // Fallback polling: Only when WebSocket is not connected
   useEffect(() => {
@@ -641,6 +645,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
         prev.map(n => n.id === notificationId ? { ...n, is_read: true } : n)
       );
       setUnreadCount(prev => Math.max(0, prev - 1));
+      window.dispatchEvent(new CustomEvent('tf:notifications-read', { detail: { ids: [notificationId] } }));
     } catch (error) {
       console.error('Error marking notification as read:', error);
     }
@@ -648,9 +653,11 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
 
   const handleMarkAllAsRead = async () => {
     try {
-      await notificationService.markAllAsRead();
+      // The bell hides chat rows, so it leaves them unread too.
+      await notificationService.markAllAsRead({ excludeChat: true });
       setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
       setUnreadCount(0);
+      window.dispatchEvent(new CustomEvent('tf:notifications-read', { detail: { all: true } }));
     } catch (error) {
       console.error('Error marking all as read:', error);
     }

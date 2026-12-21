@@ -28,6 +28,8 @@ export interface PerformanceReport {
   funnel: { stage: string; count: number; percentage: number; conversion: number | null }[];
   assessment_pass_rate: number | null;
   top_jobs: {
+    /** Job description id (older backends omit it). */
+    id?: string;
     title: string;
     scored: number;
     assessments: number;

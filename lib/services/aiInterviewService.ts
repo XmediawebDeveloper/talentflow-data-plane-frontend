@@ -1579,14 +1579,14 @@ export const aiInterviewService = {
    * this session, rather than the invitation row's single latest-value
    * columns (which get overwritten, e.g. a resend clears revoked_at).
    */
-  async getSessionTimeline(sessionId: string): Promise<Array<{
+  async getSessionTimeline(sessionId: string, attempt?: number): Promise<Array<{
     action: string;
     action_label: string;
     details: Record<string, any>;
     created_at: string | null;
   }>> {
     try {
-      const response = await api.get(`/ai-interview/session/${sessionId}/timeline`);
+      const response = await api.get(`/ai-interview/session/${sessionId}/timeline`, { params: attempt !== undefined ? { attempt } : undefined });
       return response.data;
     } catch (error) {
       throw new Error(handleApiError(error));

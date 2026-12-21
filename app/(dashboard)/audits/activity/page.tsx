@@ -39,6 +39,7 @@ import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useLi
 import {
   ERROR_ORIGIN_LABELS,
   ERROR_ORIGIN_COLORS,
+  MODULE_TYPE_LABELS,
   formatSessionDuration,
   type ErrorOrigin,
 } from '@/lib/types/auditSession';
@@ -56,9 +57,10 @@ import ListPagination from '@/components/ListPagination';
 import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
 import { ISSUE_PILL_HINTS } from '@/components/audit/issueHints';
 import { exportRows } from '@/lib/utils/exportUtils';
+import { readActivityLogFilters } from '@/lib/utils/activityLogLinks';
 
-// /audits/recent only takes a limit (no offset), so the latest entries are
-// fetched once and paged on the client.
+// The Live tab loads the latest FETCH_LIMIT events of the last 24 hours from
+// /audits (page 1) once, and pages them on the client.
 const FETCH_LIMIT = 100;
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
@@ -85,6 +87,8 @@ interface AuditLog {
   created_at: string;
   user_id?: string | null;
   user_agent?: string | null;
+  // Plain-words detail rows built by the backend (same as Full History's panel).
+  display_details?: { label: string; value: string }[];
 }
 
 interface GroupedLogs {
@@ -137,7 +141,7 @@ const ACTION_FILTERS: { id: ActionFilter; label: string; dot: string; countKey: 
   { id: 'all', label: 'All events', dot: 'bg-slate-400', countKey: 'all' },
   { id: 'system', label: 'System errors', dot: 'bg-red-500', countKey: 'system_errors' },
   { id: 'violations', label: 'Violations', dot: 'bg-purple-500', countKey: 'violations' },
-  { id: 'tenant', label: 'Tenant errors', dot: 'bg-amber-500', countKey: 'tenant_errors' },
+  { id: 'tenant', label: "Your team's errors", dot: 'bg-amber-500', countKey: 'tenant_errors' },
   { id: 'candidate', label: 'Candidate issues', dot: 'bg-sky-500', countKey: 'candidate' },
 ];
 
@@ -157,8 +161,19 @@ const entityHref = (type: string | null, id: string | null): string | null => {
 };
 
 const detailLabel = (key: string) => key.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
-const detailValue = (value: unknown): string =>
-  value === null || value === undefined ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+// Plain words, never raw JSON: lists joined, yes/no for flags, objects as "key: value" pairs.
+const detailValue = (value: unknown): string => {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.length ? value.map(detailValue).join(', ') : '—';
+  if (typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== null && v !== undefined && v !== '')
+      .map(([k, v]) => `${detailLabel(k)}: ${detailValue(v)}`)
+      .join(' · ') || '—';
+  }
+  return String(value);
+};
 
 /** Activity export columns (CSV / Excel); the viewer can untick any. */
 const ACTIVITY_EXPORT_COLUMNS = ['Date', 'Time', 'User', 'Email', 'Role', 'Action', 'Entity type', 'Entity ID', 'IP address', 'Details'];
@@ -166,6 +181,9 @@ const exportCell = (value: unknown) => (value === null || value === undefined ? 
 
 export default function ActivityLogsPage() {
   const [activeTab, setActiveTab] = useState<ActivityTab>('audit');
+  // Opened from a filtered link (?user=…, ?search=…): stay on Full History, which
+  // applies those filters (it reads them first and clears them from the URL).
+  const [fromFilterLink] = useState(() => typeof window !== 'undefined' && readActivityLogFilters(window.location.search) !== null);
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -209,17 +227,19 @@ export default function ActivityLogsPage() {
   const [issueCounts, setIssueCounts] = useState<Record<string, number>>({});
   const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
+  // "How Activity Logs work" panel: closed by default, opened from its header.
 
   // Persist the tab, search, action filter, page/page size and the scroll position so returning to this
   // page (browser back / remount) lands the user where they left off. The
   // active tab swaps between the embedded Audit Trail and the Activity timeline,
   // which changes the page height drastically — re-detect the scroller on it.
-  const rootRef = useScrollRestoration<HTMLElement>('audits-activity', !loading, [activeTab]);
+  // Full History never loads the Live feed, so it is ready straight away there.
+  const rootRef = useScrollRestoration<HTMLElement>('audits-activity', activeTab === 'audit' || !loading, [activeTab]);
   useListStatePersistence(
     'audits-activity',
     { activeTab, page, pageSize, search, actionFilter },
     (s) => {
-      if (s.activeTab === 'activity' || s.activeTab === 'audit') setActiveTab(s.activeTab);
+      if (!fromFilterLink && (s.activeTab === 'activity' || s.activeTab === 'audit')) setActiveTab(s.activeTab);
       if (typeof s.page === 'number') setPage(s.page);
       if (typeof s.pageSize === 'number') setPageSize(s.pageSize);
       if (typeof s.search === 'string') setSearch(s.search);
@@ -314,9 +334,12 @@ export default function ActivityLogsPage() {
     }
   }, [actionFilter, searchTerm]); // eslint-disable-line react-hooks/exhaustive-deps -- isScrolledDown reads refs only
 
+  // Load the Live feed only while its tab is open (it used to load on every
+  // visit, even with Full History showing).
   useEffect(() => {
+    if (activeTab !== 'activity') return;
     fetchRecentActivity();
-  }, [fetchRecentActivity]);
+  }, [activeTab, fetchRecentActivity]);
 
   // Live: refresh every 30 s while this tab is shown and the browser tab is visible.
   useEffect(() => {
@@ -512,7 +535,7 @@ export default function ActivityLogsPage() {
               </Tooltip>
             </>
           )}
-          <div role="tablist" aria-label="Activity tabs" className="relative inline-flex w-full sm:w-64 shrink-0 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-800/50 p-1">
+          <div role="tablist" aria-label="Activity tabs" className="relative inline-flex w-full sm:w-[22rem] shrink-0 rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-100 dark:bg-slate-800/50 p-1">
             <span
               aria-hidden
               className={`max-md:hidden absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-white dark:bg-slate-900 shadow-sm ring-1 ring-black/[0.03] dark:ring-white/[0.04] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
@@ -520,9 +543,10 @@ export default function ActivityLogsPage() {
               }`}
             />
             {([
+              // Short labels on phones so both fit side by side at 320px.
               { id: 'audit', label: 'Audit Log' },
               { id: 'activity', label: 'Activity Log' },
-            ] as { id: ActivityTab; label: string }[]).map((tab) => {
+            ] as { id: ActivityTab; label: string; short: string }[]).map((tab) => {
               const isActive = tab.id === activeTab;
               return (
                 <button
@@ -535,7 +559,8 @@ export default function ActivityLogsPage() {
                     isActive ? 'text-brand-blue' : 'text-gray-600 dark:text-slate-400 hover:text-brand-blue'
                   }`}
                 >
-                  {tab.label}
+                  <span className="sm:hidden" aria-hidden>{tab.short}</span>
+                  <span className="max-sm:sr-only">{tab.label}</span>
                 </button>
               );
             })}
@@ -544,10 +569,12 @@ export default function ActivityLogsPage() {
         </div>
 
 
-        {/* Audit Log tab — embeds the Audit Trail page; strips its breadcrumb,
+
+        {/* Full History tab — embeds the Audit Trail page; strips its breadcrumb,
             hero banner, outer chrome, and shadow wrapper so the content lines
             up seamlessly. */}
         {activeTab === 'audit' && (
+          <>
           <section
             className="mb-5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300 motion-safe:ease-out
               [&_[data-slot=breadcrumb]]:hidden
@@ -569,6 +596,7 @@ export default function ActivityLogsPage() {
           >
             <AuditTrailPage />
           </section>
+          </>
         )}
 
         {activeTab === 'activity' && (
@@ -884,11 +912,14 @@ export default function ActivityLogsPage() {
         const href = entityHref(l.entity_type, l.entity_id);
         const rows: [string, string][] = [
           ...(l.user_email ? [['Email', l.user_email] as [string, string]] : []),
-          ...(l.module_type ? [['Module', l.module_type.replace(/_/g, ' ')] as [string, string]] : []),
+          ...(l.module_type ? [['Module', MODULE_TYPE_LABELS[l.module_type] || l.module_type.replace(/_/g, ' ')] as [string, string]] : []),
           ...(l.entity_type ? [['Record type', l.entity_type.replace(/_/g, ' ')] as [string, string]] : []),
           ...(l.entity_id ? [['Record ID', l.entity_id] as [string, string]] : []),
           ...(l.error_code ? [['Error code', l.error_code] as [string, string]] : []),
-          ...Object.entries(l.details || {}).map(([k, v]) => [detailLabel(k), detailValue(v)] as [string, string]),
+          // The backend's plain-words rows when it sent them (as in Full History), else readable key/values.
+          ...(l.display_details
+            ? l.display_details.map((r) => [r.label, r.value] as [string, string])
+            : Object.entries(l.details || {}).map(([k, v]) => [detailLabel(k), detailValue(v)] as [string, string])),
         ];
         return (
           <AuditLogSidePanel
@@ -918,7 +949,7 @@ export default function ActivityLogsPage() {
           >
             <PanelSection id="details" title="Details" icon={FileText}>
               <PanelRows>
-                {rows.length ? rows.map(([k, v]) => <PanelRow key={k} label={k}>{v}</PanelRow>) : <PanelRow label="Details">—</PanelRow>}
+                {rows.length ? rows.map(([k, v], i) => <PanelRow key={`${k}-${i}`} label={k}>{v}</PanelRow>) : <PanelRow label="Details">—</PanelRow>}
               </PanelRows>
             </PanelSection>
           </AuditLogSidePanel>

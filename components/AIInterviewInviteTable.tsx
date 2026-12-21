@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionIdOfRow, attemptIndexOfRow } from '@/components/ai-interview/AttemptTag';
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { Fragment, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
@@ -327,8 +328,10 @@ const TIMELINE_EVENT_DESCRIPTION: Record<string, string> = {
 /** View History on the Job Details AI Interview Result tab: the session's
  *  whole audit trail (the "View full history" modal's source), oldest first. */
 export const loadInterviewHistory = async (inv: any): Promise<TimelineHistoryRow[]> => {
-  // An earlier attempt's row has no audit trail of its own: its history is built from the row's own dates.
-  const logs = inv.is_previous_attempt ? [] : await aiInterviewService.getSessionTimeline(inv.id);
+  // An earlier attempt's trail is the session's audit rows up to the Re-share that replaced it.
+  const logs = inv.is_previous_attempt
+    ? await aiInterviewService.getSessionTimeline(sessionIdOfRow(inv), attemptIndexOfRow(inv) ?? undefined)
+    : await aiInterviewService.getSessionTimeline(inv.id);
   return collapseRepeatedSystemChecks(buildFullTimeline(inv, logs)).map((entry) => ({
     ...entry,
     isStatus: TIMELINE_STATUS_LABELS.has(entry.label),
@@ -937,6 +940,25 @@ export default function AIInterviewInviteTable({
        a Partial Evaluation. In Progress / Invited have nothing to show yet. */
     if (onViewDetails && hasResultToOpen(inv)) {
       actions.push({ key: 'view', label: 'View Results', Icon: Eye, run: () => onViewDetails(inv), iconClassName: 'text-menu-icon-view' });
+    }
+    // A re-shared candidate's replaced attempts: open the latest one that was finished.
+    if (onViewDetails && !inv.is_previous_attempt && Number(inv.reshare_count || 0) > 0) {
+      actions.push({
+        key: 'view-previous',
+        label: 'View Previous Results',
+        Icon: History,
+        run: async () => {
+          try {
+            const res = await aiInterviewService.getPreviousAttempts(inv.id);
+            const done = [...res.attempts].reverse().find((a) => a.status === 'completed' || a.status === 'terminated');
+            if (!done) { toast.info('No earlier attempt result is available for this candidate'); return; }
+            onViewDetails({ ...inv, id: `${inv.id}:${done.index}`, session_id: inv.id, is_previous_attempt: true, attempt_index: done.index, attempt_number: done.attempt_number });
+          } catch (e) {
+            showReshareErrorToast(e, "Couldn't load the earlier results");
+          }
+        },
+        iconClassName: 'text-menu-icon-view',
+      });
     }
     /* View Resume — only for candidates invited from a resume ("Via Resume");
        a direct-email invite has no resume behind it. Any status: the resume is

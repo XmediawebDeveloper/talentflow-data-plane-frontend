@@ -117,6 +117,9 @@ export interface ResumeActivityTalentMatch {
 
 export interface ResumeActivityAssessment {
   id: string;
+  reshare_count?: number;
+  attempt_number?: number | null;
+  is_previous_attempt?: boolean;
   assessment_id: string | null;
   assessment_title: string | null;
   assessment_deleted: boolean;

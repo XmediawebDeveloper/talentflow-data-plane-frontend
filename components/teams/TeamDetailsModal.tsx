@@ -9,6 +9,7 @@ import NameAvatar from '@/components/ui/name-avatar';
 import { TeamUnitsSummary, LeadDeactivatedBadge, formatTeamDateTime, type TeamUnits } from './TeamCard';
 import { TEAM_HELP, TeamInfoTip, inactiveMemberCount, inactiveSuffix } from './teamHelpText';
 import { IconButton } from '@/components/ui/icon-button';
+import LastActive from './LastActive';
 
 /** The member list gets a search box from this many members. */
 const MEMBER_SEARCH_FROM = 8;
@@ -42,6 +43,9 @@ interface TeamDetailsModalProps {
   onRemoveMember?: (memberId: string) => Promise<void> | void;
   /** Admin only: clears a deactivated lead. Omit to hide the action. */
   onClearLead?: () => Promise<void> | void;
+  /** User id → last sign-in (null = never). Omit / null to leave the line out;
+   *  a member not in the map (e.g. deactivated) gets no line. */
+  lastLoginById?: Map<string, string | null> | null;
 }
 
 export default function TeamDetailsModal({
@@ -58,6 +62,7 @@ export default function TeamDetailsModal({
   createdByName,
   onRemoveMember,
   onClearLead,
+  lastLoginById,
   unitsPeriod = 'last 30 days',
 }: TeamDetailsModalProps) {
   // Two-step remove: first click arms "Confirm", second click removes.
@@ -271,6 +276,9 @@ export default function TeamDetailsModal({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-gray-900 dark:text-slate-50">{member.name}</p>
                       <p className="truncate text-xs text-gray-500 dark:text-slate-400">{member.email}</p>
+                      {lastLoginById?.has(member.id) && (
+                        <p className="truncate"><LastActive inline at={lastLoginById.get(member.id) ?? null} /></p>
+                      )}
                     </div>
                     {/* Badges take at most half the row (wrapping, the role
                         cut with its full text on hover): a long role

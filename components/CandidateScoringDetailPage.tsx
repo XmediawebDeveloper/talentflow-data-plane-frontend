@@ -3112,21 +3112,6 @@ Best regards`);
                     )}
                   </div>
 
-                  {/* JD22 - Additional Details. Above the recruiter-side pair and full
-                      width: this is job information the candidate also sees, not an
-                      internal annotation. Only rendered when it was filled in. */}
-                  {jdDetails.additional_details && (
-                    <div className="bg-gray-50 border border-gray-300 rounded-xl p-4">
-                      <div className="flex items-center gap-2 mb-3">
-                        <h4 className="tf-row-title">Additional Details</h4>
-                        <span className="text-xs text-success bg-success-subtle border border-success-line px-2 py-0.5 rounded">
-                          Visible to candidates
-                        </span>
-                      </div>
-                      <p className="tf-body-secondary whitespace-pre-wrap"><LinkifiedText text={jdDetails.additional_details} /></p>
-                    </div>
-                  )}
-
                   <div className={`grid ${jdDetails.assessment_guidance ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'} gap-4`}>
                     <div className="bg-gray-50 border border-gray-300 rounded-xl p-4">
                       <h4 className="tf-row-title mb-3">Internal Recruiter Notes</h4>
@@ -3182,6 +3167,7 @@ Best regards`);
                       overqualifiedNoNote: 'Experience more than 3 years above the maximum fails Experience',
                     }}
                     aiExtracted={jdDetails.creation_method === 'ai_generated'}
+                    additionalDetails={jdDetails.additional_details}
                     defaultOpen
                   />
                 </>

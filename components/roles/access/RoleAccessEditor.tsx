@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { AlertTriangle, Check, Info, Search, Undo2 } from 'lucide-react';
-import { getMainPermission, getPermissionParts } from '@/lib/constants/permissionCategories';
+import { getMainPermission, getPermissionLabel, getPermissionParts } from '@/lib/constants/permissionCategories';
 import {
   ALWAYS_ON,
   SHOWN_MODULES,
@@ -13,6 +13,7 @@ import {
   describeModule,
   isHostOn,
   isUpgrade,
+  moduleCodes,
   PICKABLE_LEVELS,
   LEVEL_NAMES,
   moduleName,
@@ -28,6 +29,9 @@ import {
 } from '@/lib/permissions/moduleLevels';
 import { AccessLevelKey, ModuleIcon } from './AccessDots';
 import { Tooltip } from '@/components/ui/tooltip';
+import { Badge } from '@/components/ui/badge';
+import { RolePlainSummary } from './RoleAccessSummary';
+import { DANGER_TEXT, areaDangerKinds, dangerKinds } from '@/lib/permissions/roleInsights';
 
 interface Notice { kind: 'up' | 'down' | 'neutral'; text: React.ReactNode; snapshot?: Set<string> }
 
@@ -148,7 +152,16 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
     });
   };
 
-  const moduleRow = (m: AccessModule) => {
+  const matchLabel = (m: AccessModule, c: string) => {
+    const entry = m.entries.find((e) => e.code === c);
+    return entry ? `${shortLabel(c)} on ${moduleName(entry.host)}` : shortLabel(c);
+  };
+  /** Permissions in `m` whose name (or sensitive kind) contains the search text. */
+  const permissionMatches = (m: AccessModule, q: string) =>
+    moduleCodes(m).filter((c) => !ALWAYS_ON.has(c)
+      && `${matchLabel(m, c)} ${getPermissionLabel(c)} ${dangerKinds(c).map((k) => `${DANGER_TEXT[k].label} sensitive`).join(' ')}`.toLowerCase().includes(q));
+
+  const moduleRow = (m: AccessModule, matches: string[] = []) => {
     const d = describeModule(codes, m);
     const level = d.base;
     const adjusted = d.distance > 0;
@@ -165,14 +178,14 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
     const alsoGives = level === 'none'
       ? Array.from(new Set([...moduleNeeds(m).map((n) => n.name), ...(NEEDS_FULL[m.id] ?? []).map((id) => MODULE_BY_ID[id]?.name ?? id)]))
       : [];
-    // View only is pickable where the area has its own View codes (the same
-    // codes the system Viewer role uses); otherwise only Access / No access.
-    // (My Resumes' View code is set by the server, so it has no view-only level.)
-    const viewPickable = !m.always && m.view.some((c) => !ALWAYS_ON.has(c));
+    // Custom roles are Access / No access only (decision 2026-11-06, reaffirmed
+    // 2026-12-19): Partial (view only) is never offered. A role that already has
+    // an area at Partial still shows that state; it just can't be picked here.
+    const viewPickable = false;
     const levels: AccessLevel[] = viewPickable ? ['none', 'view', 'full'] : PICKABLE_LEVELS;
     let can: React.ReactNode;
     if (level === 'view') {
-      can = <span className="font-medium text-gray-700 dark:text-slate-300">{LEVEL_NAMES.view} (view only) · {m.can.view}</span>;
+      can = <span className="font-medium text-gray-700 dark:text-slate-300">{LEVEL_NAMES.view} · choose {LEVEL_NAMES.full} or {LEVEL_NAMES.none}, or leave it as it is</span>;
     } else if (!adjusted) can = m.about;
     else if (level === 'full') {
       can = (
@@ -211,6 +224,10 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
     const needs = missingFullNeeds(codes, m).map((o) => o.name).join(' and ');
     // Switched on automatically: the names of the areas that needed it.
     const autoBy = (auto[m.id] ?? []).map((id) => MODULE_BY_ID[id]?.name).filter((n): n is string => !!n);
+    // Sensitive powers this area can give (badge always; the reason once it has access).
+    const danger = areaDangerKinds(m.id);
+    const dangerOn = danger.filter((k) => moduleCodes(m).some((c) => codes.has(c) && dangerKinds(c).includes(k)));
+    const dangerTip = danger.map((k) => `${DANGER_TEXT[k].label}: ${DANGER_TEXT[k].why}`).join(' ');
     return (
       <div key={m.id} className="border-b border-gray-100 px-4 py-3.5 last:border-b-0 dark:border-slate-800">
         <div className="flex items-center gap-3 max-md:flex-wrap">
@@ -238,6 +255,13 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
                 </Tooltip>
               )}
               {m.always && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500 dark:bg-slate-800 dark:text-slate-400">Always on</span>}
+              {danger.length > 0 && (
+                <Tooltip content={dangerTip}>
+                  <Badge variant="warning" tabIndex={0} aria-label={`Sensitive: ${dangerTip}`}>
+                    <AlertTriangle aria-hidden />Sensitive
+                  </Badge>
+                </Tooltip>
+              )}
             </div>
             <div className="text-[13px] text-gray-500 dark:text-slate-400">{can}</div>
           </div>
@@ -257,14 +281,40 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
             {levels.map(levelButton)}
           </div>
         </div>
-        {!viewPickable && !m.always && (
-          <div className="ml-[46px] mt-1.5 tf-micro-hint">View-only access isn&apos;t available for this area.</div>
+        {dangerOn.length > 0 && (
+          <div className="ml-[46px] mt-1.5 flex items-start gap-1.5 text-[12.5px] text-warning-strong">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span>{dangerOn.map((k) => DANGER_TEXT[k].why).join(' ')}</span>
+          </div>
         )}
-        {ownMissing.length > 0 && (
+        {matches.length > 0 && (
+          <div className="ml-[46px] mt-2.5 flex items-start gap-2.5 max-md:flex-col max-md:gap-1">
+            <span className="min-w-[86px] pt-px text-[12.5px] text-gray-500 dark:text-slate-400">Matches</span>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {matches.map((c) => {
+                // Only areas at Access can switch one permission on or off here;
+                // Partial and No access areas show the state only.
+                const editable = level === 'full' && !ALWAYS_ON.has(c);
+                const on = codes.has(c);
+                return (
+                  <Chip
+                    key={c}
+                    state={editable ? (on ? 'on' : 'off') : on ? 'home' : 'na'}
+                    label={matchLabel(m, c)}
+                    note={dangerKinds(c).length ? 'Sensitive' : undefined}
+                    title={editable ? (on ? 'Untick to turn it off' : 'Tick to turn it on') : level === 'full' ? undefined : `Give ${m.name} ${LEVEL_NAMES.full} to change this`}
+                    onClick={editable ? () => toggleOne(c) : undefined}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {ownMissing.some((c) => !matches.includes(c)) && (
           <div className="ml-[46px] mt-2.5 flex items-start gap-2.5 max-md:flex-col max-md:gap-1">
             <span className="min-w-[86px] pt-px text-[12.5px] text-gray-500 dark:text-slate-400">Turned off</span>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {ownMissing.map((c) => <Chip key={c} state="off" label={missingLabel(c)} title="Tick to turn it back on" onClick={() => toggleOne(c)} />)}
+              {ownMissing.filter((c) => !matches.includes(c)).map((c) => <Chip key={c} state="off" label={missingLabel(c)} title="Tick to turn it back on" onClick={() => toggleOne(c)} />)}
             </div>
           </div>
         )}
@@ -321,10 +371,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
         const admin = ['user_management', 'subscription_billing', 'settings'].filter(has);
         return (
           <>
-            <p className="mb-2 text-[13px] text-gray-600 dark:text-slate-300">
-              <b className="font-semibold text-gray-900 dark:text-slate-100">People with this role will see:</b>{' '}
-              {on.length ? listText(on.map((m) => m.name)) : 'only the dashboard and support'}
-            </p>
+            <RolePlainSummary codes={codes} className="mb-3" />
             {admin.length >= 2 && (
               <div className="mb-3 flex items-start gap-2 rounded-xl bg-warning-subtle px-3.5 py-2.5 text-[13px] text-warning-strong">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -337,7 +384,7 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden="true" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find an area" aria-label="Find an area" className="tf-input pl-9" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find an area or permission, e.g. delete" aria-label="Find an area or permission" className="tf-input pl-9" />
         </div>
         <label className="tf-choice">
           <input type="checkbox" className="tf-checkbox" checked={onlyOn} onChange={(e) => setOnlyOn(e.target.checked)} />
@@ -361,17 +408,24 @@ export default function RoleAccessEditor({ codes, onChange, auto = {}, onAutoCha
       )}
       {(() => {
         const q = query.trim().toLowerCase();
-        const show = (m: AccessModule) => (!q || `${m.name} ${m.about ?? ''}`.toLowerCase().includes(q)) && (!onlyOn || describeModule(codes, m).base !== 'none');
+        // An area shows when its name matches, or any of its permissions does
+        // (e.g. "delete" lists every Delete across areas, under "Matches").
+        const matchesOf = (m: AccessModule) => (q ? permissionMatches(m, q) : []);
+        const show = (m: AccessModule) => (!q || `${m.name} ${m.about ?? ''}`.toLowerCase().includes(q) || matchesOf(m).length > 0) && (!onlyOn || describeModule(codes, m).base !== 'none');
         const groups = MODULE_GROUPS.filter((g) => SHOWN_MODULES.some((m) => m.group === g && show(m)));
-        if (!groups.length) return <p className="mb-4 rounded-xl border border-dashed border-gray-200 px-4 py-6 text-center text-[13px] text-gray-500 dark:border-slate-700 dark:text-slate-400">No areas match.</p>;
-        return groups.map((group) => (
+        const total = q ? SHOWN_MODULES.filter(show).reduce((n, m) => n + matchesOf(m).length, 0) : 0;
+        if (!groups.length) return <p className="mb-4 rounded-xl border border-dashed border-gray-200 px-4 py-6 text-center text-[13px] text-gray-500 dark:border-slate-700 dark:text-slate-400">No areas or permissions match &ldquo;{query.trim()}&rdquo;.</p>;
+        return (<>
+          {q && <p className="mb-2 text-[12.5px] text-gray-500 dark:text-slate-400" role="status">{total ? `${total} matching permission${total === 1 ? '' : 's'} in ${SHOWN_MODULES.filter((m) => show(m) && matchesOf(m).length).length} area(s)` : 'Matching areas'}</p>}
+          {groups.map((group) => (
           <div key={group} className="mb-4">
             <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">{group}</div>
             <div className="rounded-xl border border-gray-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-              {SHOWN_MODULES.filter((m) => m.group === group && show(m)).map(moduleRow)}
+              {SHOWN_MODULES.filter((m) => m.group === group && show(m)).map((m) => moduleRow(m, matchesOf(m)))}
             </div>
           </div>
-        ));
+          ))}
+        </>);
       })()}
     </div>
   );

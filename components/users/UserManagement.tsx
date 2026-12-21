@@ -3,6 +3,7 @@
 import { PageHeader } from '@/components/ui/page-header';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { ArrowLeft,
   Search,
   Plus,
@@ -30,6 +31,8 @@ import { ArrowLeft,
   MoreVertical,
   Download,
   Users,
+  ChevronDown,
+  Activity,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
@@ -65,10 +68,15 @@ import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard } from '@/components/ui/mobile-record-card';
 import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFormatModal';
 import { exportRows } from '@/lib/utils/exportUtils';
+import { activityLogsHref } from '@/lib/utils/activityLogLinks';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MENU_ITEM_SCALE_CLASS, MENU_ITEM_LIGHT_HIGHLIGHT_CLASS, MENU_PANEL_BORDER_CLASS } from '@/lib/constants/menuAnimation';
 import { useTableSort, sortRows, ariaSort, SortableHeader, ClearSortChip } from '@/components/ui/sortable-header';
-import RoleAccessSummary from '@/components/roles/access/RoleAccessSummary';
+import RoleAccessSummary, { RolePlainSummary } from '@/components/roles/access/RoleAccessSummary';
+import { plainSummary, joinList } from '@/lib/permissions/roleInsights';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { useIsMobile } from '@/components/ui/use-mobile';
+import { IllustratedEmptyState, IconTileIllustration } from '@/components/ui/illustrated-empty-state';
 import { getPermissionLabel } from '@/lib/constants/permissionCategories';
 import RoleEditorModal, { roleCodes } from '@/components/roles/access/RoleEditorModal';
 import { AccessInline, AccessLegend } from '@/components/roles/access/AccessDots';
@@ -119,8 +127,8 @@ const CUSTOM_ROLE_BADGE = 'bg-white text-gray-700 ring-gray-300 dark:bg-transpar
 // Get role label - use RBAC name or fallback to defaults
 type UserSortKey = 'id' | 'user' | 'role' | 'status' | 'created' | 'lastLogin';
 
-/** "just now" / "5 minutes ago" / "3 days ago" for the last 30 days; null when
- *  older (or unparseable) so the caller shows the full date instead. */
+/** "just now" / "5 minutes ago" / "3 days ago" / "2 months ago" / "1 year ago";
+ *  null only when unparseable (the caller then shows the full date). */
 const relativeTimeFromNow = (iso: string): string | null => {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return null;
@@ -131,7 +139,14 @@ const relativeTimeFromNow = (iso: string): string | null => {
     [3600, 'hour'],
     [86400, 'day'],
   ];
-  if (seconds >= 30 * 86400) return null;
+  if (seconds >= 365 * 86400) {
+    const n = Math.floor(seconds / (365 * 86400));
+    return `${n} year${n === 1 ? '' : 's'} ago`;
+  }
+  if (seconds >= 30 * 86400) {
+    const n = Math.floor(seconds / (30 * 86400));
+    return `${n} month${n === 1 ? '' : 's'} ago`;
+  }
   for (let i = units.length - 1; i >= 0; i--) {
     const [size, name] = units[i];
     if (seconds >= size) {
@@ -170,7 +185,16 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1
 const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Columns offered in the Users export (CSV / Excel); the user can untick any. */
-const USER_EXPORT_HEADERS = ['User ID', 'Name', 'Email', 'Role', 'Role type', 'Status', 'Created', 'Last sign-in'];
+const USER_EXPORT_HEADERS = ['User ID', 'Name', 'Email', 'Role', 'Role type', 'Status', 'Last active', 'Created'];
+
+/** "Last active" filter, over last_login (the last sign-in). */
+type LastActiveFilter = 'any' | 'recent' | 'stale' | 'never';
+const LAST_ACTIVE_LABELS: Record<LastActiveFilter, string> = {
+  any: 'Any time',
+  recent: 'Active in last 30 days',
+  stale: 'Not active 30+ days',
+  never: 'Never signed in',
+};
 
 /* POST /users/sync (seat-count reconcile with the Admin API) used to run on
    every mount of this page. It now runs at most once per USER_SYNC_INTERVAL_MS
@@ -250,7 +274,12 @@ export default function UserManagement() {
   // clicking a stat card re-filters it. `statusFilter` carries the card that was
   // clicked so the list is pre-filtered.
   const [pageView, setPageView] = useState<'cards' | 'list'>('list');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'invited' | 'dormant'>('all');
+  // 'active' = active and has signed in; 'invited' = active, never signed in; 'inactive' = deactivated.
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'invited'>('all');
+  const [lastActiveFilter, setLastActiveFilter] = useState<LastActiveFilter>('any');
+  // "How User Management works" panel: closed by default.
+  const [guideOpen, setGuideOpen] = useState(false);
+  const isPhoneSheet = useIsMobile();
   // Role filter (client-side, over the already-loaded users). 'all' or a role code (lowercase).
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [roleTypeFilter, setRoleTypeFilter] = useState<'all' | 'system' | 'custom'>('all');
@@ -410,7 +439,7 @@ export default function UserManagement() {
   const rootRef = useScrollRestoration<HTMLDivElement>('org-user-management', !isLoading, [pageView]);
   const listStateRestored = useListStatePersistence(
     'org-user-management',
-    { searchQuery, itemsPerPage, statusFilter, roleFilter, roleTypeFilter, currentPage, pageView, sortKey: userSort.sortKey, sortDir: userSort.sortDir },
+    { searchQuery, itemsPerPage, statusFilter, roleFilter, roleTypeFilter, lastActiveFilter, currentPage, pageView, sortKey: userSort.sortKey, sortDir: userSort.sortDir },
     (s) => {
       // The status filter (stat card) is restored too, so coming back lands on
       // the list exactly as left. A ?roleFilter= link wins over the saved filters.
@@ -422,7 +451,10 @@ export default function UserManagement() {
         userSort.setSort?.(s.sortKey, s.sortDir === 'desc' ? 'desc' : 'asc');
       }
       if (roleLinkApplied) return;
-      if (s.statusFilter === 'all' || s.statusFilter === 'active' || s.statusFilter === 'inactive' || s.statusFilter === 'invited' || s.statusFilter === 'dormant') setStatusFilter(s.statusFilter);
+      if (s.statusFilter === 'all' || s.statusFilter === 'active' || s.statusFilter === 'inactive' || s.statusFilter === 'invited') setStatusFilter(s.statusFilter);
+      // The old "No sign-in 30+ days" tab is now the Last active filter.
+      if ((s.statusFilter as string) === 'dormant') setLastActiveFilter('stale');
+      if (s.lastActiveFilter === 'any' || s.lastActiveFilter === 'recent' || s.lastActiveFilter === 'stale' || s.lastActiveFilter === 'never') setLastActiveFilter(s.lastActiveFilter);
       if (typeof s.roleFilter === 'string') setRoleFilter(s.roleFilter);
       if (s.roleTypeFilter === 'all' || s.roleTypeFilter === 'system' || s.roleTypeFilter === 'custom') setRoleTypeFilter(s.roleTypeFilter);
       if (typeof s.currentPage === 'number' && s.currentPage >= 1) setCurrentPage(s.currentPage);
@@ -645,17 +677,22 @@ export default function UserManagement() {
     }
   };
 
-  // Active, but no sign-in for 30+ days (or never) — the accounts to review.
-  const DORMANT_MS = 30 * 86400 * 1000;
-  // Taken once when the page opens — render stays pure (no Date.now() per render).
+  // "Last active" filter window: 30 days, measured from when the page opened —
+  // render stays pure (no Date.now() per render).
+  const STALE_MS = 30 * 86400 * 1000;
   const [openedAt] = useState(() => Date.now());
-  const isDormant = (u: { is_active: boolean; last_login?: string | null }) =>
-    u.is_active && (!u.last_login || openedAt - new Date(u.last_login).getTime() > DORMANT_MS);
-  const dormantUsersCount = users.filter(isDormant).length;
+  const matchesLastActive = (u: { last_login?: string | null }, f: LastActiveFilter) => {
+    if (f === 'any') return true;
+    if (!u.last_login) return f === 'never';
+    const age = openedAt - new Date(u.last_login).getTime();
+    return f === 'recent' ? age <= STALE_MS : f === 'stale' ? age > STALE_MS : false;
+  };
   // Invited, not joined yet: active but has never signed in. (The list API has no
   // invitation status / must_reset_password field, so "never signed in" is the signal.)
   const isInvited = (u: { is_active: boolean; last_login?: string | null }) => u.is_active && !u.last_login;
   const invitedUsersCount = users.filter(isInvited).length;
+  // Signed-in active users (Active tab) = all active minus the invited ones.
+  const signedInActiveCount = Math.max(0, activeUsersCount - invitedUsersCount);
   // Owner and yourself are never ticked for bulk actions.
   const isSelectable = (u: ApiUser) => (u.role || '').toLowerCase() !== 'tenant_admin' && u.id !== currentUserId;
 
@@ -667,16 +704,15 @@ export default function UserManagement() {
         .some(v => (v || '').toLowerCase().includes(q));
     const matchesStatus =
       statusFilter === 'all' ||
-      (statusFilter === 'active' && user.is_active) ||
+      (statusFilter === 'active' && user.is_active && !isInvited(user)) ||
       (statusFilter === 'inactive' && !user.is_active) ||
-      (statusFilter === 'invited' && isInvited(user)) ||
-      (statusFilter === 'dormant' && isDormant(user));
+      (statusFilter === 'invited' && isInvited(user));
     const matchesRole = roleFilter === 'all' || (user.role || '').toLowerCase() === roleFilter;
     const userRole = roleTypeFilter === 'all' ? undefined : roleOfUser(user);
     const matchesRoleType = roleTypeFilter === 'all'
       || (roleTypeFilter === 'system' && !!userRole?.is_system)
       || (roleTypeFilter === 'custom' && !!userRole && !userRole.is_system);
-    return matchesSearch && matchesStatus && matchesRole && matchesRoleType;
+    return matchesSearch && matchesStatus && matchesRole && matchesRoleType && matchesLastActive(user, lastActiveFilter);
   });
 
   // Role filter options — only roles that some loaded user actually has.
@@ -689,12 +725,13 @@ export default function UserManagement() {
   ).sort((a, b) => a[1].localeCompare(b[1]));
 
   // Anything narrowing the list (search, status pill, role) — drives "N of M" + Clear.
-  const isUserListNarrowed = searchQuery.trim() !== '' || statusFilter !== 'all' || roleFilter !== 'all' || roleTypeFilter !== 'all';
+  const isUserListNarrowed = searchQuery.trim() !== '' || statusFilter !== 'all' || roleFilter !== 'all' || roleTypeFilter !== 'all' || lastActiveFilter !== 'any';
   const clearUserFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
     setRoleFilter('all');
     setRoleTypeFilter('all');
+    setLastActiveFilter('any');
     userSort.clearSort?.();
     setCurrentPage(1);
   };
@@ -742,6 +779,24 @@ export default function UserManagement() {
       />
     ) : null;
 
+  // Last active filter (last sign-in), shown beside the role filters.
+  const renderLastActiveFilter = (className: string) => (
+    <FilterSelect
+      value={lastActiveFilter}
+      onChange={(v) => setLastActiveFilter(v as LastActiveFilter)}
+      ariaLabel="Filter by last active"
+      options={(Object.keys(LAST_ACTIVE_LABELS) as LastActiveFilter[]).map((k) => ({
+        value: k,
+        label: k === 'any' ? 'Last active: any' : `${LAST_ACTIVE_LABELS[k]} (${users.filter((u) => matchesLastActive(u, k)).length})`,
+      }))}
+      className={`h-9 data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 w-40 shrink-0 rounded-[6.6px] sm:rounded-[6.6px] px-2 sm:px-2 text-sm ${
+        lastActiveFilter === 'any'
+          ? 'border-gray-200 text-gray-700 dark:border-slate-700 dark:text-slate-300'
+          : 'border-brand-blue/40 text-brand-blue dark:border-brand-blue/40 dark:text-brand-blue'
+      } ${className}`}
+    />
+  );
+
   const sortedUsers = sortRows(filteredUsers, userSort.sortKey, userSort.sortDir, {
     id: (user) => user.user_display_id,
     user: (user) => user.name || user.email,
@@ -758,9 +813,9 @@ export default function UserManagement() {
       return [
         u.user_display_id || '', u.name || '', u.email || '', getRoleLabel(u.role, availableRoles),
         r ? (r.is_system ? 'System' : 'Custom') : '',
-        u.is_active ? 'Active' : 'Inactive',
+        !u.is_active ? 'Deactivated' : isInvited(u) ? 'Invited' : 'Active',
+        u.last_login ? formatIST(u.last_login) : 'Never signed in',
         u.created_at ? formatIST(u.created_at) : '',
-        u.last_login ? formatIST(u.last_login) : 'Never',
       ];
     });
     const keep = USER_EXPORT_HEADERS.map((h, i) => (!picked || picked.includes(h) ? i : -1)).filter((i) => i >= 0);
@@ -788,11 +843,11 @@ export default function UserManagement() {
         title={isInvited(user) ? 'Invited — has not signed in yet' : undefined}
       >
         {togglingUserIds.has(user.id) && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-        {!user.is_active ? 'Inactive' : isInvited(user) ? 'Invited' : 'Active'}
+        {!user.is_active ? 'Deactivated' : isInvited(user) ? 'Invited' : 'Active'}
       </Badge>
     ) : (
       <Badge variant={user.is_active ? 'success' : 'destructive'}>
-        {user.is_active ? 'Active' : 'Inactive'}
+        {user.is_active ? 'Active' : 'Deactivated'}
       </Badge>
     )
   );
@@ -901,16 +956,30 @@ export default function UserManagement() {
   /** Role pill; a system (built-in) role shows a lock — it can't be edited. */
   const renderRoleBadge = (user: (typeof users)[number], sizeClass: string) => {
     const label = getRoleLabel(user.role, availableRoles);
-    const isSystem = !!roleOfUser(user)?.is_system;
-    return (
+    const role = roleOfUser(user);
+    const isSystem = !!role?.is_system;
+    // Hover / keyboard focus: a short "Can / Cannot" summary of the role.
+    const summary = role ? plainSummary(codesOfRole(role)) : null;
+    const tip = (user.role || '').toLowerCase() === 'tenant_admin' ? (
+      <span className="block max-w-64 text-left">Account owner: can do everything.</span>
+    ) : summary ? (
+      <span className="block max-w-64 space-y-1 text-left">
+        <span className="block"><b className="font-semibold">Can:</b> {summary.can.length ? joinList(summary.can.slice(0, 4)) + (summary.can.length > 4 ? ` +${summary.can.length - 4} more` : '') : 'only see the dashboard and support'}</span>
+        <span className="block"><b className="font-semibold">Cannot:</b> {summary.cannot.length ? joinList(summary.cannot.slice(0, 3)) + (summary.cannot.length > 3 ? ` +${summary.cannot.length - 3} more` : '') : 'nothing is off limits'}</span>
+        {isSystem && <span className="block opacity-80">System role (can&apos;t be edited)</span>}
+      </span>
+    ) : null;
+    const badge = (
       <span
-        title={isSystem ? `${label} · System role (can't be edited)` : label}
-        className={`inline-flex items-center gap-1 align-middle font-semibold rounded-full ring-1 ring-inset ${sizeClass} ${getRoleBadgeColor(user.role, availableRoles)}`}
+        tabIndex={tip ? 0 : undefined}
+        aria-label={tip ? `Role: ${label}` : undefined}
+        className={`inline-flex max-w-full items-center gap-1 align-middle font-semibold rounded-full ring-1 ring-inset ${sizeClass} ${getRoleBadgeColor(user.role, availableRoles)}`}
       >
-        {isSystem && <Lock className="h-3 w-3 shrink-0" aria-label="System role" />}
+        {isSystem && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
         <span className="min-w-0 truncate">{label}</span>
       </span>
     );
+    return tip ? <Tooltip content={tip}>{badge}</Tooltip> : badge;
   };
 
   const toggleUserDetails = (id: string) => setExpandedUserId((cur) => (cur === id ? null : id));
@@ -956,7 +1025,7 @@ export default function UserManagement() {
 
   // Back to page 1 when search / role filters change — but not when the saved
   // ones are put back on return (see the hook).
-  useResetPageOnChange([searchQuery, roleFilter, roleTypeFilter], () => setCurrentPage(1), listStateRestored);
+  useResetPageOnChange([searchQuery, roleFilter, roleTypeFilter, lastActiveFilter], () => setCurrentPage(1), listStateRestored);
 
   const handleCreateUser = async (addAnother = false) => {
     const name = newUser.name.trim();
@@ -1031,13 +1100,22 @@ export default function UserManagement() {
         return;
       }
 
-      toast.success(`Invite sent to ${email}`, { description: 'They get an email with their sign-in details.' });
+      // invite_email_sent (newer backends): false = the user was added but the
+      // invite email failed. Older backends omit it — then "Invite sent" as before.
+      const createdUserData = await response.json().catch(() => ({}));
+      if (createdUserData?.invite_email_sent === false) {
+        toast.warning(`${name} was added, but the invite email to ${email} didn't send`, {
+          description: 'Use "Resend invite" from their row to try again.',
+          duration: 10000,
+        });
+      } else {
+        toast.success(`Invite sent to ${email}`, { description: 'They get an email with a sign-in link and a temporary password.' });
+      }
 
       // RBAC02 AC3: surface any dependency the backend force-enabled on top of
       // what was selected (e.g. granting Resume Scoring also enables Resume
       // Upload + Resume Database Access) — see handleUpdateUser for details.
       try {
-        const createdUserData = await response.json();
         if (Array.isArray(createdUserData.dependency_notices)) {
           createdUserData.dependency_notices.forEach((notice: string) => {
             toast.warning(notice);
@@ -1149,7 +1227,15 @@ export default function UserManagement() {
         showErrorToast({ ...errorData, status: response.status }, "Couldn't resend invite");
         return;
       }
-      toast.success(`Invite re-sent to ${user.email}`);
+      // email_sent (newer backends): false = the new password was set but the email failed.
+      const resent = await response.json().catch(() => ({}));
+      if (resent?.email_sent === false) {
+        showErrorToast(null, `Couldn't email the invite to ${user.email}`, {
+          description: 'The email service failed. Try again in a few minutes.',
+        });
+      } else {
+        toast.success(`Invite re-sent to ${user.email}`);
+      }
     } catch (error) {
       console.error('Error resending invite:', error);
       showErrorToast(error, "Couldn't resend invite");
@@ -1271,7 +1357,13 @@ export default function UserManagement() {
       confirmText: 'Resend',
       cancelText: 'Cancel',
     })) return;
-    await runBulk(targets, 'Sending invite', 're-invited', (u) => postUser(u, 'resend-welcome'));
+    // A 200 whose email failed (email_sent: false) counts as failed in the summary.
+    await runBulk(targets, 'Sending invite', 're-invited', async (u) => {
+      const res = await postUser(u, 'resend-welcome');
+      if (!res.ok) return res;
+      const data = await res.clone().json().catch(() => ({}));
+      return data?.email_sent === false ? new Response(null, { status: 502 }) : res;
+    });
   };
 
   // PUT /users/{id} with the role only (no name / email, so no verification code).
@@ -1965,6 +2057,139 @@ export default function UserManagement() {
       </div>
     );
   };
+  // Side panel actions: close the panel first (so confirm dialogs aren't stacked
+  // under it), then run the same handler as the row's ⋮ menu.
+  const runPanelAction = (kind: 'toggle' | 'resend' | 'edit') => {
+    const u = viewingUser;
+    if (!u) return;
+    setViewingUser(null);
+    if (kind === 'toggle') void handleToggleActive(u);
+    else if (kind === 'resend') void handleResendInvite(u);
+    else openEditModal(u);
+  };
+  // Body of the user details side panel (below).
+  const renderUserPanel = (viewingUser: ApiUser) => {
+            const role = roleOfUser(viewingUser);
+            const isOwner = (viewingUser.role || '').toLowerCase() === 'tenant_admin';
+            const isSelf = viewingUser.id === currentUserId;
+            const canAct = !isOwner && !isSelf;
+            const statusText = !viewingUser.is_active ? 'Deactivated' : isInvited(viewingUser) ? 'Invited' : 'Active';
+            return (
+              <>
+                <div className="border-b border-gray-100 px-5 pb-4 pt-5 pr-12 dark:border-slate-800">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <NameAvatar name={viewingUser.name} fallback={viewingUser.email} src={viewingUser.avatar_url} userId={viewingUser.id} size="lg" />
+                    <div className="min-w-0">
+                      <SheetTitle className="truncate text-base font-semibold text-gray-900 dark:text-slate-100" title={viewingUser.name || viewingUser.email}>
+                        {viewingUser.name || viewingUser.email}
+                      </SheetTitle>
+                      <SheetDescription className="truncate text-[13px] text-gray-500 dark:text-slate-400" title={viewingUser.email}>
+                        {viewingUser.email}
+                      </SheetDescription>
+                      {viewingUser.user_display_id && <div className="mt-0.5 font-mono tf-meta">{viewingUser.user_display_id}</div>}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-5 px-5 py-4">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+                    <div className="col-span-2 min-w-0">
+                      <dt className="tf-meta">Role</dt>
+                      <dd className="mt-1">{renderRoleBadge(viewingUser, 'max-w-full px-2.5 py-1 text-xs')}</dd>
+                    </div>
+                    <div>
+                      <dt className="tf-meta">Status</dt>
+                      <dd className="mt-1">
+                        <Badge variant={!viewingUser.is_active ? 'destructive' : isInvited(viewingUser) && canAct ? 'info' : 'success'}>
+                          {canAct ? statusText : (viewingUser.is_active ? 'Active' : 'Deactivated')}
+                        </Badge>
+                      </dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="tf-meta">Last sign-in</dt>
+                      <dd className="mt-1 text-sm font-medium text-gray-900 dark:text-slate-100" title={viewingUser.last_login ? formatIST(viewingUser.last_login) : undefined}>
+                        {viewingUser.last_login
+                          ? (relativeTimeFromNow(viewingUser.last_login) ?? formatIST(viewingUser.last_login))
+                          : <span className="tf-badge bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
+                        {viewingUser.last_login && <span className="block tf-meta font-normal">{formatIST(viewingUser.last_login)}</span>}
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="tf-meta">Created</dt>
+                      <dd className="mt-1 flex items-center gap-1.5 text-sm text-gray-700 dark:text-slate-300">
+                        <Calendar className="h-3.5 w-3.5 shrink-0 text-gray-500" aria-hidden="true" />
+                        {viewingUser.created_at ? formatIST(viewingUser.created_at) : '—'}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div>
+                    <h3 className="mb-1.5 tf-label">What this role can do</h3>
+                    {isOwner ? (
+                      <p className="text-sm text-gray-600 dark:text-slate-300">The account owner can do everything.</p>
+                    ) : role ? (
+                      <RolePlainSummary codes={codesOfRole(role)} />
+                    ) : !rolesLoaded ? (
+                      <Skeleton className="h-16 w-full rounded-xl" aria-busy="true" aria-label="Loading role" />
+                    ) : (
+                      <p className="text-sm text-gray-500 dark:text-slate-400">This user&apos;s role could not be found.</p>
+                    )}
+                  </div>
+
+                  {/* Opens Activity Logs → Full History filtered to this person. */}
+                  <Link
+                    href={activityLogsHref({ user: viewingUser.id, userName: viewingUser.name || viewingUser.email })}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline"
+                  >
+                    <Activity className="h-4 w-4" aria-hidden="true" />
+                    View activity
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+
+                {canAct && (
+                  <div className="mt-auto flex flex-wrap gap-2 border-t border-gray-100 px-5 py-4 dark:border-slate-800 max-sm:flex-col-reverse">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={viewingUser.is_active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
+                      aria-disabled={!canDisableUser || togglingUserIds.has(viewingUser.id)}
+                      title={!canDisableUser ? 'You do not have permission to activate or deactivate users' : undefined}
+                      className={!canDisableUser ? 'opacity-60 cursor-not-allowed' : ''}
+                      // eslint-disable-next-line react-hooks/refs -- click handler only; the ref is read in pointToSeatBanner on click, never during render
+                      onClick={() => { if (canDisableUser && !togglingUserIds.has(viewingUser.id)) runPanelAction('toggle'); }}
+                    >
+                      {viewingUser.is_active ? 'Deactivate' : 'Activate'}
+                    </Button>
+                    {isInvited(viewingUser) && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={<Send className="h-4 w-4" />}
+                        aria-disabled={!canUpdateUser || !!resendingUserId}
+                        title={!canUpdateUser ? 'You do not have permission to resend invites' : undefined}
+                        className={!canUpdateUser ? 'opacity-60 cursor-not-allowed' : ''}
+                        onClick={() => { if (canUpdateUser && !resendingUserId) runPanelAction('resend'); }}
+                      >
+                        Resend invite
+                      </Button>
+                    )}
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<Pencil className="h-4 w-4" />}
+                      aria-disabled={!canUpdateUser}
+                      title={!canUpdateUser ? 'You do not have permission to edit users' : undefined}
+                      className={`sm:ml-auto ${!canUpdateUser ? 'opacity-60 cursor-not-allowed' : ''}`}
+                      onClick={() => { if (canUpdateUser) runPanelAction('edit'); }}
+                    >
+                      Edit user
+                    </Button>
+                  </div>
+                )}
+              </>
+            );
+  };
   // Invite User / Buy More Seats — the header button and the phone bottom bar.
   const handleInviteClick = () => {
     if (!canCreateUser) return;
@@ -2028,6 +2253,35 @@ export default function UserManagement() {
         </p>
       )}
 
+      {/* How User Management works: closed by default, a click opens it. */}
+      <section className="mb-4 rounded-xl border border-brand-blue/15 bg-brand-blue/[0.04] dark:border-blue-400/20 dark:bg-blue-400/[0.06]">
+        <button
+          type="button"
+          onClick={() => setGuideOpen((o) => !o)}
+          aria-expanded={guideOpen}
+          aria-controls="users-guide-body"
+          className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left"
+        >
+          <Info className="h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
+          <span className="tf-label flex-1">How User Management works</span>
+          <ChevronDown className={`h-4 w-4 shrink-0 text-brand-blue transition-transform duration-200 motion-reduce:transition-none ${guideOpen ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+        {guideOpen && (
+          <div id="users-guide-body" className="px-4 pb-4">
+            <ul className="grid gap-2 text-xs text-gray-600 dark:text-slate-300 sm:grid-cols-2">
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">One role each:</span> every person has one role, and what they can do comes only from that role.</li>
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">Seats:</span> how many active people your plan allows. Deactivated people don&apos;t use a seat.</li>
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">Invited:</span> added, but hasn&apos;t signed in yet. You can resend their invite.</li>
+              <li><span className="font-semibold text-gray-800 dark:text-slate-100">Deactivated:</span> can&apos;t sign in, but everything they did stays in your history.</li>
+              <li className="sm:col-span-2">
+                <span className="font-semibold text-gray-800 dark:text-slate-100">Change what a role can do</span> on the{' '}
+                <Link href="/organization/role-management" className="font-semibold text-brand-blue hover:underline">Roles page</Link>.
+              </li>
+            </ul>
+          </div>
+        )}
+      </section>
+
       {/* All seats in use: what to do next, right above the list. Activation at the
           limit (row menu or bulk) scrolls here and flashes it. */}
       {isAtLimit && limits && limits.max_users > 0 && (
@@ -2082,12 +2336,12 @@ export default function UserManagement() {
           <div className="tf-jobs-toolbar">
           <div role="tablist" aria-label="Filter users by status" className="tf-jobs-status-tabs -mx-1 flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-hide tf-hide-native-scrollbar px-1 py-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
             {([
-              { key: 'all', label: 'All users', Icon: UsersIcon, count: totalUsersCount, of: null },
-              { key: 'active', label: 'Active', Icon: UserCheck, count: activeUsersCount, of: limits?.max_users === -1 ? '∞' : (limits?.max_users ?? null) },
-              { key: 'inactive', label: 'Inactive', Icon: UserX, count: inactiveUsersCount, of: null },
-              { key: 'invited', label: 'Invited', Icon: Send, count: invitedUsersCount, of: null },
-              { key: 'dormant', label: 'No sign-in 30+ days', Icon: Clock, count: dormantUsersCount, of: null },
-            ] as const).map(({ key, label, Icon, count, of }) => {
+              // Counts cover every user (the whole list is loaded), not just this page.
+              { key: 'all', label: 'All users', Icon: UsersIcon, count: totalUsersCount },
+              { key: 'active', label: 'Active', Icon: UserCheck, count: signedInActiveCount },
+              { key: 'invited', label: 'Invited', Icon: Send, count: invitedUsersCount },
+              { key: 'inactive', label: 'Deactivated', Icon: UserX, count: inactiveUsersCount },
+            ] as const).map(({ key, label, Icon, count }) => {
               const active = isOverviewCardActive(key);
               return (
                 <button
@@ -2107,7 +2361,7 @@ export default function UserManagement() {
                   }`}
                 >
                   <Icon className="hidden h-4 w-4 sm:block" />
-                  {key === 'all' ? <><span className="sm:hidden">All</span><span className="hidden sm:inline">{label}</span></> : key === 'dormant' ? <><span className="sm:hidden">30+ days</span><span className="hidden sm:inline">{label}</span></> : label}
+                  {key === 'all' ? <><span className="sm:hidden">All</span><span className="hidden sm:inline">{label}</span></> : label}
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
                       active ? 'bg-white/20 text-white' : 'bg-white text-gray-900 ring-1 ring-gray-200 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700'
@@ -2116,7 +2370,6 @@ export default function UserManagement() {
                     {userCountsFailed ? '—' : !userCounts && isLoading ? (
                       <span role="status" aria-label="Loading count" className="inline-block h-3 w-4 rounded-sm bg-current align-middle opacity-30 animate-pulse motion-reduce:animate-none" />
                     ) : count}
-                    {of !== null && <span className={active ? 'text-white/70' : 'text-gray-500 dark:text-slate-500'}> / {of}</span>}
                   </span>
                 </button>
               );
@@ -2124,26 +2377,47 @@ export default function UserManagement() {
           </div>
           </div>
 
+          {limits && limits.max_users === -1 && (
+            <span className="tf-row-title whitespace-nowrap tabular-nums">
+              {limits.current_users} {limits.current_users === 1 ? 'seat' : 'seats'} used <span className="tf-meta">· Unlimited seats</span>
+            </span>
+          )}
           {limits && limits.max_users > 0 && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="tf-caption whitespace-nowrap"><span className="sm:hidden">Seats</span><span className="hidden sm:inline">Seat usage</span></span>
-              <div className="flex items-center gap-2">
-                <div className="h-1.5 w-28 sm:w-36 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+              {(() => {
+                // "8 of 10 seats used". Never 100% while a seat is free; warning tone when full.
+                const used = limits.current_users;
+                const max = limits.max_users;
+                const full = isAtLimit || used >= max;
+                const pct = full ? 100 : Math.min(99, Math.round((used / max) * 100));
+                return (
                   <div
-                    className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full transition-all duration-500 ${
-                      isAtLimit
-                        ? 'bg-destructive'
-                        : limits.approaching_limit
-                          ? 'bg-brand-orange'
-                          : 'bg-brand-blue'
-                    }`}
-                    style={{ width: `${Math.min(limits.usage_percentage, 100)}%` }}
-                  />
-                </div>
-                <span className="tf-row-title tabular-nums">
-                  {Math.min(limits.usage_percentage, 100)}%
-                </span>
-              </div>
+                    className="flex items-center gap-2"
+                    role="meter"
+                    aria-valuemin={0}
+                    aria-valuemax={max}
+                    aria-valuenow={Math.min(used, max)}
+                    aria-label={`${used} of ${max} seats used`}
+                  >
+                    <span className={`tf-row-title whitespace-nowrap tabular-nums ${full ? '!text-warning-strong' : ''}`}>
+                      {used} of {max} seats used
+                    </span>
+                    <div className="h-1.5 w-24 sm:w-32 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
+                      <div
+                        className={`animate-bar-grow origin-left motion-reduce:animate-none h-full rounded-full transition-all duration-500 motion-reduce:transition-none ${
+                          full
+                            ? 'bg-warning'
+                            : limits.approaching_limit
+                              ? 'bg-brand-orange'
+                              : 'bg-brand-blue'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className={`tf-meta tabular-nums ${full ? '!text-warning-strong font-semibold' : ''}`}>{full ? 'Full' : `${pct}%`}</span>
+                  </div>
+                );
+              })()}
               <span className="hidden tf-meta whitespace-nowrap sm:inline">
                 Plan{' '}
                 <span className="font-semibold text-gray-700 dark:text-slate-300">
@@ -2167,7 +2441,7 @@ export default function UserManagement() {
 
         {pageView === 'list' && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60 sm:flex-nowrap sm:gap-3">
-            <div className={`flex min-w-0 flex-1 items-center gap-2 sm:max-w-xl ${hasRoleFilter ? 'basis-full sm:basis-auto' : ''}`}>
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-xl">
               <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
                 <Input
@@ -2179,15 +2453,10 @@ export default function UserManagement() {
                   className="h-9 pl-9 rounded-[6.6px]"
                 />
               </div>
-              {/* Role filter: here from sm up (one row); phones show it on the second line. */}
-              {renderRoleFilter('hidden sm:flex')}
-              {renderRoleTypeFilter('hidden sm:flex')}
             </div>
             {/* Right: clear-sort chip (desktop) + count. On phones with a role filter this
                 becomes the full-width second line: role filter left, count right. */}
-            <div className={`flex shrink-0 flex-wrap items-center gap-2 ${hasRoleFilter ? 'w-full justify-between sm:w-auto sm:justify-end' : ''}`}>
-              {renderRoleFilter('sm:hidden')}
-              {renderRoleTypeFilter('sm:hidden')}
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -2208,7 +2477,7 @@ export default function UserManagement() {
                   phones, where the table headings (and so the sort) aren't shown. */}
               <ClearSortChip
                 sort={userSort}
-                labels={{ id: 'User ID', user: 'User', role: 'Role', status: 'Status', created: 'Created', lastLogin: 'Last sign-in' }}
+                labels={{ id: 'User ID', user: 'User', role: 'Role', status: 'Status', created: 'Created', lastLogin: 'Last active' }}
                 onClear={() => { userSort.clearSort?.(); setCurrentPage(1); }}
                 className="hidden lg:inline-flex"
               />
@@ -2230,6 +2499,35 @@ export default function UserManagement() {
                 </span>
               )}
             </div>
+          </div>
+        )}
+        {pageView === 'list' && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {renderRoleFilter('')}
+            {renderRoleTypeFilter('')}
+            {renderLastActiveFilter('')}
+          </div>
+        )}
+        {/* Filters in use, as chips (same look as Usage History) + Clear all. */}
+        {pageView === 'list' && isUserListNarrowed && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {([
+              statusFilter !== 'all' && { key: 'status', text: `Status: ${({ active: 'Active', invited: 'Invited', inactive: 'Deactivated' } as Record<string, string>)[statusFilter]}`, clear: () => setStatusFilter('all') },
+              searchQuery.trim() !== '' && { key: 'search', text: `Search: ${searchQuery.trim()}`, clear: () => setSearchQuery('') },
+              roleFilter !== 'all' && { key: 'role', text: `Role: ${roleFilterOptions.find(([c]) => c === roleFilter)?.[1] ?? getRoleLabel(roleFilter, availableRoles)}`, clear: () => setRoleFilter('all') },
+              roleTypeFilter !== 'all' && { key: 'roleType', text: `Role type: ${roleTypeFilter === 'system' ? 'System' : 'Custom'}`, clear: () => setRoleTypeFilter('all') },
+              lastActiveFilter !== 'any' && { key: 'lastActive', text: `Last active: ${LAST_ACTIVE_LABELS[lastActiveFilter]}`, clear: () => setLastActiveFilter('any') },
+            ].filter(Boolean) as { key: string; text: string; clear: () => void }[]).map((chip) => (
+              <span key={chip.key} className="inline-flex max-w-full items-center gap-1 rounded-full bg-brand-blue/[0.06] py-0.5 pl-2.5 pr-1 text-xs font-medium text-brand-blue ring-1 ring-brand-blue/15">
+                <span className="min-w-0 truncate" title={chip.text}>{chip.text}</span>
+                <IconButton bare label={`Clear ${chip.text.split(':')[0].toLowerCase()} filter`} type="button" onClick={() => { chip.clear(); setCurrentPage(1); }} className="grid h-4 w-4 shrink-0 place-items-center rounded hover:bg-brand-blue/15">
+                  <X className="h-3 w-3" />
+                </IconButton>
+              </span>
+            ))}
+            <button type="button" onClick={clearUserFilters} className="text-xs font-semibold text-brand-blue hover:underline">
+              Clear all
+            </button>
           </div>
         )}
         {pageView === 'list' && (
@@ -2366,7 +2664,7 @@ export default function UserManagement() {
                     <SortableHeader label="Status" column="status" sort={userSortWithReset} />
                   </th>
                   <th className="tf-th-cell text-left tf-th" aria-sort={ariaSort(userSort, 'lastLogin')}>
-                    <SortableHeader label="Last sign-in" column="lastLogin" sort={userSortWithReset} />
+                    <SortableHeader label="Last active" column="lastLogin" sort={userSortWithReset} />
                   </th>
                   <th className="tf-th-cell text-center tf-th tf-sticky-col">
                     Actions
@@ -2379,7 +2677,7 @@ export default function UserManagement() {
                   return (
                   <React.Fragment key={user.id}>
                   <tr {...clickableRowProps}
-                    onClick={(e) => { if (!isRowControl(e.target)) toggleUserDetails(user.id); }}
+                    onClick={(e) => { if (!isRowControl(e.target)) setViewingUser(user); }}
                     // Same tints globals.css repaints on the pinned Actions cell
                     // (hover: #fafbfc; open = selected: brand 8%, 12% on hover),
                     // so the whole row reads as one colour.
@@ -2458,7 +2756,9 @@ export default function UserManagement() {
                     </td>
                     <td className="tf-td whitespace-nowrap">
                       {user.last_login ? (
-                        <span className="tf-body-secondary" title={formatIST(user.last_login)}>{relativeTimeFromNow(user.last_login) ?? formatIST(user.last_login)}</span>
+                        <Tooltip content={`Last signed in ${formatIST(user.last_login)}`}>
+                          <span tabIndex={0} className="tf-body-secondary">{relativeTimeFromNow(user.last_login) ?? formatIST(user.last_login)}</span>
+                        </Tooltip>
                       ) : (
                         <span className="tf-badge bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>
                       )}
@@ -2511,6 +2811,13 @@ export default function UserManagement() {
                   actionsBelow
                   select={canBulk ? renderSelectBox(user) ?? undefined : undefined}
                   selected={selectedIds.has(user.id)}
+                  onClick={(e) => { if (!isRowControl(e.target)) setViewingUser(user); }}
+                  fields={[{
+                    label: 'Last active',
+                    value: user.last_login ? (
+                      <span title={`Last signed in ${formatIST(user.last_login)}`}>{relativeTimeFromNow(user.last_login) ?? formatIST(user.last_login)}</span>
+                    ) : 'Never signed in',
+                  }]}
                   idBadge={
                     user.user_display_id ? (
                       <button
@@ -2534,7 +2841,6 @@ export default function UserManagement() {
                     <>
                       {renderYouTag(user)}
                       {renderRoleBadge(user, `min-w-0 px-2 py-0.5 text-2xs sm:px-2.5 sm:py-1 sm:text-xs`)}
-                      {!user.last_login && !isInvited(user) && <span className="tf-badge shrink-0 bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
                     </>
                   }
                   meta={[
@@ -2609,6 +2915,20 @@ export default function UserManagement() {
           </div>
         )}
       </div>
+      {/* Only the owner so far: invite the first teammate. */}
+      {!isLoading && !loadError && !isUserListNarrowed && users.length === 1 && (users[0].role || '').toLowerCase() === 'tenant_admin' && (
+        <IllustratedEmptyState
+          className="mt-4"
+          illustration={<IconTileIllustration icon={UsersIcon} />}
+          title="Add your first teammate"
+          description="Invite people by email and give each one a role. They get a sign-in link and choose their own password."
+          action={{
+            label: 'Invite User',
+            onClick: handleInviteClick,
+            disabledReason: !canCreateUser ? 'You do not have permission to invite users' : undefined,
+          }}
+        />
+      )}
       </>
       )}
 
@@ -2713,9 +3033,16 @@ export default function UserManagement() {
                     </div>
                   )}
                 </div>
-                <p className="flex items-start gap-1.5 tf-meta">
-                  <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  A temporary password is emailed to them; they set a new one on first login.
+                {/* Matches the backend invite email: sign-in (workspace) link + temporary password, new password at first sign-in. */}
+                <p className="flex items-start gap-1.5 tf-meta" aria-live="polite">
+                  <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 break-words">
+                    We&apos;ll email{' '}
+                    {INVITE_EMAIL_RE.test(newUser.email.trim())
+                      ? <b className="font-semibold text-gray-700 dark:text-slate-200">{newUser.email.trim()}</b>
+                      : 'them'}{' '}
+                    a sign-in link and a temporary password. They choose their own password the first time they sign in.
+                  </span>
                 </p>
               </>
             ),
@@ -3038,72 +3365,18 @@ export default function UserManagement() {
         }}
       />
 
-      {/* User details — read only. This person's access comes from their role. */}
-      {viewingUser && (() => {
-        const role = roleOfUser(viewingUser);
-        const isOwner = (viewingUser.role || '').toLowerCase() === 'tenant_admin';
-        return (
-          <AppModal
-            open
-            size="lg"
-            mobileSheet
-            onCancel={() => setViewingUser(null)}
-            closeButton
-            icon={<Eye />}
-            title="User details"
-            subtitle="Read only. This person's access comes from their role."
-          >
-            <div className="mb-5 flex flex-col gap-4 border-b border-gray-100 pb-5 dark:border-slate-800 sm:flex-row sm:items-center">
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <NameAvatar name={viewingUser.name} fallback={viewingUser.email} src={viewingUser.avatar_url} userId={viewingUser.id} size="lg" />
-                <div className="min-w-0">
-                  <div className="truncate text-base font-semibold text-gray-900 dark:text-slate-100">{viewingUser.name || viewingUser.email}</div>
-                  <div className="truncate text-[13px] text-gray-500 dark:text-slate-400">{viewingUser.email}</div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 tf-meta">
-                    {viewingUser.user_display_id && <span className="font-mono">{viewingUser.user_display_id}</span>}
-                    {viewingUser.user_display_id && viewingUser.created_at && <span aria-hidden="true">·</span>}
-                    {viewingUser.created_at && <span>Added {formatIST(viewingUser.created_at)}</span>}
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4 sm:flex sm:gap-6">
-                <div className="min-w-0">
-                  <div className="text-xs text-gray-500 dark:text-slate-400">Role</div>
-                  <div className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100">{role?.name ?? getRoleLabel(viewingUser.role, availableRoles)}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-gray-500 dark:text-slate-400">Status</div>
-                  <Badge variant={viewingUser.is_active ? 'success' : 'destructive'}>
-                    {viewingUser.is_active ? 'Active' : 'Inactive'}
-                  </Badge>
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs text-gray-500 dark:text-slate-400">Last login</div>
-                  <div
-                    className="truncate text-sm font-semibold text-gray-900 dark:text-slate-100"
-                    title={viewingUser.last_login ? formatIST(viewingUser.last_login) : undefined}
-                  >
-                    {viewingUser.last_login
-                      ? (relativeTimeFromNow(viewingUser.last_login) ?? formatIST(viewingUser.last_login))
-                      : <span className="tf-badge bg-warning-subtle text-warning-strong ring-1 ring-warning-line">Never signed in</span>}
-                  </div>
-                </div>
-              </div>
-            </div>
-            {role ? (
-              <RoleAccessSummary codes={codesOfRole(role)} roleName={role.name} description={role.description} auto={role.auto_enabled_areas} />
-            ) : !isOwner && !rolesLoaded ? (
-              <Skeleton className="h-5 w-24 rounded-full" aria-busy="true" aria-label="Loading role" />
-            ) : (
-              <p className="text-sm text-gray-500 dark:text-slate-400">
-                {isOwner
-                  ? 'The account owner has full access to everything.'
-                  : "This user's role could not be found."}
-              </p>
-            )}
-          </AppModal>
-        );
-      })()}
+      {/* User details side panel — opens from a row / card click or the eye button.
+          Right side from md, a bottom sheet on phones. Actions reuse the row
+          menu's handlers and permission gates; the panel closes first so their
+          confirm dialogs aren't stacked under it. */}
+      <Sheet open={!!viewingUser} onOpenChange={(o) => { if (!o) setViewingUser(null); }}>
+        <SheetContent
+          side={isPhoneSheet ? 'bottom' : 'right'}
+          className={`gap-0 overflow-y-auto p-0 ${isPhoneSheet ? 'max-h-[92dvh] rounded-t-2xl' : 'w-full sm:max-w-md'}`}
+        >
+          {viewingUser && renderUserPanel(viewingUser)}
+        </SheetContent>
+      </Sheet>
       <AppModal
         mobileSheet
         open={!!identityOtp}
