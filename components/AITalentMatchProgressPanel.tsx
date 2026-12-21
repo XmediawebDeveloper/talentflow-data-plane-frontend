@@ -1,11 +1,10 @@
-import { Sparkles, CheckCircle2, Loader2, AlertCircle, Lightbulb, Minus, X } from 'lucide-react';
+import { Sparkles, CheckCircle2, Loader2, AlertCircle, Lightbulb, Minus } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { aiMatchService, MatchedCandidate } from '@/lib/services/aiMatchService';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { markLocalTalentMatch, removeBackgroundTask, upsertBackgroundTask } from '@/lib/backgroundTasks';
 import { ModalA11y } from '@/components/ui/modal-a11y';
-import { IconButton } from '@/components/ui/icon-button';
 
 interface AITalentMatchProgressPanelProps {
   jobTitle: string;
@@ -87,6 +86,16 @@ export default function AITalentMatchProgressPanel({
     markLocalTalentMatch(jobId, true);
     return () => markLocalTalentMatch(jobId, false);
   }, [jobId]);
+
+  /* At 100% with the popup open: close it and open the results once the bar
+     has visibly filled to 100% (its 300 ms fill + a short beat), instead of
+     the instant the request returns. */
+  useEffect(() => {
+    if (!heldResults || view !== 'popup') return;
+    const timer = window.setTimeout(() => handOver(heldResults), 800);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldResults, view]);
 
   const minimize = () => {
     if (view !== 'popup') return;
@@ -213,19 +222,6 @@ export default function AITalentMatchProgressPanel({
             <Minus className="w-4 h-4" />
             <span className="hidden sm:inline">Minimize</span>
           </Button>
-          {/* Shown once matching reaches 100%: closes the popup and opens the results. */}
-          {heldResults && (
-            <IconButton
-              label="Close and view the results"
-              tooltipPosition="bottom"
-              variant="secondary"
-              size="sm"
-              onClick={() => handOver(heldResults)}
-              className="w-8 !px-0"
-            >
-              <X className="w-4 h-4" />
-            </IconButton>
-          )}
         </div>
         <div className="text-center mb-3 sm:mb-4">
           <div className="relative w-11 h-11 sm:w-14 sm:h-14 mx-auto mb-2 sm:mb-3">

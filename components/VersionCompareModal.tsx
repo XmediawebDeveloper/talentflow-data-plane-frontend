@@ -89,6 +89,29 @@ const isSectionHeader = (trimmed: string) => {
   );
 };
 
+/** A JD's markdown as the plain lines the "what changed" reading compares:
+ *  heading marks, bold / code / link syntax and rules dropped, list items as
+ *  "• item". Headings (`## X`, or a line that is only `**X**`) are returned
+ *  too, so they read as section headings like a résumé's. */
+const markdownToCompareLines = (markdown: string): { text: string; headings: string[] } => {
+  const headings: string[] = [];
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n').map((raw) => {
+    const line = raw.trim();
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(line)) return '';
+    if (/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(line)) return '';
+    const heading = /^#{1,6}\s+(.*)$/.exec(line) ?? /^(?:\*\*|__)([^*_]+?)(?:\*\*|__):?$/.exec(line);
+    const plain = (heading ? heading[1] : line)
+      .replace(/^[-*+]\s+/, '• ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/(\*\*|__)(.+?)\1/g, '$2')
+      .replace(/`([^`]+)`/g, '$1')
+      .trim();
+    if (heading && plain) headings.push(plain);
+    return plain;
+  });
+  return { text: lines.join('\n'), headings };
+};
+
 type ChangeType = Exclude<CompareRowType, 'unchanged'>;
 
 /** How each kind of change reads in the résumé version comparison: a tinted
@@ -247,22 +270,33 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
   const hasContent = unreadable || !!(olderText || newerText);
   const isUnchanged = !unreadable && hasContent && diff.addedCount === 0 && diff.removedCount === 0;
 
-  /* ── Résumé version history: the "what changed" reading ──────────────────
-     Plain résumé text compared as versions ('changes' mode, both sides
-     readable). A reworded line is one EDITED row with its changed words
-     marked, rather than a removal plus an addition; every changed line
-     carries a marker and label; the two sides sit in paired rows so a line
-     and its counterpart are always level; changes can be stepped through
-     and unchanged text folded away. JD history (markdown), the duplicate-
-     upload check ('matches') and an unreadable side keep the reading below. */
-  const enhanced = !shouldRenderMarkdown && !isMatchesMode && !unreadable;
+  /* ── Version history: the "what changed" reading ─────────────────────────
+     Two versions compared ('changes' mode, both sides readable) — résumé
+     text, and JD history too (its markdown read as plain lines, see
+     markdownToCompareLines). A reworded line is one EDITED row with its
+     changed words marked, rather than a removal plus an addition; every
+     changed line carries a marker and label; the two sides sit in paired rows
+     so a line and its counterpart are always level; changes can be stepped
+     through and unchanged text folded away. The duplicate-upload check
+     ('matches') and an unreadable side keep the reading below. */
+  const enhanced = !isMatchesMode && !unreadable;
+  const olderCompare = useMemo(
+    () => (shouldRenderMarkdown ? markdownToCompareLines(olderText) : { text: olderText, headings: [] as string[] }),
+    [shouldRenderMarkdown, olderText],
+  );
+  const newerCompare = useMemo(
+    () => (shouldRenderMarkdown ? markdownToCompareLines(newerText) : { text: newerText, headings: [] as string[] }),
+    [shouldRenderMarkdown, newerText],
+  );
+  const markdownHeadings = new Set([...olderCompare.headings, ...newerCompare.headings]);
+  const isHeading = (trimmed: string) => markdownHeadings.has(trimmed) || isSectionHeader(trimmed);
   const [showChangesOnly, setShowChangesOnly] = useState(false);
   const [openedFolds, setOpenedFolds] = useState<Set<number>>(() => new Set());
   const [cursor, setCursor] = useState(-1);
   const contentRef = useRef<HTMLDivElement>(null);
   const compareRows = useMemo(
-    () => (enhanced ? buildWordCompareRows(olderText, newerText) : []),
-    [enhanced, olderText, newerText],
+    () => (enhanced ? buildWordCompareRows(olderCompare.text, newerCompare.text) : []),
+    [enhanced, olderCompare.text, newerCompare.text],
   );
 
   type HeaderRow = { kind: 'header'; row: CompareRow; changes: number };
@@ -284,7 +318,7 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
       run = [];
     };
     compareRows.forEach((row, idx) => {
-      if (row.type !== 'modified' && isSectionHeader((row.right ?? row.left ?? '').trim())) {
+      if (row.type !== 'modified' && isHeading((row.right ?? row.left ?? '').trim())) {
         flush();
         header = { kind: 'header', row, changes: 0 };
         viewRows.push(header);
@@ -797,7 +831,9 @@ export default function VersionCompareModal({ older, newer, onClose, title, subt
               <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-600 flex-shrink-0" aria-hidden="true" />
               <p className="text-xs text-amber-800">
                 <span className="font-semibold">Most of the text is different.</span>
-                {' '}This looks like a rewritten or a different resume rather than a few edits — check that both belong to the same candidate.
+                {shouldRenderMarkdown
+                  ? ' This looks like a rewritten job description rather than a few edits.'
+                  : ' This looks like a rewritten or a different resume rather than a few edits — check that both belong to the same candidate.'}
               </p>
             </div>
           )}
