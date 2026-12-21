@@ -1418,15 +1418,20 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                 <Skeleton className="h-4 w-40" />
               </div>
             </div>
-            <div className="mb-5 flex gap-2 overflow-hidden">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
-              ))}
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <Skeleton className="h-40 rounded-xl lg:col-span-2" />
-              <Skeleton className="h-40 rounded-xl" />
-              <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+            {/* Tab rail on the left from lg (9 tabs for a completed interview), wrapping pills above the report below lg. */}
+            <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+              <div className="tf-card-soft p-2 sm:p-3">
+                <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+                  {Array.from({ length: 9 }).map((_, i) => (
+                    <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+                <Skeleton className="h-40 rounded-xl" />
+                <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+              </div>
             </div>
           </div>
         </div>

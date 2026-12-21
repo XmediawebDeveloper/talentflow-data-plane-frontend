@@ -50,7 +50,6 @@ import AITalentMatchPageJobsList from './AITalentMatchPageJobsList';
 import { JobOpeningPrimaryItems } from '@/components/jobs/JobOpeningSummary';
 import type { Job as SharedJob } from '@/lib/types/types';
 import ResumeVersionsModal from './ResumeVersionsModal';
-import Pagination from './Pagination';
 import NameAvatar from '@/components/ui/name-avatar';
 import ListPagination from './ListPagination';
 import { aiMatchService, MatchedCandidate, AIMatchSessionResponse, type AIMatchJobItem, type AIMatchStats, type AIMatchCandidateItem } from '@/lib/services/aiMatchService';
@@ -4331,7 +4330,7 @@ export default function AITalentMatchPage({
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Talent Match' }]} />
         <PageHeader
           // Same icon as the dashboard's AI Talent Match card.
-          icon={<TalentMatchIcon className="h-5 w-5 text-brand-orange-deep" />}
+          icon={<TalentMatchIcon className="h-5 w-5" />}
           title="AI Talent Match"
           description="Review jobs with AI-matched candidates and their results"
           actions={
@@ -8011,7 +8010,7 @@ export default function AITalentMatchPage({
                       ))}
                     </div>
                     <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3 mb-3">
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 sm:overflow-x-auto py-1 -my-1">
+                      <div className="flex flex-col lg:flex-row items-stretch lg:items-end gap-2 lg:overflow-x-auto py-1 -my-1">
                         {Array.from({ length: 5 }).map((_, i) => (
                           <div key={i} className="flex-1 min-w-[8rem] space-y-1.5">
                             <Skeleton className="h-3 w-16" />
@@ -8021,11 +8020,32 @@ export default function AITalentMatchPage({
                         <Skeleton className="h-9 w-9 rounded-lg" />
                       </div>
                     </div>
-                    {/* Version history: Version, Matched By, Date, Candidates,
-                        Rating (10 / 9-7 / Below 7), Status, Action. */}
-                    <MatchTableSkeleton
-                      cols={['w-16', 'w-24', 'w-20', 'w-16', 'w-10', 'w-10', 'w-10', 'w-16', 'w-16']}
-                    />
+                    {/* Same grid as the loaded view: version table + Rating
+                        Distribution on the left (xl: 2 of 3), Rating Breakdown
+                        card on the right. Version history: Version, Matched By,
+                        Date, Candidates, Rating (10 / 9-7 / Below 7), Status, Action. */}
+                    <div className="tf-grid-3 items-stretch">
+                      <div className="xl:col-span-2">
+                        <MatchTableSkeleton
+                          cols={['w-16', 'w-24', 'w-20', 'w-16', 'w-10', 'w-10', 'w-10', 'w-16', 'w-16']}
+                        />
+                        <div className="mt-4 rounded-xl border border-gray-200 dark:border-slate-700 p-4 space-y-3">
+                          <Skeleton className="h-4 w-48" />
+                          {Array.from({ length: 3 }).map((_, i) => (
+                            <Skeleton key={i} className="h-3 w-full rounded-full" />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-4 flex flex-col items-center gap-4">
+                        <Skeleton className="h-4 w-32 self-start" />
+                        <Skeleton className="h-36 w-36 rounded-full" />
+                        <div className="w-full space-y-2">
+                          {Array.from({ length: 3 }).map((_, i) => (
+                            <Skeleton key={i} className="h-3.5 w-full" />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
                   </>
                 ) : (
                   <>
@@ -9373,6 +9393,7 @@ export default function AITalentMatchPage({
           ) : (
           /* Below lg the panel chrome is dropped so the cards sit straight on the page,
              as on the JD details AI Talent Match tab (no card inside a card). */
+          <>
           <div className="tf-card overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
             {/* Bounded viewport so only the rows scroll — pagination below stays put. */}
             <div className={`${resultsDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} max-h-[calc(100dvh-20rem)] overflow-auto tf-table-shell`}>
@@ -9943,20 +9964,17 @@ export default function AITalentMatchPage({
             </MobileRecordList>
             )}
 
-            {/* Pagination Controls — its own bordered card below lg, where the panel is dropped. */}
-            {totalFilteredCandidates > 0 && (
-              <div className="max-lg:mt-3 max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:dark:border-slate-700">
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                totalItems={totalFilteredCandidates}
-                itemsPerPage={itemsPerPage}
-                onPageChange={handlePageChange}
-                onItemsPerPageChange={handleItemsPerPageChange}
-              />
-              </div>
-            )}
           </div>
+          {/* Pagination — the shared control in its own card under the list, as on Job Openings. */}
+          <ListPagination
+            currentPage={currentPage}
+            itemsPerPage={itemsPerPage}
+            totalItems={totalFilteredCandidates}
+            onPageChange={handlePageChange}
+            onItemsPerPageChange={handleItemsPerPageChange}
+            itemLabel="candidates"
+          />
+          </>
           )}
           </div>
         </div>

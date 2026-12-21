@@ -13,7 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { fetchAllRows } from '@/lib/utils/fetchAllRows';
 
 // Neutral-gray skeleton mirroring the AI Interview details view: breadcrumb,
-// header bar (icon + title + subtitle + action buttons), a tab bar, then the
+// the bordered header card, then the tab rail (left from lg) beside the
 // stacked info section cards.
 function AIInterviewDetailsSkeleton() {
   return (
@@ -28,42 +28,54 @@ function AIInterviewDetailsSkeleton() {
             <Skeleton className="h-3 w-28" />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-11 w-11 rounded-xl shrink-0" />
-              <div className="space-y-2">
-                <Skeleton className="h-6 w-64" />
-                <Skeleton className="h-4 w-44" />
+          {/* Header card — JD badge · title · status, then a row of facts; actions on the right. */}
+          <div className="mb-4 rounded-xl border border-brand-blue/30 dark:border-brand-blue/40 p-4 sm:p-5">
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+              <div className="flex-1 min-w-0 space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Skeleton className="h-6 w-16 rounded-md" />
+                  <Skeleton className="h-6 w-64 max-w-full" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <Skeleton key={i} className="h-4 w-28" />
+                  ))}
+                </div>
               </div>
-            </div>
-            <div className="flex gap-2">
-              <Skeleton className="h-9 w-20 rounded-lg" />
-              <Skeleton className="h-9 w-28 rounded-lg" />
-              <Skeleton className="h-9 w-9 rounded-lg" />
+              <div className="flex gap-2">
+                <Skeleton className="h-9 w-20 rounded-lg" />
+                <Skeleton className="h-9 w-28 rounded-lg" />
+                <Skeleton className="h-9 w-9 rounded-lg" />
+              </div>
             </div>
           </div>
 
-          <div className="flex gap-2 border-b border-gray-100 pb-3 mb-6 overflow-hidden">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-8 w-28 rounded-lg" />
-            ))}
-          </div>
-
-          <div className="space-y-6">
-            {Array.from({ length: 3 }).map((_, card) => (
-              <div key={card} className="tf-panel p-5 sm:p-6">
-                <div className="flex items-center gap-2 mb-4">
-                  <Skeleton className="h-9 w-9 rounded-lg" />
-                  <Skeleton className="h-6 w-48" />
-                </div>
-                <div className="space-y-2.5">
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-11/12" />
-                  <Skeleton className="h-4 w-5/6" />
-                  <Skeleton className="h-4 w-2/3" />
-                </div>
+          {/* Tab rail (6 tabs + Go to JD) on the left from lg; wrapping pills above the content below lg. */}
+          <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-4 xl:grid-cols-[260px_minmax(0,1fr)] xl:gap-6">
+            <div className="tf-card-soft p-2 sm:p-3">
+              <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+                {Array.from({ length: 7 }).map((_, i) => (
+                  <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+                ))}
               </div>
-            ))}
+            </div>
+            <div className="space-y-6">
+              {Array.from({ length: 3 }).map((_, card) => (
+                <div key={card} className="tf-panel p-5 sm:p-6">
+                  <div className="flex items-center gap-2 mb-4">
+                    <Skeleton className="h-9 w-9 rounded-lg" />
+                    <Skeleton className="h-6 w-48" />
+                  </div>
+                  <div className="space-y-2.5">
+                    <Skeleton className="h-4 w-full" />
+                    <Skeleton className="h-4 w-11/12" />
+                    <Skeleton className="h-4 w-5/6" />
+                    <Skeleton className="h-4 w-2/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

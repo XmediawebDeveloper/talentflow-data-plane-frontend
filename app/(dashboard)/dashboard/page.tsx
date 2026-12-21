@@ -406,11 +406,12 @@ function DashboardSkeleton() {
               </div>
               <div className="h-6 w-36 rounded-full bg-slate-100 dark:bg-slate-800 animate-pulse hidden sm:block" />
             </div>
-            <div className="px-3 pb-4 sm:px-4 sm:pb-5 md:px-8 md:pb-6">
-              <div className="tf-grid-tiles">
-                {Array.from({ length: 10 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3 rounded-[14px] border border-slate-200/80 dark:border-slate-700 p-3">
-                    <div className="h-9 w-9 shrink-0 rounded-[10px] bg-slate-200 dark:bg-slate-800 animate-pulse" />
+            {/* Same grid and tile size as DashboardQuickAccess (8 tiles, 1 → 2 → 4 columns by card width). */}
+            <div className="@container px-3 pb-4 sm:px-4 sm:pb-5 md:px-8 md:pb-6">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 @lg:grid-cols-2 @5xl:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={i} className="flex items-center gap-2.5 sm:gap-3 rounded-xl border border-slate-200/80 dark:border-slate-700 p-3 sm:p-4">
+                    <div className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-[14px] bg-slate-200 dark:bg-slate-800 animate-pulse" />
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="h-3.5 w-24 rounded bg-slate-200 dark:bg-slate-800 animate-pulse" />
                       <div className="h-3 w-32 max-w-full rounded bg-slate-100 dark:bg-slate-800 animate-pulse" />

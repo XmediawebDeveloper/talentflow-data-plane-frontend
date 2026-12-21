@@ -3269,7 +3269,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // Structure-matched skeleton mirroring the real My Resumes page: same
     // outer wrapper / white card, the same header block (icon box, title +
     // count chip, subtitle, the two action buttons), the search toolbar row,
-    // then the shared ResumeTableSkeleton in place of the ResumeTable.
+    // then the folder column beside the shared ResumeTableSkeleton.
     return (
       <main className="tf-page">
         <div className="mx-auto w-full max-w-[1400px]">
@@ -3302,7 +3302,18 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                 <Skeleton className="hidden sm:block h-10 w-20 rounded-lg" />
               </div>
             </div>
-            <ResumeTableSkeleton rows={8} />
+            {/* Folder column beside the list from md (a band above it on phones) — as the loaded list view. */}
+            <div className="flex flex-col md:flex-row md:max-lg:items-start">
+              <div className="border-b md:border-b-0 md:border-r border-gray-200 dark:border-slate-700 md:w-60 md:shrink-0 md:min-h-[360px] p-3 sm:p-4 space-y-3">
+                <Skeleton className="h-5 w-24" />
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className="h-8 w-full rounded-lg" />
+                ))}
+              </div>
+              <div className="flex-1 min-w-0">
+                <ResumeTableSkeleton rows={8} />
+              </div>
+            </div>
           </div>
         </div>
       </main>

@@ -2440,9 +2440,11 @@ export default function UserManagement() {
         </div>
 
         {pageView === 'list' && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60 sm:flex-nowrap sm:gap-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-xl">
-              <div className="relative min-w-0 flex-1">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60 sm:gap-3">
+            {/* Search with the role / role type / last active filters on its right, one line
+                from md up; on phones the filters wrap under a full-width search. */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:basis-full md:min-w-fit md:flex-nowrap">
+              <div className="relative min-w-0 flex-1 max-md:basis-full md:min-w-40 md:max-w-md">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
                 <Input
                   type="text"
@@ -2453,10 +2455,13 @@ export default function UserManagement() {
                   className="h-9 pl-9 rounded-[6.6px]"
                 />
               </div>
+              {renderRoleFilter('')}
+              {renderRoleTypeFilter('')}
+              {renderLastActiveFilter('')}
             </div>
             {/* Right: clear-sort chip (desktop) + count. On phones with a role filter this
                 becomes the full-width second line: role filter left, count right. */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -2499,13 +2504,6 @@ export default function UserManagement() {
                 </span>
               )}
             </div>
-          </div>
-        )}
-        {pageView === 'list' && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {renderRoleFilter('')}
-            {renderRoleTypeFilter('')}
-            {renderLastActiveFilter('')}
           </div>
         )}
         {/* Filters in use, as chips (same look as Usage History) + Clear all. */}

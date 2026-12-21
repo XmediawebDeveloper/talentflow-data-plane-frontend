@@ -1,34 +1,30 @@
 import { Skeleton } from '@/components/ui/skeleton';
 
-// Neutral-gray skeleton mirroring the Payment Methods page: an add-button
-// header row + stacked payment-method cards (card icon, type/last-four,
-// cardholder line, and action buttons).
+// Neutral-gray skeleton mirroring the Payment Methods page: title + add button,
+// then the 3-column grid of card faces with an action row under each.
 export default function Loading() {
   return (
     <main className="tf-page">
       <div className="mx-auto w-full max-w-[1400px]">
         <div className="tf-page-sheet">
-          <div className="mb-4 flex items-center justify-end">
-            <Skeleton className="h-9 w-44 rounded-lg" />
+          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-2">
+              <Skeleton className="h-6 w-44" />
+              <Skeleton className="h-3.5 w-72 max-w-full" />
+            </div>
+            <Skeleton className="h-9 w-full rounded-lg sm:w-48" />
           </div>
 
-          <div className="space-y-4">
+          {/* Same grid as the page: credit-card-shaped faces with an action row under each. */}
+          <div className="tf-grid-3">
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="tf-panel p-5 sm:p-6">
-                <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
-                  <div className="flex min-w-0 items-center gap-4">
-                    <Skeleton className="h-12 w-16 shrink-0 rounded-xl" />
-                    <div className="min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Skeleton className="h-4 w-40" />
-                        <Skeleton className="h-5 w-16 rounded-full" />
-                      </div>
-                      <Skeleton className="h-3.5 w-56" />
-                    </div>
-                  </div>
+              <div key={i} className="flex flex-col gap-3">
+                <Skeleton className="aspect-[1.586/1] w-full rounded-2xl" />
+                <div className="flex items-center justify-between gap-2">
+                  <Skeleton className="h-4 w-32" />
                   <div className="flex items-center gap-2">
-                    <Skeleton className="h-10 w-28 rounded-xl" />
-                    <Skeleton className="h-10 w-10 rounded-xl" />
+                    <Skeleton className="h-9 w-28 rounded-xl" />
+                    <Skeleton className="h-9 w-9 rounded-xl" />
                   </div>
                 </div>
               </div>

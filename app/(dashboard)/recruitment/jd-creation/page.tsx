@@ -229,7 +229,7 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
 
   let content;
   if (resolved === 'extract') {
-    // Extract: Pro-tips banner → Must-Have / Nice-to-Have skill lists →
+    // Extract: Pro-tips banner → Must-Have / Nice-to-Have skills / comments →
     // experience / industry field cards → footer nav.
     content = (
       <div className="space-y-4 sm:space-y-6">
@@ -243,7 +243,9 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
             </div>
           </div>
         </div>
-        <div className="tf-grid-split">
+        {/* Skills & Comments — 3 columns: Must-Have skills, Nice-to-Have
+            skills, then the two Additional Requirements lists stacked. */}
+        <div className="tf-grid-3">
           {[0, 1].map((i) => (
             <div key={i} className="rounded-xl border border-gray-200 p-4 space-y-3">
               <div className="h-5 w-40 rounded bg-gray-200 animate-pulse" />
@@ -254,6 +256,15 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
               </div>
             </div>
           ))}
+          <div className="space-y-4">
+            {[0, 1].map((i) => (
+              <div key={i} className="rounded-xl border border-gray-200 p-4 space-y-3">
+                <div className="h-5 w-48 max-w-full rounded bg-gray-200 animate-pulse" />
+                <div className="h-4 w-full rounded bg-gray-100 animate-pulse" />
+                <div className="h-4 w-2/3 rounded bg-gray-100 animate-pulse" />
+              </div>
+            ))}
+          </div>
         </div>
         <div className="tf-grid-2">
           {[0, 1].map((i) => (
@@ -326,7 +337,7 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
     );
   } else {
     // Create (default): two mode-selection cards (AI-Generated / Manual) →
-    // input + generate area.
+    // input form beside the JD preview card.
     content = (
       <div className="space-y-4 sm:space-y-6">
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
@@ -341,13 +352,20 @@ function JDCreationSkeleton({ stage }: { stage?: string | null }) {
             </div>
           ))}
         </div>
-        <div className="rounded-xl border border-gray-200 p-4 sm:p-6 space-y-3">
-          <div className="h-4 w-32 rounded bg-gray-200 animate-pulse" />
-          <div className="h-11 w-full rounded-lg bg-gray-100 animate-pulse" />
-          <div className="h-4 w-40 rounded bg-gray-200 animate-pulse" />
-          <div className="h-28 w-full rounded-lg bg-gray-100 animate-pulse" />
-          <div className="flex justify-end">
-            <div className="h-10 w-36 rounded-lg bg-gray-200 animate-pulse" />
+        {/* Job Details form | Generated Job Description preview — side by side from lg. */}
+        <div className="tf-grid-split">
+          <div className="rounded-xl border border-gray-200 p-4 sm:p-6 space-y-3">
+            <div className="h-4 w-32 rounded bg-gray-200 animate-pulse" />
+            <div className="h-11 w-full rounded-lg bg-gray-100 animate-pulse" />
+            <div className="h-4 w-40 rounded bg-gray-200 animate-pulse" />
+            <div className="h-28 w-full rounded-lg bg-gray-100 animate-pulse" />
+            <div className="flex justify-end">
+              <div className="h-10 w-36 rounded-lg bg-gray-200 animate-pulse" />
+            </div>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-4 sm:p-6 space-y-3">
+            <div className="h-5 w-56 max-w-full rounded bg-gray-200 animate-pulse" />
+            <div className="h-64 w-full rounded-lg bg-gray-100 animate-pulse" />
           </div>
         </div>
       </div>

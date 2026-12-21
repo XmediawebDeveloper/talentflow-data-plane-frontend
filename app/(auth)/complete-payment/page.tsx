@@ -699,7 +699,8 @@ function LoadingFallback() {
   );
 }
 
-// Placeholder shaped like the plan-details card (header, plan summary, quotas, pay button).
+// Placeholder shaped like the plan-details card (header, plan summary, quotas,
+// payment-pending banner, pay button, payment methods, footer link).
 function PlanDetailsSkeleton() {
   return (
     <div
@@ -732,7 +733,24 @@ function PlanDetailsSkeleton() {
           <Skeleton key={i} className="h-12 rounded-xl" />
         ))}
       </div>
+      {/* "Account Created — Payment Pending" banner, then the pay button. */}
+      <Skeleton className="mb-5 h-20 w-full rounded-2xl" />
       <Skeleton className="h-12 w-full rounded-xl" />
+      {/* "Pay with" divider, method pills, secure-payment line and the sign-out link. */}
+      <div className="mt-4 flex items-center gap-3">
+        <span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />
+        <Skeleton className="h-3 w-14" />
+        <span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-6 w-20 rounded-full" />
+        ))}
+      </div>
+      <Skeleton className="mx-auto mt-3 h-4 w-48" />
+      <div className="mt-5 pt-4 border-t border-gray-200 dark:border-slate-700">
+        <Skeleton className="mx-auto h-4 w-40" />
+      </div>
     </div>
   );
 }
