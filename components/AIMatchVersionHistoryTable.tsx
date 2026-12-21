@@ -132,9 +132,10 @@ interface AIMatchVersionHistoryTableProps {
    *  context). Still disabled by this component when the resolved job is
    *  Disabled. */
   onRunMatch?: (session: AIMatchSessionResponse) => void;
-  /** Set when the user lacks the permission to run AI Match: the item stays
-   *  visible but greyed out, selecting it does nothing, and this shows on hover. */
-  runMatchDisabledReason?: string;
+  /** Set when the run is not allowed (no permission, or the session's job is
+   *  Disabled / Archived): the item stays visible but greyed out, selecting it
+   *  does nothing, and this shows on hover. */
+  runMatchDisabledReason?: string | ((session: AIMatchSessionResponse) => string | undefined);
 }
 
 /**
@@ -153,6 +154,8 @@ export default function AIMatchVersionHistoryTable({
   onRunMatch,
   runMatchDisabledReason,
 }: AIMatchVersionHistoryTableProps) {
+  const runReasonFor = (session: AIMatchSessionResponse) =>
+    typeof runMatchDisabledReason === 'function' ? runMatchDisabledReason(session) : runMatchDisabledReason || undefined;
   if (loading && !versions) {
     // Skeleton mirroring this table's own 10 columns instead of a text spinner.
     return (
@@ -369,12 +372,11 @@ export default function AIMatchVersionHistoryTable({
                       </DropdownMenuItem>
                       {onRunMatch && (
                         <DropdownMenuItem
-                          className={`${actionsMenuItemClass} ${runMatchDisabledReason ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
-                          disabled={job?.status?.toLowerCase() === 'disabled'}
-                          aria-disabled={!!runMatchDisabledReason || undefined}
-                          title={runMatchDisabledReason || undefined}
+                          className={`${actionsMenuItemClass} ${runReasonFor(session) ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                          aria-disabled={!!runReasonFor(session) || undefined}
+                          title={runReasonFor(session)}
                           onSelect={(e) => {
-                            if (runMatchDisabledReason) { e.preventDefault(); return; }
+                            if (runReasonFor(session)) { e.preventDefault(); return; }
                             onRunMatch(session);
                           }}
                         >
@@ -479,12 +481,11 @@ export default function AIMatchVersionHistoryTable({
                   </DropdownMenuItem>
                   {onRunMatch && (
                     <DropdownMenuItem
-                      className={`${actionsMenuItemClass} ${runMatchDisabledReason ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
-                      disabled={job?.status?.toLowerCase() === 'disabled'}
-                      aria-disabled={!!runMatchDisabledReason || undefined}
-                      title={runMatchDisabledReason || undefined}
+                      className={`${actionsMenuItemClass} ${runReasonFor(session) ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                      aria-disabled={!!runReasonFor(session) || undefined}
+                      title={runReasonFor(session)}
                       onSelect={(e) => {
-                        if (runMatchDisabledReason) { e.preventDefault(); return; }
+                        if (runReasonFor(session)) { e.preventDefault(); return; }
                         onRunMatch(session);
                       }}
                     >
