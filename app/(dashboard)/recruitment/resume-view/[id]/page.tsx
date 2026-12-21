@@ -485,6 +485,8 @@ export default function ResumeViewPage() {
   // Match, Invite) — it can still be viewed, downloaded, shared and deleted,
   // same as the Resume Database list's own rule (ResumeTable.tsx / MyResumesView.tsx).
   const isArchived = !!(resume?.is_archived ?? resume?.isArchived);
+  // This page's own version archived on its own (the rest of the resume active).
+  const currentVersionArchived = !!resume?.versions?.find(v => v.id === resumeId)?.isArchived;
   const ARCHIVED_ACTION_MESSAGE = 'This resume is archived — unarchive it first to use this action';
 
   /* Opened for ONE job (AI Talent Match, or Job Details): Score and Invite here
@@ -1221,7 +1223,17 @@ Best regards`);
     setAiMatchScoringJob(null);
     // If resume has other versions not archived, show version selection first
     // (archived versions can't be applied to a job).
-    if (resume && resume.versions && resume.versions.some(v => v.id !== resumeId && !v.isArchived)) {
+    const otherActive = (resume?.versions || []).filter(v => v.id !== resumeId && !v.isArchived);
+    if (currentVersionArchived && otherActive.length) {
+      // This page's version is archived: the newest active one is the default.
+      setSelectedVersionForApply(otherActive.reduce((a, b) => ((b.version || 0) > (a.version || 0) ? b : a)).id);
+      if (otherActive.length > 1) {
+        setShowVersionSelectModal(true);
+      } else {
+        await fetchPublishedJobs();
+        setIsApplyToJobModalOpen(true);
+      }
+    } else if (resume && resume.versions && otherActive.length) {
       setSelectedVersionForApply(resumeId); // Default to current version
       setShowVersionSelectModal(true);
     } else {
@@ -1304,7 +1316,9 @@ Best regards`);
     // Use selected version if available, otherwise use current resume
     // The AI Talent Match flow picks the version inside the dialog, so its
     // pick (resumeIds[0]) wins; elsewhere the pre-dialog version picker does.
-    const resumeIdToScore = (aiMatchScoringJob ? resumeIds[0] : selectedVersionForApply) || resumeId;
+    // A version switched to in the dialog (its eye) — or put there in place of
+    // an archived one — is a different id from this page's, and wins too.
+    const resumeIdToScore = (aiMatchScoringJob || (resumeIds[0] && resumeIds[0] !== resumeId) ? resumeIds[0] : selectedVersionForApply) || resumeId;
     // The scored version's own number, for the progress popup's Resume Version.
     const resumeVersionToScore = (aiMatchScoringJob ? resumeVersions?.[0] : undefined)
       ?? resume?.versions?.find(v => v.id === resumeIdToScore)?.version
@@ -2445,6 +2459,13 @@ Best regards`);
                                       Latest
                                     </span>
                                   )}
+                                  {/* Same tag the version history popup uses. This
+                                      page's own record counts too when it's archived. */}
+                                  {(version.isArchived || (version.id === resumeId && isArchived)) && (
+                                    <span className="px-2 py-0.5 bg-brand-orange/10 text-brand-orange-deep ring-1 ring-brand-orange/30 rounded text-xs font-medium flex-shrink-0 dark:text-orange-300">
+                                      Archived
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="tf-meta mb-1 truncate">{version.name}</div>
                                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 tf-meta">
@@ -2749,7 +2770,8 @@ Best regards`);
               {/* min-w-0 + wrap on each version row: the long file names and
                   the date · size · uploader line ran out of the card on phones. */}
               <div className="space-y-3">
-                <label
+                {/* Not offered once archived — only active versions are scored. */}
+                {!currentVersionArchived && <label
                   className={`block p-4 rounded-lg border-2 cursor-pointer transition-all ${
                     selectedVersionForApply === resumeId
                       ? 'border-brand-blue bg-brand-blue/5 ring-1 ring-brand-blue/20'
@@ -2797,7 +2819,7 @@ Best regards`);
                       </div>
                     </div>
                   </div>
-                </label>
+                </label>}
 
                 {resume.versions.filter(v => v.id !== resumeId && !v.isArchived).map((version, index) => (
                   <label

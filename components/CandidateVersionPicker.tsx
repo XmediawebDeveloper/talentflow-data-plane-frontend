@@ -17,6 +17,8 @@ interface ResumeVersionRow {
   file_name?: string;
   created_at?: string;
   uploaded_by_name?: string;
+  is_archived?: boolean;
+  is_latest_version?: boolean;
 }
 
 interface CandidateVersionPickerProps {
@@ -43,7 +45,12 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
     resumeService.getVersions(resume.id)
       .then((raw: unknown) => {
         if (cancelled) return;
-        const list = (Array.isArray(raw) ? raw : (raw as { versions?: ResumeVersionRow[] })?.versions || []) as ResumeVersionRow[];
+        const all = (Array.isArray(raw) ? raw : (raw as { versions?: ResumeVersionRow[] })?.versions || []) as ResumeVersionRow[];
+        /* Archived versions (on their own, or with the whole resume — its
+           latest row is) can't be scored, so they aren't offered. */
+        const wholeArchived = all.some(v => v.is_latest_version && v.is_archived);
+        const active = all.filter(v => !v.is_archived && !wholeArchived);
+        const list = active.length ? active : all;
         // Newest first; a record without a number keeps its API order.
         const sorted = [...list].sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
         const rows = sorted.length ? sorted : [{ id: resume.id, version: 1 }];
