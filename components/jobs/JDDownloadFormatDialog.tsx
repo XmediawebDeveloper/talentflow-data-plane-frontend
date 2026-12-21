@@ -85,9 +85,9 @@ export default function JDDownloadFormatDialog({
     setBulkAll(all);
     setPicked(groups ? bulkIds(groups, latest, all) : []);
   };
-  // Select All on: every option on. Off: back to Latest version only.
-  const toggleBulkAll = () => setBulk(true, !bulkAll);
-  // Latest version off also turns Select All off (it is one of "all").
+  // One or the other. Select All on: every version, Latest version unticks. Off: back to Latest version.
+  const toggleBulkAll = () => setBulk(bulkAll, !bulkAll);
+  // Latest version on unticks Select All; off leaves nothing ticked.
   const toggleBulkLatest = () => setBulk(!bulkLatest, false);
   return (
     <ModalA11y innerDialog><div
@@ -183,15 +183,15 @@ export default function JDDownloadFormatDialog({
               </div>
               {/* Always one line, so ticking a version never changes the dialog's height (it is centred, so it jumped). */}
               <p className="tf-hint mt-2">
-                {picked.length === 0 ? 'Select at least one version.' : picked.length === 1 ? '1 version — saved as one file.' : `${picked.length} versions — saved as one ZIP file.`}
+                {picked.length === 0 ? 'Select at least one version.' : picked.length === 1 ? '1 version — saved as one file.' : `${picked.length} versions — saved as ${picked.length} separate files.`}
               </p>
             </fieldset>
           )}
           {pickGroups && (
             <fieldset className="pb-1 min-w-0">
               <legend className="tf-row-name mb-2">Versions to download</legend>
-              {/* Latest version (on at first): each JD's latest. Select All: every option,
-                  i.e. every version of every JD. Draft versions never reach here. */}
+              {/* Latest version (on at first): each JD's latest. Select All: every version
+                  of every JD, and Latest version unticks. Draft versions never reach here. */}
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-3 py-2.5 border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800/60">
                 <label className="flex items-center gap-2.5 cursor-pointer">
                   <input type="checkbox" className="tf-checkbox" checked={bulkLatest} onChange={toggleBulkLatest} />

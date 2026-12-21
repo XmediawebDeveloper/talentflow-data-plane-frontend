@@ -1236,12 +1236,20 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     const toastId = toast.loading(jobs.length === 1 ? 'Preparing the job description…' : `Preparing ${jobs.length} job descriptions…`);
     try {
       if (jobs.length === 1 && versionIds && versionIds.length > 1) {
-        const jds = await Promise.all(versionIds.map(id => jdService.get(id)));
-        const fileName = await downloadJobDescriptionsZip(format, jds);
-        toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
+        // One JD: each ticked version is its own file, oldest first — no ZIP, no folder.
+        const jds = (await Promise.all(versionIds.map(id => jdService.get(id))))
+          .sort((a, b) => (a.version_number || 0) - (b.version_number || 0));
+        const fileNames: string[] = [];
+        for (const jd of jds) {
+          const { title, markdown, sections, namePrefix, nameSuffix } = savedJDDownloadContent(jd);
+          fileNames.push(await downloadJobDescription(format, title, markdown, sections, namePrefix, nameSuffix));
+          // A short gap, so the browser doesn't drop back-to-back downloads.
+          await new Promise(resolve => setTimeout(resolve, 300));
+        }
+        toast.success('Downloaded', { id: toastId, description: `Saved ${fileNames.length} files: ${fileNames.join(', ')}` });
       } else if (jobs.length === 1) {
-        const { title, markdown, sections, namePrefix } = savedJDDownloadContent(await jdService.get(versionIds?.[0] || jobs[0].id));
-        const fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix);
+        const { title, markdown, sections, namePrefix, nameSuffix } = savedJDDownloadContent(await jdService.get(versionIds?.[0] || jobs[0].id));
+        const fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix, nameSuffix);
         toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
       } else {
         // Every version of each selected job: the selected rows plus their siblings.
