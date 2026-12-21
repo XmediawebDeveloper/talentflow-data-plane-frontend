@@ -14,8 +14,8 @@ import type { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import { Skeleton } from '@/components/ui/skeleton';
 
 // Neutral-gray skeleton mirroring the AI Interview results page: breadcrumb,
-// header (icon + title + subtitle), 4 stat cards, then the candidate-sessions
-// results table (~6 columns × 8 rows).
+// header (JD ID badge + job title), the toolbar card, then the candidate-sessions
+// results table (~6 columns × 8 rows). The page has no stat cards.
 function AIInterviewResultsSkeleton() {
   return (
     <main className="tf-page">
@@ -29,29 +29,27 @@ function AIInterviewResultsSkeleton() {
             <Skeleton className="h-3 w-28" />
           </div>
 
-          <div className="flex items-center gap-3 mb-6">
-            <Skeleton className="h-10 w-10 rounded-xl shrink-0" />
-            <div className="space-y-2">
-              <Skeleton className="h-6 w-64" />
-              <Skeleton className="h-4 w-44" />
-            </div>
+          <div className="flex flex-wrap items-center gap-3 mb-6">
+            <Skeleton className="h-6 w-16 rounded-md" />
+            <Skeleton className="h-6 w-64 max-w-full" />
           </div>
 
-          <div className="tf-grid-stats mb-6">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="tf-panel p-4 sm:p-5">
-                <Skeleton className="h-3.5 w-20 mb-3" />
-                <Skeleton className="h-7 w-16" />
-              </div>
-            ))}
+          {/* Toolbar card — search + filters, then the status tabs. */}
+          <div className="tf-card p-3 sm:p-4 mb-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Skeleton className="h-9 min-w-48 flex-1 rounded-lg" />
+              <Skeleton className="h-9 w-28 rounded-lg" />
+              <Skeleton className="h-9 w-24 rounded-lg" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-8 w-24 rounded-lg" />
+              ))}
+            </div>
           </div>
 
           {/* Results table — 6 columns × 8 rows */}
           <div className="rounded-xl border border-gray-100 overflow-hidden">
-            <div className="flex items-center justify-between gap-4 border-b border-gray-100 bg-gray-50 px-4 py-4">
-              <Skeleton className="h-9 w-64 rounded-lg" />
-              <Skeleton className="h-9 w-24 rounded-lg" />
-            </div>
             <div
               className="hidden md:grid border-b border-gray-100 px-4 py-3"
               style={{ gridTemplateColumns: 'repeat(6, minmax(0, 1fr))' }}

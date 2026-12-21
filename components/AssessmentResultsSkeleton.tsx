@@ -1,8 +1,9 @@
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
- * Loading skeleton mirroring the Assessment Results page: breadcrumb, header,
- * 4 stat cards, tally, search/filter bar, and the wide results table.
+ * Loading skeleton mirroring the Assessment Results page (opens in the list
+ * view): breadcrumb, header (title + scope line), search/filter bar, and the
+ * wide results table. No stat cards, tally row or header buttons there.
  *
  * Shared by BOTH the route page (initial fetch) and AssessmentResults (its own
  * isLoading), so only ONE consistent skeleton shows — no two-skeleton flash.
@@ -26,26 +27,7 @@ export default function AssessmentResultsSkeleton() {
                 <Skeleton className="h-6 w-64" />
                 <Skeleton className="h-4 w-48" />
               </div>
-              <Skeleton className="h-10 w-36 rounded-lg flex-shrink-0" />
             </div>
-          </div>
-
-          <div className="tf-grid-stats mb-4 sm:mb-6">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="tf-card-soft p-3 sm:p-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-2">
-                    <Skeleton className="h-3.5 w-24" />
-                    <Skeleton className="h-7 w-12" />
-                  </div>
-                  <Skeleton className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl" />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mb-3 sm:mb-4 flex items-center justify-end">
-            <Skeleton className="h-3.5 w-24" />
           </div>
 
           <div className="tf-card-soft p-3 sm:p-4 mb-3 sm:mb-4 space-y-3 sm:space-y-4">

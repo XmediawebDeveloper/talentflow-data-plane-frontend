@@ -49,7 +49,21 @@ import AssessmentEditModal from './AssessmentEditModal';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 const AssessmentDetailsView = dynamic(() => import('./AssessmentDetailsView'), {
   ssr: false,
-  loading: () => <ScreenSkeleton label="Loading assessment details"><StatsGridSkeleton /><TableSkeleton toolbar={false} /></ScreenSkeleton>,
+  /* The details view: tab rail on the left from lg (a wrapping tab row below lg), the tab's content on the right. */
+  loading: () => (
+    <ScreenSkeleton label="Loading assessment details">
+      <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <div className="tf-card-soft p-2 sm:p-3">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+            ))}
+          </div>
+        </div>
+        <TableSkeleton toolbar={false} />
+      </div>
+    </ScreenSkeleton>
+  ),
 });
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
@@ -82,7 +96,7 @@ import {
   ListToolbarPortal,
   useListToolbarSlot,
 } from '@/components/ui/list-toolbar-slot';
-import { Skeleton, CardGridSkeleton, HeaderSkeleton, FormSkeleton, ToolbarSkeleton, TableSkeleton, StatsGridSkeleton } from '@/components/ui/skeleton';
+import { Skeleton, CardGridSkeleton, HeaderSkeleton, FormSkeleton, ToolbarSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { isPhoneWidth } from '@/components/ai-interview/ResultRowActions';
@@ -9753,7 +9767,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     </ListToolbarPortal>
                     )}
                   {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
-                    <CardGridSkeleton count={8} className="xl:grid-cols-4" />
+                    <CardGridSkeleton count={8} className="lg:grid-cols-4" />
                   ) : isLoadingInviteStatus || !inviteStatusSettled ? (
                     <>
                       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4 sm:mb-5">

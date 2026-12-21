@@ -60,11 +60,14 @@ function AssessmentDetailsSkeleton() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6">
-            <div className="min-w-0 rounded-xl border border-gray-100 p-2 sm:p-3 space-y-1.5">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-full rounded-lg" />
-              ))}
+          {/* Tab rail on the left from lg only; a wrapping tab row above the content below lg. */}
+          <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+            <div className="min-w-0 tf-card-soft p-2 sm:p-3">
+              <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+                ))}
+              </div>
             </div>
             <div className="min-w-0 space-y-4 py-3 sm:py-4">
               {Array.from({ length: 2 }).map((_, i) => (

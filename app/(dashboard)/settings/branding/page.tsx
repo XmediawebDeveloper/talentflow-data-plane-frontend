@@ -165,7 +165,7 @@ export default function BrandingPage() {
                 <Skeleton className="h-10 w-32 rounded-xl" />
               </div>
             </section>
-            {[2, 2, 1].map((fields, s) => (
+            {[1, 2, 1, 1].map((fields, s) => (
               <div key={s} className="tf-panel mb-4 sm:mb-6 overflow-hidden">
                 <div className="flex items-center gap-3 border-b border-gray-100 bg-gray-50 px-5 py-4 sm:px-6">
                   <Skeleton className="h-10 w-10 rounded-xl" />

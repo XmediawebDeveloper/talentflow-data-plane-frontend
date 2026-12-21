@@ -139,7 +139,7 @@ const WarningCard = memo(function WarningCard({
       <div className="absolute top-2 right-10">
         <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
           warning.severity === 'high' ? 'bg-destructive-subtle text-destructive-strong' :
-          warning.severity === 'medium' ? 'bg-orange-200 text-orange-800' :
+          warning.severity === 'medium' ? 'bg-orange-200 dark:bg-orange-500/20 text-orange-800' :
           'bg-warning-subtle text-warning-strong'
         }`}>
           {warning.severity.toUpperCase()}

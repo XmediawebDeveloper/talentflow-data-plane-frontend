@@ -40,10 +40,11 @@ export default function Loading() {
               <Skeleton className="mt-1.5 h-3 w-32" />
             </div>
             <div className="overflow-x-auto">
-              <div className="min-w-[800px]">
-                <div className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] gap-4 border-b border-gray-100 px-5 py-4">
+              <div className="min-w-[920px]">
+                <div className="grid grid-cols-[160px_110px_150px_150px_180px_110px_120px_140px] gap-4 border-b border-gray-100 px-5 py-4">
                   <Skeleton className="h-3 w-20" />
                   <Skeleton className="h-3 w-12" />
+                  <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-24" />
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="ml-auto h-3 w-16" />
@@ -52,12 +53,13 @@ export default function Loading() {
                 </div>
                 <div>
                   {Array.from({ length: 6 }).map((_, r) => (
-                    <div key={r} className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] items-center gap-4 px-5 py-5 even:bg-gray-50/60 dark:even:bg-gray-800/60">
+                    <div key={r} className="grid grid-cols-[160px_110px_150px_150px_180px_110px_120px_140px] items-center gap-4 px-5 py-5 even:bg-gray-50/60 dark:even:bg-gray-800/60">
                       <div className="flex items-center gap-2.5">
                         <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
                         <Skeleton className="h-4 w-24" />
                       </div>
                       <Skeleton className="h-4 w-20" />
+                      <Skeleton className="h-4 w-24" />
                       <Skeleton className="h-4 w-28" />
                       <Skeleton className="h-4 w-32" />
                       <Skeleton className="ml-auto h-4 w-16" />

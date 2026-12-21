@@ -9,7 +9,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/lib/hooks/useAuth';
 import authService from '@/lib/services/authService';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
-import { PageSkeleton } from '@/components/ui/skeleton';
+import Loading from './loading';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -570,7 +570,7 @@ export default function CompanyProfilePage() {
   );
 
   if (isLoading) {
-    return <PageSkeleton variant="form" showStats={false} />;
+    return <Loading />;
   }
 
   const industryLabel = companyData.industry === '__other__' ? '' : companyData.industry;

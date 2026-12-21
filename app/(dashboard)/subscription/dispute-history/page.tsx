@@ -514,10 +514,11 @@ export default function DisputeHistoryPage() {
               ))}
             </div>
             <div className={`overflow-x-auto ${DESKTOP_TABLE_ONLY}`}>
-              <div className="min-w-[800px]">
-                <div className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
+              <div className="min-w-[920px]">
+                <div className="grid grid-cols-[160px_110px_150px_150px_180px_110px_120px_140px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
                   <Skeleton className="h-3 w-20" />
                   <Skeleton className="h-3 w-12" />
+                  <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-24" />
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="ml-auto h-3 w-16" />
@@ -526,12 +527,13 @@ export default function DisputeHistoryPage() {
                 </div>
                 <div className="divide-y divide-gray-100">
                   {Array.from({ length: 6 }).map((_, r) => (
-                    <div key={r} className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] items-center gap-4 px-4 py-4">
+                    <div key={r} className="grid grid-cols-[160px_110px_150px_150px_180px_110px_120px_140px] items-center gap-4 px-4 py-4">
                       <div className="flex items-center gap-2">
                         <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
                         <Skeleton className="h-4 w-24" />
                       </div>
                       <Skeleton className="h-4 w-20" />
+                      <Skeleton className="h-4 w-24" />
                       <Skeleton className="h-4 w-28" />
                       <Skeleton className="h-4 w-32" />
                       <Skeleton className="ml-auto h-4 w-16" />
