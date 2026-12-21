@@ -234,8 +234,9 @@ export const savedJDDownloadContent = (jd: JDResponse) => {
 };
 
 /** Downloads several saved JDs as one ZIP; returns the ZIP's name.
- *  With `lineages` (JD id → its job's versions), each job gets its own folder
- *  holding the selected versions, oldest first. Without them (the lineage
+ *  With `lineages` (JD id → its job's versions), a job with more than one
+ *  version gets its own folder holding its versions, oldest first; a
+ *  single-version job sits at the top of the ZIP. Without them (the lineage
  *  request failed), every file sits at the top of the ZIP. */
 export const downloadJobDescriptionsZip = async (
   format: JDDownloadFormat,
@@ -251,6 +252,7 @@ export const downloadJobDescriptionsZip = async (
   const folderFor = (jd: JDResponse): string => {
     if (!lineages) return '';
     const lineage = [...(lineages[jd.id] || [])].sort((a, b) => a.version_number - b.version_number);
+    if (lineage.length <= 1) return '';
     const key = lineage[0]?.id || jd.id;
     if (!folders.has(key)) {
       const latest = lineage.find(v => v.is_latest_version) || lineage[lineage.length - 1];
