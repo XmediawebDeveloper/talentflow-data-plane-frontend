@@ -222,24 +222,8 @@ export default function JobDetailsPage({ user, tenant }: JobDetailsPageProps = {
   const handleDownload = () => {
     if (!canDownloadJd) return;
     if (job) {
-      const content = `
-Job Title: ${job.title}
-Department: ${job.department || 'N/A'}
-Employment Type: ${job.employment_type || 'N/A'}
-Experience: ${formatJdExperience({ jobLevel: job.job_level, experienceMin: job.experience_min, experienceMax: job.experience_max }) || 'Not specified'}
-
-Description:
-${job.description}
-
-Must Have Skills:
-${job.must_have_skills?.join(', ') || 'N/A'}
-
-Nice to Have Skills:
-${job.nice_to_have_skills?.join(', ') || 'N/A'}
-
-Certifications:
-${job.certifications?.join(', ') || 'N/A'}
-      `.trim();
+      // Only the Overview's "Job Description" box: the JD text, nothing else.
+      const content = (job.description || '').trim();
 
       const blob = new Blob([content], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
