@@ -42,7 +42,7 @@ function AITalentMatchSkeleton() {
               Match Rating (10), (9 – 7) / Below 7. Each StatsCard: icon ·
               label · count · "N candidates" chip under the count, and the
               click arrow in the top-right corner. */}
-          <div className="tf-grid-4 mb-4 sm:mb-5">
+          <div className="tf-stats-2up grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
             {Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="relative tf-panel px-3.5 py-3.5 sm:px-4 sm:py-4 pr-12">
                 <div className="flex items-start gap-2.5">

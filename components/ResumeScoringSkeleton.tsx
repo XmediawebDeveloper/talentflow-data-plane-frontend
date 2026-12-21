@@ -51,9 +51,9 @@ export default function ResumeScoringSkeleton({
             <TableSkeleton />
           ) : (
             <>
-            {/* 4 verdict cards — StatsCardGrid's 1 / 2 / 4 columns, each card's
+            {/* 4 verdict cards — StatsCardGrid’s 2 (phones) / 2 / 4 (xl) columns, each card's
                 icon · label · count · "N candidates" chip · corner arrow. */}
-            <div className="tf-grid-4 mb-4 sm:mb-5">
+            <div className="tf-stats-2up grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="relative rounded-xl border border-gray-200 dark:border-slate-700/60 px-3.5 py-3.5 sm:px-4 sm:py-4 pr-12">
                   <div className="flex items-start gap-2.5">

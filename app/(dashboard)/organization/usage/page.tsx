@@ -10,7 +10,7 @@
 import { useAuth } from '@/lib/hooks/useAuth';
 import TenantUnitPool from '@/components/usage/TenantUnitPool';
 import { BarChart3 } from 'lucide-react';
-import { PageSkeleton } from '@/components/ui/skeleton';
+import Loading from './loading';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { PageHeader } from '@/components/ui/page-header';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
@@ -23,7 +23,7 @@ export default function UsagePage() {
   const rootRef = useScrollRestoration<HTMLElement>('org-usage', !isLoading);
 
   if (isLoading) {
-    return <PageSkeleton variant="cards" showStats />;
+    return <Loading />;
   }
 
   if (!user) {

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { resumeService } from '@/lib/services';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { formatISTDate } from '@/lib/utils/dateUtils';
+import { formatIST } from '@/lib/utils/dateUtils';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import ResumeUpdatePanel, { type ResumeUpdateAction, type ResumeUpdateItem, type ResumeUpdateResolution } from '@/components/resumes/ResumeUpdatePanel';
 
@@ -69,7 +69,7 @@ export default function BulkVersionResolutionModal({ items, onClose, onResolved 
       existing: {
         fileName: r?.file_name || '-',
         fileSize: formatFileSize(r?.file_size),
-        uploadDate: r?.created_at ? formatISTDate(r.created_at) : undefined,
+        uploadDate: r?.created_at ? formatIST(r.created_at) : undefined,
         uploadedBy: r?.uploaded_by_name,
         location: r?.folder_name,
         version: r?.version,
