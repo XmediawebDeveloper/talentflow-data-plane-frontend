@@ -28,7 +28,7 @@ import {
   type JobSortBy,
 } from '@/lib/utils/jobOpeningDisplay';
 import { masterDataService } from '@/lib/services/masterDataService';
-import { jdService, type JDLineageVersion, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
+import { jdService, type JDLineageVersion, type JDResponse, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
 import { fetchJobsInListOrder, fetchLocallyFiltered, filtersLocally, localDay, saveJobListQuery, type JobRow } from '@/lib/utils/jobOpeningsOrder';
@@ -1150,19 +1150,36 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   };
 
   /* Each JD is read in full (the list rows carry no description), then written
-     in the picked format: one file, or a ZIP with one file per JD. */
+     in the picked format: one file, or a ZIP with a folder per job holding its
+     selected versions. In bulk, a JD that fails to load is skipped and named. */
   const runJDDownload = async (format: JDDownloadFormat, jobs: Job[], bulk: boolean) => {
     const toastId = toast.loading(jobs.length === 1 ? 'Preparing the job description…' : `Preparing ${jobs.length} job descriptions…`);
     try {
-      const jds = await Promise.all(jobs.map(job => jdService.get(job.id)));
-      let fileName: string;
-      if (jds.length === 1) {
-        const { title, markdown, sections, namePrefix } = savedJDDownloadContent(jds[0]);
-        fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix);
+      if (jobs.length === 1) {
+        const { title, markdown, sections, namePrefix } = savedJDDownloadContent(await jdService.get(jobs[0].id));
+        const fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix);
+        toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
       } else {
-        fileName = await downloadJobDescriptionsZip(format, jds);
+        // Batches of 10, so a large selection doesn't fire hundreds of requests at once.
+        const jds: JDResponse[] = [];
+        const failed: Job[] = [];
+        for (let i = 0; i < jobs.length; i += 10) {
+          const batch = jobs.slice(i, i + 10);
+          const results = await Promise.allSettled(batch.map(job => jdService.get(job.id)));
+          results.forEach((r, j) => (r.status === 'fulfilled' ? jds.push(r.value) : failed.push(batch[j])));
+          toast.loading(`Preparing job descriptions… ${Math.min(i + 10, jobs.length)}/${jobs.length}`, { id: toastId });
+        }
+        if (!jds.length) throw new Error("None of the selected job descriptions could be loaded");
+        const lineages = await jdService.getLineagesBatch(jds.map(jd => jd.id)).catch(() => null);
+        const fileName = await downloadJobDescriptionsZip(format, jds, lineages);
+        toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
+        if (!lineages) toast.warning("Versions couldn't be grouped into folders", { description: 'All files are at the top of the ZIP.' });
+        if (failed.length) {
+          toast.warning(`${failed.length} job description${failed.length === 1 ? '' : 's'} couldn't be downloaded`, {
+            description: failed.map(job => job.title).join(', '),
+          });
+        }
       }
-      toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
       // Like Export: once the file is written, the selection and the actions bar clear.
       if (bulk) {
         clearSelection();

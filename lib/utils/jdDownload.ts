@@ -1,6 +1,5 @@
-import type { JDResponse } from '@/lib/services/jdService';
+import type { JDLineageVersion, JDResponse } from '@/lib/services/jdService';
 import { normalizeManualJDToMarkdown, stripEmptyCertificationSections } from '@/lib/utils/jdMarkdown';
-import { formatExperienceRange } from '@/lib/utils/jobExperience';
 
 export type JDDownloadFormat = 'txt' | 'docx' | 'pdf';
 
@@ -114,6 +113,7 @@ const toPdfBlob = async (blocks: Block[]): Promise<Blob> => {
     // The built-in PDF font has no rupee glyph.
     const words = rs.flatMap(r => r.text.replace(/₹\s?/g, 'INR ').split(/(\s+)/).filter(Boolean).map(w => ({ w, bold: r.bold })));
     let cx = x;
+    let spaceBefore = false;
     ensureRoom(lineHeight);
     for (const { w, bold } of words) {
       doc.setFont('helvetica', bold ? 'bold' : 'normal');
@@ -125,10 +125,20 @@ const toPdfBlob = async (blocks: Block[]): Promise<Blob> => {
         cx = x;
       }
       if (isSpace) {
-        if (cx > x) cx += width;
+        if (cx > x) {
+          cx += width;
+          spaceBefore = true;
+        }
         continue;
       }
-      doc.text(w, cx, y);
+      // Write the space itself before the word, so copied/extracted text keeps it.
+      if (spaceBefore && cx > x) {
+        const sp = doc.getTextWidth(' ');
+        doc.text(` ${w}`, cx - sp, y);
+      } else {
+        doc.text(w, cx, y);
+      }
+      spaceBefore = false;
       cx += width;
     }
     y += lineHeight;
@@ -210,40 +220,55 @@ export const downloadJobDescription = async (
   return fileName;
 };
 
-/** A saved JD as the Review step's download shows it: the JD, then its skills,
- *  additional requirements and experience. The file name leads with the job code
- *  and version, so two versions of one job never share a name. */
+/** A saved JD as the job's Overview "Job Description" box shows it: the JD text
+ *  only, nothing else. The file name leads with the job code and version, so two
+ *  versions of one job never share a name. */
 export const savedJDDownloadContent = (jd: JDResponse) => {
   const text = jd.description || jd.source_description || '';
-  const experience = formatExperienceRange(jd.experience_min, jd.experience_max);
   return {
     title: jd.title || '',
     markdown: stripEmptyCertificationSections(jd.creation_method === 'manual' ? normalizeManualJDToMarkdown(text) : text),
-    sections: [
-      { heading: 'Skills', lines: [
-        `**Must Have:** ${(jd.must_have_skills || []).join(', ') || 'None'}`,
-        `**Nice to Have:** ${(jd.nice_to_have_skills || []).join(', ') || 'None'}`,
-      ] },
-      { heading: 'Additional Requirements', lines: [
-        `**Must Have:** ${(jd.must_have_comments || []).join('; ') || 'None'}`,
-        `**Nice to Have:** ${(jd.nice_to_have_comments || []).join('; ') || 'None'}`,
-      ] },
-      ...(experience ? [{ heading: 'Experience', lines: [experience] }] : []),
-    ] as JDDownloadSection[],
+    sections: [] as JDDownloadSection[],
     namePrefix: [jd.job_id, jd.version_number ? `v${jd.version_number}` : ''].filter(Boolean).join(' '),
   };
 };
 
-/** Downloads several saved JDs as one ZIP holding one file per JD; returns the ZIP's name. */
-export const downloadJobDescriptionsZip = async (format: JDDownloadFormat, jds: JDResponse[]): Promise<string> => {
+/** Downloads several saved JDs as one ZIP; returns the ZIP's name.
+ *  With `lineages` (JD id → its job's versions), each job gets its own folder
+ *  holding the selected versions, oldest first. Without them (the lineage
+ *  request failed), every file sits at the top of the ZIP. */
+export const downloadJobDescriptionsZip = async (
+  format: JDDownloadFormat,
+  jds: JDResponse[],
+  lineages?: Record<string, JDLineageVersion[]> | null,
+): Promise<string> => {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const used = new Set<string>();
-  for (const jd of jds) {
+  // One folder per job, keyed by its v1 id so two jobs with the same title stay apart.
+  const folders = new Map<string, string>(); // v1 id → folder name
+  const usedFolders = new Set<string>();
+  const folderFor = (jd: JDResponse): string => {
+    if (!lineages) return '';
+    const lineage = [...(lineages[jd.id] || [])].sort((a, b) => a.version_number - b.version_number);
+    const key = lineage[0]?.id || jd.id;
+    if (!folders.has(key)) {
+      const latest = lineage.find(v => v.is_latest_version) || lineage[lineage.length - 1];
+      const base = safeName(`${latest?.job_id || jd.job_id || ''} ${latest?.title || jd.title || ''}`).slice(0, 60) || 'Job_Description';
+      let name = base;
+      for (let n = 2; usedFolders.has(name.toLowerCase()); n++) name = `${base}_${n}`;
+      usedFolders.add(name.toLowerCase());
+      folders.set(key, name);
+    }
+    return `${folders.get(key)}/`;
+  };
+  const ordered = [...jds].sort((a, b) => (a.version_number || 0) - (b.version_number || 0));
+  for (const jd of ordered) {
     const { title, markdown, sections, namePrefix } = savedJDDownloadContent(jd);
     const { blob, fileName } = await buildJDFile(format, title, markdown, sections, namePrefix);
-    let name = fileName;
-    for (let n = 2; used.has(name.toLowerCase()); n++) name = fileName.replace(/(\.\w+)$/, `_${n}$1`);
+    const folder = folderFor(jd);
+    let name = `${folder}${fileName}`;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = `${folder}${fileName.replace(/(\.\w+)$/, `_${n}$1`)}`;
     used.add(name.toLowerCase());
     zip.file(name, blob);
   }
