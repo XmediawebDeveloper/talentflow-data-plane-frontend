@@ -7320,7 +7320,13 @@ export default function AITalentMatchPage({
                           if (!canRunAiMatch) return;
                           handleRunAIMatch(session.jd_id || item.jobId);
                         }}
-                        runMatchDisabledReason={!canRunAiMatch ? 'You do not have permission to run AI Talent Match' : undefined}
+                        runMatchDisabledReason={(session) => {
+                          if (!canRunAiMatch) return 'You do not have permission to run AI Talent Match';
+                          const st = jdStatusOf(session.jd_id || item.jobId)?.toLowerCase();
+                          return st === 'disabled' || st === 'archived'
+                            ? `This job is ${st} — ${st === 'archived' ? 'unarchive' : 'enable'} it to run AI Talent Match`
+                            : undefined;
+                        }}
                       />
                     </div>
                   );
