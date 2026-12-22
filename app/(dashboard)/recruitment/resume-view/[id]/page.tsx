@@ -2740,6 +2740,7 @@ Best regards`);
         return (
           <ResumeTextPreviewModal
             resumeId={versionPreviewUrl}
+            zIndexClassName={showVersionSelectModal ? 'z-[60]' : undefined}
             canDownload={canDownloadThisResume}
             title={versionPreviewLabel}
             subtitle={previewVersion?.fileName || previewVersion?.name || resume?.fileName}
@@ -2818,6 +2819,13 @@ Best regards`);
                         </span>
                       </div>
                     </div>
+                    <IconButton bare label="View resume"
+                      type="button"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleVersionPreview(resumeId, resume.versions?.find(v => v.id === resumeId)?.version ? `Version ${resume.versions.find(v => v.id === resumeId)?.version}` : 'Current Version'); }}
+                      className="flex-shrink-0 p-2 text-gray-600 hover:text-brand-blue hover:bg-brand-blue/10 rounded-lg transition-colors"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </IconButton>
                   </div>
                 </label>}
 
@@ -2861,6 +2869,13 @@ Best regards`);
                           </span>
                         </div>
                       </div>
+                      <IconButton bare label="View resume"
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleVersionPreview(version.id, `Version ${version.version || (resume.versions.length - index)}`); }}
+                        className="flex-shrink-0 p-2 text-gray-600 hover:text-brand-blue hover:bg-brand-blue/10 rounded-lg transition-colors"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </IconButton>
                     </div>
                   </label>
                 ))}
@@ -2869,9 +2884,8 @@ Best regards`);
                 {resume.versions.filter(v => v.isArchived).map((version) => (
                   <div
                     key={`archived-${version.id}`}
-                    aria-disabled="true"
                     title="This version is archived — unarchive it first to score it"
-                    className="block p-4 rounded-lg border-2 border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed"
+                    className="block p-4 rounded-lg border-2 border-gray-200 bg-gray-50 cursor-not-allowed"
                   >
                     <div className="flex items-center gap-3">
                       <input
@@ -2881,9 +2895,9 @@ Best regards`);
                         disabled
                         readOnly
                         aria-label={`${version.version ? `Version ${version.version}` : version.name} (archived)`}
-                        className="tf-radio cursor-not-allowed"
+                        className="tf-radio opacity-60 cursor-not-allowed"
                       />
-                      <div className="flex-1 min-w-0">
+                      <div aria-disabled="true" className="flex-1 min-w-0 opacity-60">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <File className="w-4 h-4 text-gray-400" />
                           {version.version && <span className="whitespace-nowrap font-medium text-gray-500">Version {version.version}</span>}
@@ -2907,6 +2921,13 @@ Best regards`);
                           </span>
                         </div>
                       </div>
+                      <IconButton bare label="View resume"
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleVersionPreview(version.id, version.version ? `Version ${version.version}` : version.name); }}
+                        className="flex-shrink-0 p-2 text-gray-600 hover:text-brand-blue hover:bg-brand-blue/10 rounded-lg transition-colors"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </IconButton>
                     </div>
                   </div>
                 ))}
