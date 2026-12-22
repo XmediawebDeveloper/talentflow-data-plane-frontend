@@ -169,7 +169,7 @@ export default function ResultRowActions({ session, onView, hideView = false, re
                   title={unitRefund.deniedReason}
                   onSelect={() => unitRefund.request(aiInterviewRefundTarget(session))}
                 >
-                  <Shield className="w-3.5 h-3.5 text-gray-500" />
+                  <Shield className={`w-3.5 h-3.5 ${unitRefund.canFile ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
                   <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
                 </DropdownMenuItem>
               )}

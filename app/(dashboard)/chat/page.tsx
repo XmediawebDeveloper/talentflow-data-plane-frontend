@@ -1982,11 +1982,11 @@ export default function TeamChatPage() {
                 ) : null}
                 extraMenu={(
                   <>
-                    <DropdownMenuItem onSelect={() => void handleRefreshChat()}><RefreshCw className="h-4 w-4" />Refresh chat</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void handleRefreshChat()}><RefreshCw className="h-4 w-4 text-menu-icon-share" />Refresh chat</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     {isTeam ? (
                       <>
-                        <DropdownMenuItem onSelect={() => void handleLeaveChannel()}><LogOut className="h-4 w-4" />Leave team</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void handleLeaveChannel()}><LogOut className="h-4 w-4 text-menu-icon-archive" />Leave team</DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-destructive"
                           disabled={!canManageActive}

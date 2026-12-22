@@ -1039,7 +1039,7 @@ export default function AIInterviewInviteTable({
         run: () => unitRefund.request(aiInterviewRefundTarget(inv)),
         disabled: !unitRefund.canFile,
         title: unitRefund.deniedReason || 'Ask for the unit back if the interview failed because of a platform problem',
-        iconClassName: 'text-gray-500',
+        iconClassName: unitRefund.canFile ? 'text-menu-icon-secondary' : 'text-gray-500',
       });
     }
     return actions;

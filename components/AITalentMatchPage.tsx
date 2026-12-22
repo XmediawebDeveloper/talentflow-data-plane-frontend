@@ -6750,12 +6750,12 @@ export default function AITalentMatchPage({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openResults}>
-                      <FileText className="w-4 h-4" />
+                      <FileText className="w-4 h-4 text-menu-icon-view" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="group" onSelect={() => openMatchHistoryModal(item, historyKey)}>
-                      <History className="w-4 h-4" />
+                      <History className="w-4 h-4 text-menu-icon-secondary" />
                       <span className={MENU_ITEM_SCALE_CLASS}>Match History</span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>

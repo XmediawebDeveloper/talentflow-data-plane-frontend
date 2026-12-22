@@ -1161,7 +1161,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 label: session.candidate_name || session.candidate_email,
               })}
             >
-              <Shield className="w-4 h-4 text-gray-500" />
+              <Shield className={`w-4 h-4 ${canFileDispute ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
               <span>Request unit refund</span>
             </DropdownMenuItem>
           </>
