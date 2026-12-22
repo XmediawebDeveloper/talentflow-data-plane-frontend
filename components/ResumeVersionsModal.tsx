@@ -88,7 +88,10 @@ export default function ResumeVersionsModal({
      already a picker. Falls back to the newest version, so "in use" is marked
      from the moment the list opens rather than only after a click. */
   const canChoose = !selectionMode && !!onSelectVersion;
-  const effectiveSelectedId = selectedVersionId || versions[0]?.id;
+  // An archived version is never the one in use — the newest active one is.
+  const effectiveSelectedId = (selectedVersionId && versions.some((v) => v.id === selectedVersionId && !isArchivedVersion(v)))
+    ? selectedVersionId
+    : (versions.find((v) => !isArchivedVersion(v)) || versions[0])?.id;
   /* Compare state. Two versions, either ticked by hand or implied by "View
      Changes" (this one against the one before it). The diff runs on each
      version's extracted text, which the versions list doesn't carry — it is
@@ -402,7 +405,7 @@ export default function ResumeVersionsModal({
                         )}
                         {/* Which version goes forward. The one in use says so;
                             the others offer to take its place. */}
-                        {canChoose && (
+                        {canChoose && !isArchivedVersion(version) && (
                           version.id === effectiveSelectedId ? (
                             <span className="inline-flex items-center gap-1 rounded-lg bg-brand-blue px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-brand-blue/25 ring-1 ring-white/10">
                               <CheckCircle2 className="w-3.5 h-3.5" />

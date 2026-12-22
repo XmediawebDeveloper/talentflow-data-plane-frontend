@@ -83,7 +83,7 @@ export default function TruncatedTextCell({ text, expanded, children, textClassN
           onMouseEnter={cancelHide}
           onMouseLeave={hide}
         >
-          <div className="whitespace-normal bg-[var(--raw-e1ebed)] text-gray-800 text-xs rounded-xl py-2.5 px-3.5 shadow-xl border border-gray-200 leading-relaxed select-text">
+          <div className="whitespace-normal bg-[var(--raw-e1ebed)] dark:bg-[var(--surface-hover)] text-gray-800 text-xs rounded-xl py-2.5 px-3.5 shadow-xl border border-gray-200 leading-relaxed select-text">
             {text}
           </div>
         </div>,

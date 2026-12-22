@@ -145,15 +145,20 @@ function CandidateResultBodySkeleton() {
           </div>
         </div>
       </div>
-      <div className="mb-5 flex gap-2 overflow-hidden">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Skeleton className="h-40 rounded-xl lg:col-span-2" />
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+      {/* Tab rail on the left from lg (9 tabs for a completed interview), wrapping pills above the report below lg. */}
+      <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <div className="tf-card-soft p-2 sm:p-3">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+        </div>
       </div>
     </>
   );
@@ -3342,8 +3347,10 @@ export default function AIInterview() {
                 <Skeleton className="h-9 w-44 rounded-lg" />
               </div>
             </div>
-            <div className="tf-grid-stats-5 mb-5 sm:mb-8">
-              {Array.from({ length: 5 }).map((_, i) => (
+            {/* "All interviews" hint, then the 4 stat cards in StatsCardGrid's columns. */}
+            <Skeleton className="h-3 w-24 mb-2" />
+            <div className="tf-stats-2up grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3 mb-5 sm:mb-8">
+              {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="rounded-xl border border-brand-blue/15 dark:border-brand-blue/25 bg-white dark:bg-slate-900 px-3.5 py-3.5 sm:px-4 sm:py-4">
                   <div className="flex items-start gap-2.5">
                     <Skeleton className="h-9 w-9 rounded-xl shrink-0" />
@@ -3354,6 +3361,13 @@ export default function AIInterview() {
                   </div>
                 </div>
               ))}
+            </div>
+            {/* Toolbar card — search, filters, Select All · Sort · view toggle. */}
+            <div className="tf-card p-3 sm:p-4 mb-4 flex flex-wrap items-center gap-2">
+              <Skeleton className="h-9 min-w-48 flex-1 rounded-lg" />
+              <Skeleton className="h-9 w-28 rounded-lg" />
+              <Skeleton className="h-9 w-24 rounded-lg" />
+              <Skeleton className="h-9 w-20 rounded-lg" />
             </div>
             {/* Config rows — one per job, matching the loaded list's row shape */}
             <div className="space-y-3">{configRowsSkeleton}</div>

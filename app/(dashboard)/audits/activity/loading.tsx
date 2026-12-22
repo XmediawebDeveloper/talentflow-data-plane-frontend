@@ -1,9 +1,9 @@
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton, TableSkeleton } from '@/components/ui/skeleton';
 
 // Mirrors the Activity/Audit Logs page (audits/activity/page.tsx) first paint:
-// breadcrumb + gradient-hero-shaped block + tab nav + a TIMELINE body skeleton
-// (dot + content rows) — NOT a table. Keeps the hero footprint stable so the
-// real gradient hero doesn't reshuffle on hand-off.
+// breadcrumb + the grey header card (icon, title, description; the Audit Log /
+// Activity Log switch on the right) + the default "Audit Log" tab, which embeds
+// the Audit Trail card (toolbar, quick-filter chips, table).
 export default function Loading() {
   return (
     <main className="tf-page">
@@ -11,56 +11,35 @@ export default function Loading() {
         <div className="tf-page-sheet">
           <Skeleton className="h-3 w-48 mb-4 md:mb-6" />
 
-          <section className="mb-6 rounded-2xl bg-gray-100 dark:bg-slate-800/60 p-5 sm:p-6 lg:p-7">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="flex items-start gap-3">
-                <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
-                <div className="space-y-2">
-                  <Skeleton className="h-5 w-24 rounded-full" />
-                  <Skeleton className="h-6 w-40" />
-                  <Skeleton className="h-4 w-full max-w-md" />
-                </div>
-              </div>
-              <div className="flex items-center gap-2 sm:gap-3">
-                <Skeleton className="h-10 w-28 rounded-xl" />
-                <Skeleton className="h-10 w-24 rounded-xl" />
+          <div className="mb-5 flex flex-col gap-4 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-3">
+              <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
+              <div className="space-y-2">
+                <Skeleton className="h-6 w-40" />
+                <Skeleton className="h-4 w-72 max-w-full" />
               </div>
             </div>
-          </section>
+            <Skeleton className="h-10 w-full rounded-xl sm:w-[22rem]" />
+          </div>
 
-          <section className="mb-5">
-            <div className="border-b border-gray-200 dark:border-slate-700">
-              <div className="flex gap-1 -mb-px">
-                <Skeleton className="h-9 w-24 rounded-t" />
-                <Skeleton className="h-9 w-24 rounded-t" />
+          <div className="mb-5 tf-card-soft overflow-hidden">
+            <div className="px-3 sm:px-4 md:px-5 py-3 sm:py-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/50 dark:bg-slate-800/50">
+              <div className="flex flex-wrap items-center gap-2">
+                <Skeleton className="h-9 w-36 rounded-lg" />
+                <Skeleton className="h-9 min-w-48 flex-1 rounded-lg" />
+                <Skeleton className="h-9 w-28 rounded-lg" />
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-9 w-9 rounded-lg" />
+                ))}
+                <Skeleton className="h-6 w-20 rounded-full" />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className="h-7 w-28 rounded-full" />
+                ))}
               </div>
             </div>
-          </section>
-
-          <div className="tf-panel overflow-hidden">
-            <div className="bg-gray-50 dark:bg-slate-800/50 px-3 sm:px-6 py-2.5 sm:py-3 border-b border-gray-100 dark:border-slate-700/60">
-              <Skeleton className="h-4 w-32" />
-            </div>
-            <div className="relative">
-              <div className="absolute left-[1.4rem] sm:left-[2.75rem] top-0 bottom-0 w-0.5 bg-gray-200 dark:bg-slate-700" />
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="relative flex items-start gap-3 sm:gap-4 px-3 sm:px-6 py-3 sm:py-4">
-                  <Skeleton className="relative z-10 h-9 w-9 shrink-0 rounded-full" />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-2">
-                        <Skeleton className="h-4 w-64" />
-                        <Skeleton className="h-3 w-40" />
-                      </div>
-                      <div className="text-right space-y-1.5">
-                        <Skeleton className="h-3 w-16" />
-                        <Skeleton className="h-3 w-20" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <TableSkeleton toolbar={false} columns={6} rows={6} className="rounded-none border-0 shadow-none" />
           </div>
         </div>
       </div>

@@ -4,7 +4,7 @@ import { Eye, ShieldX, Info, FileWarning, RotateCw } from 'lucide-react';
 import { useState, useEffect, useMemo, ComponentType, type ReactNode } from 'react';
 import { resumeService } from '@/lib/services';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
+import { formatIST } from '@/lib/utils/dateUtils';
 import { describeResumeTextFailure, extractLocalResumeText } from '@/lib/utils/localResumeText';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import VersionCompareModal, { type CompareVersion } from './VersionCompareModal';
@@ -319,7 +319,7 @@ export default function DuplicateResumeModal({ duplicates, onClose, onResolve, t
       existing: {
         fileName: existing.file_name,
         fileSize: existing.file_size ? formatFileSize(existing.file_size) : undefined,
-        uploadDate: existing.upload_date ? formatISTDate(existing.upload_date) : undefined,
+        uploadDate: existing.upload_date ? formatIST(existing.upload_date) : undefined,
         uploadedBy: uploaderValue(existing.id),
         location: existingLocation,
         version: existing.version,

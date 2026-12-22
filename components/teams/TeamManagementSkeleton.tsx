@@ -10,7 +10,7 @@ const EMPTY_TEAM_STATS = {
 
 /**
  * Loading state for /organization/team-management — the tab panel's CONTENT
- * only (header, stats, cards). The card, breadcrumb and organization tabs are
+ * only (header, How Teams work bar, stats, toolbar, cards). The card, breadcrumb and organization tabs are
  * drawn by app/(dashboard)/organization/layout.tsx and stay on screen while
  * this shows. Used by both the route's loading.tsx and the page's own
  * `isLoading` branch so they never differ.
@@ -28,7 +28,18 @@ export default function TeamManagementSkeleton() {
         </div>
         <Skeleton className="h-9 w-32 rounded-lg" />
       </div>
+      {/* "How Teams work" bar (closed by default). */}
+      <Skeleton className="mb-5 h-12 w-full rounded-xl" />
       <TeamStatsCards stats={EMPTY_TEAM_STATS} isLoading />
+      {/* List toolbar: search, filters/sort, count, export, grid/list toggle. */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 min-w-48 flex-1 rounded-lg" />
+        <Skeleton className="h-9 w-28 rounded-lg" />
+        <Skeleton className="h-9 w-32 rounded-lg" />
+        <Skeleton className="h-6 w-16 rounded-full" />
+        <Skeleton className="h-9 w-9 rounded-lg" />
+        <Skeleton className="h-9 w-20 rounded-lg" />
+      </div>
       <div className="tf-grid-3">
         {[1, 2, 3, 4, 5, 6].map((index) => (
           <TeamCardSkeleton key={index} />

@@ -28,7 +28,7 @@ import {
   type JobSortBy,
 } from '@/lib/utils/jobOpeningDisplay';
 import { masterDataService } from '@/lib/services/masterDataService';
-import { jdService, type JDLineageVersion, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
+import { jdService, type JDLineageVersion, type JDResponse, type JobOpeningsFilters, type JobOpeningsStats, type JobOpeningsTab } from '@/lib/services/jdService';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { cachedList, listCacheKey, LIST_CACHE_TTL_MS } from '@/lib/utils/listCache';
 import { fetchJobsInListOrder, fetchLocallyFiltered, filtersLocally, localDay, saveJobListQuery, type JobRow } from '@/lib/utils/jobOpeningsOrder';
@@ -58,7 +58,8 @@ import { useListSearch } from '@/lib/hooks/useListSearch';
 import { FilterDateRange, FilterNumberRange } from '@/components/ai-interview/ColumnFilterFields';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import ExportFormatModal from '@/components/ExportFormatModal';
-import JDDownloadFormatDialog from '@/components/jobs/JDDownloadFormatDialog';
+import JDDownloadFormatDialog, { type JDDownloadGroup } from '@/components/jobs/JDDownloadFormatDialog';
+import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { downloadJobDescription, downloadJobDescriptionsZip, savedJDDownloadContent, type JDDownloadFormat } from '@/lib/utils/jdDownload';
 import { exportRows, ExportFileFormat } from '@/lib/utils/exportUtils';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -470,6 +471,87 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   /* Download JD: the jobs whose JD files the format dialog is about to write —
      one from a row's ⋮ menu, or the selection from Actions (then one ZIP). */
   const [downloadTargets, setDownloadTargets] = useState<{ jobs: Job[]; bulk: boolean } | null>(null);
+  /* One JD: its job's versions, oldest first, for the dialog's version picker.
+     undefined while loading (the dialog waits); null when there is nothing to
+     pick (one version, a fixed version, many JDs, or the lineage failed). */
+  const [downloadVersions, setDownloadVersions] = useState<JDLineageVersion[] | null | undefined>(null);
+  /* Bulk: each selected job with its versions, for the per-job version picker.
+     undefined while loading (the dialog waits); null when not bulk or the
+     lineages failed (then the dialog offers only the format, as before). */
+  const [downloadGroups, setDownloadGroups] = useState<JDDownloadGroup[] | null | undefined>(null);
+  /* A version's eye in the download dialog: that JD, read in a popup over the
+     dialog rather than a new tab, so the pick in progress stays put. */
+  const [downloadPreviewId, setDownloadPreviewId] = useState<string | null>(null);
+  const downloadRequest = useRef(0);
+  // Draft by its current status (a status change on this page shows in versionStatusOverrides first).
+  const isDraftForDownload = (id: string, status?: string) => (versionStatusOverrides?.[id] || status || '').toLowerCase() === 'draft';
+  const openJDDownload = (jobs: Job[], bulk: boolean, fixedVersion = false) => {
+    const request = ++downloadRequest.current;
+    setDownloadTargets({ jobs, bulk });
+    setDownloadGroups(null);
+    if (jobs.length > 1) {
+      // Bulk never includes Draft JDs or Draft versions.
+      const downloadable = jobs.filter(job => !isDraftForDownload(job.id, job.status));
+      if (!downloadable.length) {
+        setDownloadTargets(null);
+        toast.error("Draft job descriptions can't be downloaded", { description: 'Select Published, Disabled or Archived job descriptions.' });
+        return;
+      }
+      setDownloadTargets({ jobs: downloadable, bulk });
+      setDownloadVersions(null);
+      setDownloadGroups(undefined);
+      const toastId = toast.loading('Loading versions…');
+      jdService.getLineagesBatch(downloadable.map(job => job.id))
+        .then(lineages => {
+          const groups: JDDownloadGroup[] = [];
+          const seen = new Set<string>();
+          for (const job of downloadable) {
+            const lineage = (lineages[job.id]?.length
+              ? [...lineages[job.id]].sort((a, b) => a.version_number - b.version_number)
+              : [{ id: job.id, job_id: (job as Job & { job_id?: string }).job_id, title: job.title, version_number: (job as Job & { versionNumber?: number }).versionNumber || 1, is_latest_version: true, status: job.status }]
+            ).filter(v => !isDraftForDownload(v.id, v.status));
+            if (!lineage.length) continue;
+            // Two selected rows of one job show once.
+            if (seen.has(lineage[0].id)) continue;
+            seen.add(lineage[0].id);
+            const latest = lineage.find(v => v.is_latest_version) || lineage[lineage.length - 1];
+            groups.push({ key: lineage[0].id, label: [latest.job_id, latest.title || job.title].filter(Boolean).join(' · '), versions: lineage });
+          }
+          return groups;
+        })
+        .catch(() => null)
+        .then(groups => {
+          toast.dismiss(toastId);
+          if (request !== downloadRequest.current) return;
+          if (groups && !groups.length) {
+            setDownloadTargets(null);
+            setDownloadGroups(null);
+            toast.error("Draft job descriptions can't be downloaded", { description: 'Select Published, Disabled or Archived job descriptions.' });
+            return;
+          }
+          setDownloadGroups(groups);
+        });
+      return;
+    }
+    // One Draft JD (e.g. picked alone from Actions) is never downloaded either.
+    if (jobs.length === 1 && isDraftForDownload(jobs[0].id, jobs[0].status)) {
+      setDownloadTargets(null);
+      setDownloadVersions(null);
+      toast.error("Draft job descriptions can't be downloaded", { description: 'Select a Published, Disabled or Archived job description.' });
+      return;
+    }
+    if (jobs.length !== 1 || fixedVersion) {
+      setDownloadVersions(null);
+      return;
+    }
+    setDownloadVersions(undefined);
+    jdService.getLineageVersions(jobs[0].id)
+      // Draft versions are left out of the picker.
+      .then(lineage => lineage.filter(v => !isDraftForDownload(v.id, v.status)))
+      .then(lineage => lineage.length > 1 ? [...lineage].sort((a, b) => a.version_number - b.version_number) : null)
+      .catch(() => null)
+      .then(versions => { if (request === downloadRequest.current) setDownloadVersions(versions); });
+  };
   /* Version history — expand state, lineage, per-version JD records and
      applicant counts, all from the shared hook so the Apply to Job dialog opens
      the same history from the same endpoints. */
@@ -1150,19 +1232,66 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   };
 
   /* Each JD is read in full (the list rows carry no description), then written
-     in the picked format: one file, or a ZIP with one file per JD. */
-  const runJDDownload = async (format: JDDownloadFormat, jobs: Job[], bulk: boolean) => {
+     in the picked format. One JD: one file, or — with several of its versions
+     ticked (`versionIds`) — one ZIP of those versions. Bulk: one ZIP where a
+     job with several versions gets a folder holding all of them, and a
+     single-version job sits at the top. A JD that fails to load is skipped and named. */
+  const runJDDownload = async (format: JDDownloadFormat, jobs: Job[], bulk: boolean, versionIds?: string[]) => {
     const toastId = toast.loading(jobs.length === 1 ? 'Preparing the job description…' : `Preparing ${jobs.length} job descriptions…`);
     try {
-      const jds = await Promise.all(jobs.map(job => jdService.get(job.id)));
-      let fileName: string;
-      if (jds.length === 1) {
-        const { title, markdown, sections, namePrefix } = savedJDDownloadContent(jds[0]);
-        fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix);
+      if (jobs.length === 1 && versionIds && versionIds.length > 1) {
+        // One JD, several versions: one ZIP with each version as its own file at the top — no folder inside.
+        const jds = await Promise.all(versionIds.map(id => jdService.get(id)));
+        const fileName = await downloadJobDescriptionsZip(format, jds, null, { flat: true });
+        toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
+      } else if (jobs.length === 1) {
+        const { title, markdown, sections, namePrefix, nameSuffix } = savedJDDownloadContent(await jdService.get(versionIds?.[0] || jobs[0].id));
+        const fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix, nameSuffix);
+        toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
       } else {
-        fileName = await downloadJobDescriptionsZip(format, jds);
+        // Every version of each selected job: the selected rows plus their siblings.
+        const lineages = await jdService.getLineagesBatch(jobs.map(job => job.id)).catch(() => null);
+        const targets: { id: string; job: Job }[] = [];
+        const seen = new Set<string>();
+        const fileLineages: Record<string, JDLineageVersion[]> = {};
+        for (const job of jobs) {
+          if (isDraftForDownload(job.id, job.status)) continue;
+          // Draft versions are never in a bulk download, nor counted for the job's folder.
+          const nonDraft = lineages?.[job.id]?.filter(v => !isDraftForDownload(v.id, v.status)) || [];
+          const lineage = nonDraft.length ? nonDraft : null;
+          for (const id of lineage ? lineage.map(v => v.id) : [job.id]) {
+            if (lineage) fileLineages[id] = lineage;
+            if (seen.has(id)) continue;
+            // Versions picked in the dialog: only those.
+            if (versionIds && !versionIds.includes(id)) continue;
+            seen.add(id);
+            targets.push({ id, job });
+          }
+        }
+        // A picked version this lineage read didn't return (it failed) is still downloaded.
+        for (const id of versionIds || []) {
+          if (!seen.has(id)) targets.push({ id, job: jobs.find(job => job.id === id) || jobs[0] });
+        }
+        // Batches of 10, so a large selection doesn't fire hundreds of requests at once.
+        const jds: JDResponse[] = [];
+        const failedJobs = new Set<Job>();
+        for (let i = 0; i < targets.length; i += 10) {
+          const batch = targets.slice(i, i + 10);
+          const results = await Promise.allSettled(batch.map(t => jdService.get(t.id)));
+          results.forEach((r, j) => (r.status === 'fulfilled' ? jds.push(r.value) : failedJobs.add(batch[j].job)));
+          toast.loading(`Preparing job descriptions… ${Math.min(i + 10, targets.length)}/${targets.length}`, { id: toastId });
+        }
+        const failed = [...failedJobs];
+        if (!jds.length) throw new Error("None of the selected job descriptions could be loaded");
+        const fileName = await downloadJobDescriptionsZip(format, jds, lineages ? fileLineages : null);
+        toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
+        if (!lineages) toast.warning("Versions couldn't be grouped into folders", { description: 'All files are at the top of the ZIP.' });
+        if (failed.length) {
+          toast.warning(`${failed.length} job description${failed.length === 1 ? '' : 's'} couldn't be downloaded`, {
+            description: failed.map(job => job.title).join(', '),
+          });
+        }
       }
-      toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
       // Like Export: once the file is written, the selection and the actions bar clear.
       if (bulk) {
         clearSelection();
@@ -1170,7 +1299,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       }
     } catch (error) {
       toast.dismiss(toastId);
-      showErrorToast(error, "Couldn't download the job description", { retry: () => runJDDownload(format, jobs, bulk) });
+      showErrorToast(error, "Couldn't download the job description", { retry: () => runJDDownload(format, jobs, bulk, versionIds) });
     }
   };
 
@@ -2106,7 +2235,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                               return;
                             }
                             setShowBulkActions(false);
-                            setDownloadTargets({ jobs: selectedVisibleJobs, bulk: true });
+                            openJDDownload(selectedVisibleJobs, true);
                           }}
                           aria-disabled={!canExportJd}
                           title={!canExportJd ? 'You do not have permission to export job descriptions' : ''}
@@ -2534,6 +2663,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                             </button>
                             );
                           })()}
+                          {/* Draft JDs can't be downloaded: no Download JD on Draft rows. */}
+                          {!isDraftForDownload(job.id, job.status) && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -2541,7 +2672,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                 return;
                               }
                               setActiveDropdown(null);
-                              setDownloadTargets({ jobs: [job], bulk: false });
+                              openJDDownload([job], false);
                             }}
                             aria-disabled={!canExportJd}
                             title={!canExportJd ? 'You do not have permission to export job descriptions' : undefined}
@@ -2550,6 +2681,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                             <Download className="w-4 h-4 text-menu-icon-secondary" />
                             <span className={MENU_ITEM_SCALE_CLASS}>Download JD</span>
                           </button>
+                          )}
                           {onDeleteJob && (
                             <button
                               onClick={(e) => {
@@ -3023,15 +3155,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                                 )}
                                 <DropdownMenuItem
                                   onSelect={(e) => {
-                                    if (!canExportJd) {
+                                    if (!canExportJd || isDraftForDownload(versionJob.id, versionJob.status)) {
                                       e.preventDefault();
                                       return;
                                     }
-                                    setDownloadTargets({ jobs: [versionJob], bulk: false });
+                                    openJDDownload([versionJob], false, true);
                                   }}
-                                  aria-disabled={!canExportJd}
-                                  title={!canExportJd ? 'You do not have permission to export job descriptions' : undefined}
-                                  className={canExportJd ? viewVersionsMenuItemClass : `${viewVersionsMenuItemClass} opacity-50 cursor-not-allowed`}
+                                  aria-disabled={!canExportJd || isDraftForDownload(versionJob.id, versionJob.status)}
+                                  title={!canExportJd ? 'You do not have permission to export job descriptions' : isDraftForDownload(versionJob.id, versionJob.status) ? 'Draft JDs cannot be downloaded' : undefined}
+                                  className={canExportJd && !isDraftForDownload(versionJob.id, versionJob.status) ? viewVersionsMenuItemClass : `${viewVersionsMenuItemClass} opacity-50 cursor-not-allowed`}
                                 >
                                   <Download className="w-4 h-4 text-menu-icon-secondary" />
                                   <span className={MENU_ITEM_SCALE_CLASS}>Download JD</span>
@@ -3240,14 +3372,26 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       )}
 
       <JDDownloadFormatDialog
-        open={!!downloadTargets}
+        open={!!downloadTargets && downloadVersions !== undefined && downloadGroups !== undefined}
         onClose={() => setDownloadTargets(null)}
-        onPick={(format) => {
-          if (downloadTargets) void runJDDownload(format, downloadTargets.jobs, downloadTargets.bulk);
+        onPick={(format, versionIds) => {
+          if (downloadTargets) void runJDDownload(format, downloadTargets.jobs, downloadTargets.bulk, versionIds);
         }}
+        versions={downloadVersions}
+        groups={downloadGroups}
+        defaultVersionId={downloadTargets?.jobs.length === 1 ? downloadTargets.jobs[0].id : undefined}
+        onViewVersion={setDownloadPreviewId}
         title={downloadTargets && downloadTargets.jobs.length > 1 ? `Download ${downloadTargets.jobs.length} Job Descriptions` : 'Download Job Description'}
         subtitle={downloadTargets && downloadTargets.jobs.length > 1 ? 'Choose a file format — saved as one ZIP file' : 'Choose a file format'}
       />
+      {/* After the download dialog so it sits above it — both are z-50. */}
+      {downloadPreviewId && (
+        <JDFullViewModal
+          jdId={downloadPreviewId}
+          showJobCard
+          onClose={() => setDownloadPreviewId(null)}
+        />
+      )}
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}

@@ -39,8 +39,8 @@ export default function JdListLegacyRedirect() {
               </div>
             </div>
 
-            {/* Stat cards — 4-up grid */}
-            <div className="tf-grid-4">
+            {/* Stat cards — same grid as StatsCardGrid: 2 (phones) / 2 / 4 (xl) */}
+            <div className="tf-stats-2up grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="relative overflow-hidden tf-panel px-3.5 py-3.5 sm:px-4 sm:py-4">
                   <div className="flex items-start justify-between gap-4">

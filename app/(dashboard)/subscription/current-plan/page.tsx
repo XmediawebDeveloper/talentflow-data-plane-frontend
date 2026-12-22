@@ -659,7 +659,7 @@ export function CurrentPlanLoadingSkeleton() {
           <section className="mb-3 lg:mb-5">
             <Skeleton className="h-9 w-full rounded-lg lg:hidden" />
             <div className="hidden gap-1 border-b border-gray-200 lg:flex">
-              {Array.from({ length: 7 }).map((_, i) => (
+              {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="mb-1.5 h-8 w-28 shrink-0 rounded-t-lg" />
               ))}
             </div>

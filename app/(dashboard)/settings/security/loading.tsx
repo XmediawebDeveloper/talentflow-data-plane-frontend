@@ -57,6 +57,28 @@ export default function Loading() {
             <Skeleton className="h-10 w-full rounded-lg" />
           </div>
 
+          {/* Security Alert Emails — header + 4 on/off rows. */}
+          <div className="tf-panel p-4 sm:p-6 mb-4 sm:mb-6">
+            <div className="flex items-center gap-3 mb-4">
+              <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-56 max-w-full" />
+              </div>
+            </div>
+            <div className="space-y-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-64 max-w-full" />
+                  </div>
+                  <Skeleton className="h-6 w-12 shrink-0 rounded-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+
           <div className="tf-panel p-4 sm:p-6">
             <Skeleton className="h-5 w-36 mb-4" />
             <div className="space-y-3">
