@@ -2864,6 +2864,52 @@ Best regards`);
                     </div>
                   </label>
                 ))}
+
+                {/* Archived versions: shown greyed out, for reference only — they can't be scored. */}
+                {resume.versions.filter(v => v.isArchived).map((version) => (
+                  <div
+                    key={`archived-${version.id}`}
+                    aria-disabled="true"
+                    title="This version is archived — unarchive it first to score it"
+                    className="block p-4 rounded-lg border-2 border-gray-200 bg-gray-50 opacity-60 cursor-not-allowed"
+                  >
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="version-archived"
+                        checked={false}
+                        disabled
+                        readOnly
+                        aria-label={`${version.version ? `Version ${version.version}` : version.name} (archived)`}
+                        className="tf-radio cursor-not-allowed"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <File className="w-4 h-4 text-gray-400" />
+                          {version.version && <span className="whitespace-nowrap font-medium text-gray-500">Version {version.version}</span>}
+                          <span className="min-w-0 tf-meta [overflow-wrap:anywhere]">({version.name})</span>
+                          <span className="tf-badge bg-gray-200 text-gray-600">Archived</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-meta mt-1">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            {version.uploadDate ? formatISTDate(version.uploadDate) : 'N/A'}
+                          </span>
+                          {version.size && (
+                            <span className="flex items-center gap-1">
+                              <HardDrive className="w-3 h-3" />
+                              {version.size}
+                            </span>
+                          )}
+                          <span className="flex items-center gap-1">
+                            <User className="w-3 h-3" />
+                            {version.uploadedBy}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -2895,6 +2941,7 @@ Best regards`);
           mode="scoring"
           stayOnCurrentPage
           fixedJob={aiMatchScoringJob ?? undefined}
+          showArchivedVersions
           /* The Resume DB's Score Resume job list: Archived / Disabled shown
              greyed and unpickable, the Job Eligibility note, candidate counts. */
           excludeDraftsOnly
