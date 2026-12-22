@@ -68,10 +68,9 @@ export default function UnarchiveResumeDialog({
   const pickedLabel = picked.length ? versionsLabel(picked) : null;
   const toggle = (id: string) => setChosen((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   /* Select all: every archived version, or none when they all are ticked.
-     Part-ticked shows as indeterminate. */
+     Part-ticked shows as unticked. */
   const archivedIds = (rows ?? []).filter(isArchived).map((r) => r.id);
   const allOn = archivedIds.length > 0 && archivedIds.every((id) => chosen.includes(id));
-  const someOn = !allOn && archivedIds.some((id) => chosen.includes(id));
   const toggleAll = () => setChosen(allOn ? [] : archivedIds);
 
   if (preview) {
@@ -138,7 +137,6 @@ export default function UnarchiveResumeDialog({
                   <input
                     type="checkbox"
                     checked={allOn}
-                    ref={(el) => { if (el) el.indeterminate = someOn; }}
                     onChange={toggleAll}
                     className="accent-emerald-600"
                   />
