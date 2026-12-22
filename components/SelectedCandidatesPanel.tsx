@@ -5,6 +5,7 @@ import { Users, Mail, Phone, Briefcase, Layers, Eye, Loader2, Lightbulb } from '
 import { Resume } from '@/lib/types/types';
 import { resumeService } from '@/lib/services/resumeService';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { formatISTDate } from '@/lib/utils/dateUtils';
 import ResumeVersionsModal from './ResumeVersionsModal';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import { IconButton } from '@/components/ui/icon-button';
@@ -48,6 +49,13 @@ interface VersionRow {
   isArchived?: boolean;
   is_latest_version?: boolean;
 }
+/** The page-level version mapping's fields shown on a greyed archived row. */
+interface ArchivedVersionRow extends VersionRow {
+  name?: string;
+  fileName?: string;
+  uploadDate?: string;
+  uploadedBy?: string;
+}
 const activeVersions = <T extends VersionRow>(rows: T[]): T[] => {
   const wholeArchived = rows.some(v => v.is_latest_version && v.is_archived);
   const active = rows.filter(v => !(v.is_archived || v.isArchived || wholeArchived));
@@ -90,6 +98,10 @@ interface SelectedCandidatesPanelProps {
   /** Opt-in: how a candidate's name is SHOWN in the list (Job Details' AI
    *  interview invite: first name capitalised). Display only. */
   formatName?: (name: string) => string;
+  /** Opt-in: list each resume's archived versions greyed out under the
+   *  candidates, for reference only. Needs `versions` on the resume (the
+   *  resume page has them). */
+  showArchivedVersions?: boolean;
 }
 
 export default function SelectedCandidatesPanel({
@@ -101,6 +113,7 @@ export default function SelectedCandidatesPanel({
   tip,
   tableCheckboxes = false,
   formatName,
+  showArchivedVersions = false,
 }: SelectedCandidatesPanelProps) {
   const checkboxClass = tableCheckboxes
     ? 'rounded border-gray-300 cursor-pointer'
@@ -312,6 +325,38 @@ export default function SelectedCandidatesPanel({
               </IconButton>
             </div>
           );
+        })}
+
+        {/* Archived versions: greyed out, for reference only — never submitted. */}
+        {showArchivedVersions && resumes.flatMap(resume => {
+          const all = ((resume as { versions?: ArchivedVersionRow[] }).versions || []);
+          return all.filter(v => v.isArchived || v.is_archived).map(v => (
+            <div
+              key={`archived-${v.id}`}
+              aria-disabled="true"
+              title="This version is archived — unarchive it first to score it"
+              className="flex items-center gap-3 p-2.5 rounded-lg border bg-gray-100 dark:bg-slate-800 border-gray-200 dark:border-slate-700 opacity-60 cursor-not-allowed"
+            >
+              <input
+                type="checkbox"
+                checked={false}
+                disabled
+                readOnly
+                className="w-4 h-4 flex-shrink-0 rounded border-gray-300 dark:border-slate-700 cursor-not-allowed"
+                aria-label={`${resume.name} version ${v.version ?? ''} (archived)`}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm truncate text-gray-500 dark:text-slate-400">{resume.name}</span>
+                  {v.version && <span className="tf-badge bg-gray-200 text-2xs text-gray-600 tabular-nums">v{v.version}</span>}
+                  <span className="tf-badge bg-gray-200 text-2xs text-gray-600">Archived</span>
+                </div>
+                <p className="tf-meta mt-0.5 truncate">
+                  {[v.fileName || v.name, v.uploadDate && formatISTDate(v.uploadDate), v.uploadedBy].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+            </div>
+          ));
         })}
       </div>
 

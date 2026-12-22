@@ -294,7 +294,10 @@ export const downloadJobDescriptionsZip = async (
     used.add(name.toLowerCase());
     zip.file(name, blob);
   }
-  const zipName = `Job_Descriptions_${new Date().toISOString().split('T')[0]}.zip`;
+  // One JD's versions (flat): the ZIP is named "<JD ID>_<JD title>" (newest version's title), no version.
+  const newest = [...jds].sort((a, b) => (b.version_number || 0) - (a.version_number || 0))[0];
+  const jdZipName = opts?.flat && newest ? [safeId(newest.job_id || ''), safeName(newest.title || '')].filter(Boolean).join('_') : '';
+  const zipName = jdZipName ? `${jdZipName}.zip` : `Job_Descriptions_${new Date().toISOString().split('T')[0]}.zip`;
   saveBlob(await zip.generateAsync({ type: 'blob' }), zipName);
   return zipName;
 };
