@@ -9747,7 +9747,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                             ? MANUAL_JD_REPEATED_TEXT_MESSAGE
                             : manualJD.length < VALIDATION.MANUAL_JD.min && manualJD.length > 0 && `Min ${VALIDATION.MANUAL_JD.min} characters required`}
                         </p>
-                        <p className={`text-xs ${getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
+                        {/* Empty: grey, like the Job Title count — orange only once typing starts below the minimum. */}
+                        <p className={`text-xs ${manualJD.length === 0 ? 'text-gray-500' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
                           {manualJD.length}/{VALIDATION.MANUAL_JD.max}
                         </p>
                       </div>

@@ -1824,7 +1824,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                   label: candidate.name || candidate.email,
                 })}
               >
-                <Shield className="w-4 h-4 text-gray-500" />
+                <Shield className={`w-4 h-4 ${canFileDispute ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
               </DropdownMenuItem>
             </>

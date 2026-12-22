@@ -88,17 +88,17 @@ export default function ChatHeader({
             <button type="button" aria-label="Chat settings" title="Chat settings" className="tf-kebab-btn"><MoreVertical className="w-4 h-4" /></button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onSelect={onDetails}><Info className="h-4 w-4" />{c.kind === 'team' ? 'Team details' : 'Contact profile'}</DropdownMenuItem>
-            {c.kind === 'team' && <DropdownMenuItem onSelect={onMembers}>{can.manageMembers(me, c) ? <UserPlus className="h-4 w-4" /> : <Users className="h-4 w-4" />}{can.manageMembers(me, c) ? 'Manage members' : 'View members'}</DropdownMenuItem>}
-            <DropdownMenuItem onSelect={onPinned}><Pin className="h-4 w-4" />Pinned messages{pinnedCount ? ` (${pinnedCount})` : ''}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onFiles}><FolderOpen className="h-4 w-4" />Shared files{filesCount ? ` (${filesCount})` : ''}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onFind}><Search className="h-4 w-4" />Search messages</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onSelect}><CheckSquare className="h-4 w-4" />Select messages</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onDetails}><Info className="h-4 w-4 text-menu-icon-view" />{c.kind === 'team' ? 'Team details' : 'Contact profile'}</DropdownMenuItem>
+            {c.kind === 'team' && <DropdownMenuItem onSelect={onMembers}>{can.manageMembers(me, c) ? <UserPlus className="h-4 w-4 text-menu-icon-secondary" /> : <Users className="h-4 w-4 text-menu-icon-secondary" />}{can.manageMembers(me, c) ? 'Manage members' : 'View members'}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={onPinned}><Pin className="h-4 w-4 text-menu-icon-archive" />Pinned messages{pinnedCount ? ` (${pinnedCount})` : ''}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onFiles}><FolderOpen className="h-4 w-4 text-menu-icon-download" />Shared files{filesCount ? ` (${filesCount})` : ''}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onFind}><Search className="h-4 w-4 text-menu-icon-secondary" />Search messages</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onSelect}><CheckSquare className="h-4 w-4 text-menu-icon-secondary" />Select messages</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onMute}>{muted ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}{muted ? 'Unmute on this device' : 'Mute on this device'}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onMute}>{muted ? <Bell className="h-4 w-4 text-menu-icon-archive" /> : <BellOff className="h-4 w-4 text-menu-icon-archive" />}{muted ? 'Unmute on this device' : 'Mute on this device'}</DropdownMenuItem>
             {canArchive && (
               <DropdownMenuItem onSelect={() => onArchive(!c.archived)}>
-                {c.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
+                {c.archived ? <ArchiveRestore className="h-4 w-4 text-menu-icon-archive" /> : <Archive className="h-4 w-4 text-menu-icon-archive" />}
                 {c.archived ? (c.kind === 'team' ? 'Restore team' : 'Restore conversation') : (c.kind === 'team' ? 'Archive team' : 'Archive conversation')}
               </DropdownMenuItem>
             )}

@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
+import { IconButton } from '@/components/ui/icon-button';
 
 /** A single version picked in the version picker. Absent → every version. */
 export interface DeleteResumeVersionTarget {
@@ -44,6 +45,8 @@ interface VersionRow {
   created_at?: string | null;
   file_name?: string | null;
   is_latest_version?: boolean;
+  is_archived?: boolean;
+  uploaded_by_name?: string | null;
 }
 
 interface DeleteResumeDialogProps {
@@ -79,7 +82,7 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
      opens; the picker shows only when there are two or more. */
   const pickFor = open && single && resumeId ? resumeId : null;
   const [versions, setVersions] = useState<{ for: string; rows: VersionRow[] } | null>(null);
-  /* Ticked versions. None ticked = "All versions". */
+  /* Ticked versions. Starts with only the version that was clicked. */
   const [chosen, setChosen] = useState<string[]>([]);
   /* The version shown in the preview popup (View). */
   const [preview, setPreview] = useState<{ id: string; title: string; fileName?: string } | null>(null);
@@ -92,9 +95,11 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
       .then((data: VersionRow[]) => {
         if (!alive) return;
         const rows = (Array.isArray(data) ? data : [])
-          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_latest_version: !!v.is_latest_version }))
+          .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_latest_version: !!v.is_latest_version, is_archived: !!v.is_archived, uploaded_by_name: v.uploaded_by_name }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: pickFor, rows });
+        /* Open with only the clicked version ticked. */
+        if (rows.some((r) => r.id === pickFor)) setChosen([pickFor]);
       })
       .catch(() => { if (alive) setVersions({ for: pickFor, rows: [] }); });
     return () => { alive = false; };
@@ -103,19 +108,24 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
   const loadingVersions = !!pickFor && rows === null;
   const multi = !!rows && rows.length > 1;
   const pickedRows = multi ? rows.filter((r) => chosen.includes(r.id)) : [];
-  const picked = pickedRows.length ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
+  /* Every version ticked = the whole resume (picked stays null). */
+  const picked = pickedRows.length && pickedRows.length < (rows?.length ?? 0) ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
   const pickedLabel = picked ? versionsLabel(picked) : null;
-  /* Ticking a version leaves "All versions"; the ticks stay exactly as set
-     (unticking the last one goes back to "All versions"). */
+  /* Nothing ticked: nothing to delete, so Delete is disabled. */
+  const nothingPicked = multi && pickedRows.length === 0;
+  const allOn = multi && pickedRows.length === rows.length;
+  /* "All versions" ticks every version; unticking it clears them all. */
   const toggle = (id: string) => {
-    if (id === 'all') { setChosen([]); return; }
+    if (id === 'all') { setChosen(allOn ? [] : (rows ?? []).map((r) => r.id)); return; }
     setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
   };
   /* "Latest" is the row the lists show (is_latest_version) — after a version
      is archived on its own that is not the highest number. */
   const hasLatestFlag = !!rows?.some((r) => r.is_latest_version);
+  /* Show who uploaded each version only when more than one person did. */
+  const multipleUploaders = new Set((rows ?? []).map((r) => r.uploaded_by_name).filter(Boolean)).size > 1;
   const isLatest = (r: VersionRow, i: number) => (hasLatestFlag ? !!r.is_latest_version : i === 0);
-  const isOn = (id: string) => (id === 'all' ? chosen.length === 0 : chosen.includes(id));
+  const isOn = (id: string) => (id === 'all' ? allOn : chosen.includes(id));
 
   return (
     <>
@@ -177,11 +187,14 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
                     <Layers className="h-4 w-4 text-brand-blue" />
                     This resume has {rows.length} versions — which ones do you want to delete?
                   </legend>
-                  {[{ id: 'all', title: `All versions (${rows.length})`, sub: 'Removes the whole resume' },
+                  {[{ id: 'all', title: `All versions (${rows.length})`, label: `All versions (${rows.length})`, latestBadge: false, archivedBadge: false, sub: 'Removes the whole resume' },
                     ...rows.map((r, i) => ({
                       id: r.id,
-                      title: `Version ${r.version}${isLatest(r, i) ? ' · Latest' : ''}`,
-                      sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.file_name].filter(Boolean).join(' · ')
+                      title: `Version ${r.version}${isLatest(r, i) ? ' · Latest' : ''}${r.is_archived ? ' · Archived' : ''}`,
+                      label: `Version ${r.version}`,
+                      latestBadge: isLatest(r, i),
+                      archivedBadge: !!r.is_archived,
+                      sub: [uploadedOn(r.created_at) ? `Uploaded ${uploadedOn(r.created_at)}` : null, r.uploaded_by_name && multipleUploaders ? `by ${r.uploaded_by_name}` : null, r.file_name].filter(Boolean).join(' · ')
                         + (isLatest(r, i) ? ' — the newest version you keep becomes the latest' : ''),
                     }))].map((o) => (
                     <label
@@ -199,20 +212,25 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
                         className="mt-1 accent-red-600"
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-medium text-gray-900">{o.title}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-medium text-gray-900">{o.label}</span>
+                          {o.latestBadge && <span className="shrink-0 rounded bg-brand-blue px-2 py-0.5 text-xs font-medium text-white">Latest</span>}
+                          {o.archivedBadge && <span className="shrink-0 rounded bg-brand-orange/10 px-2 py-0.5 text-xs font-medium text-brand-orange-deep ring-1 ring-brand-orange/30 dark:text-orange-300">Archived</span>}
+                        </span>
                         {o.sub && <span className="block text-xs text-gray-500 [overflow-wrap:anywhere]">{o.sub}</span>}
                       </span>
                       {/* Look at this version before deciding — in the resume preview
                           popup; closing it comes back here with the ticks kept. */}
                       {o.id !== 'all' && (
-                        <button
+                        <IconButton
+                          bare
+                          label="View this version"
                           type="button"
                           onClick={(e) => { e.preventDefault(); e.stopPropagation(); const r = rows?.find((x) => x.id === o.id); setPreview({ id: o.id, title: o.title, fileName: r?.file_name ?? undefined }); }}
-                          title="View this version"
-                          className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 self-center rounded-md border border-gray-200 bg-white px-2 text-xs font-medium text-brand-blue hover:bg-brand-blue/5"
+                          className="ml-auto inline-flex h-7 shrink-0 items-center justify-center self-center rounded-md border border-gray-200 bg-white w-7 text-xs font-medium text-brand-blue hover:bg-brand-blue/5"
                         >
-                          <Eye className="h-3.5 w-3.5" /> View
-                        </button>
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                        </IconButton>
                       )}
                     </label>
                   ))}
@@ -249,7 +267,7 @@ export default function DeleteResumeDialog({ open, names, resumeId, onCancel, on
           </AlertDialogCancel>
           <AlertDialogAction
             onClick={() => onConfirm(picked ?? undefined)}
-            disabled={loadingVersions}
+            disabled={loadingVersions || nothingPicked}
             className="gap-2 bg-red-600 text-white hover:bg-red-700"
           >
             <Trash2 className="h-4 w-4" />

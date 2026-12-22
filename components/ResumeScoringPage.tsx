@@ -4987,7 +4987,7 @@ export default function ResumeScoringPage({
                       right-aligned under their right-hand ⋮. */}
                   <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openJobDetails}>
-                      <FileText className="w-4 h-4" />
+                      <FileText className="w-4 h-4 text-menu-icon-view" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -4996,12 +4996,12 @@ export default function ResumeScoringPage({
                       onSelect={() => { void openWholeJobProgress(); }}
                       title="Every version of this job"
                     >
-                      <WorkInProgressIcon className="w-4 h-4" />
+                      <WorkInProgressIcon className="w-4 h-4 text-menu-icon-secondary" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Progress</span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="group" onSelect={() => setHistoryModalItem(item)}>
-                      <History className="w-4 h-4" />
+                      <History className="w-4 h-4 text-menu-icon-secondary" />
                       <span className={MENU_ITEM_SCALE_CLASS}>Scoring History</span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>

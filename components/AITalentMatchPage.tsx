@@ -93,7 +93,7 @@ import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { mapJDToJob } from '@/lib/utils/jobOpeningDisplay';
-import { isAllowedVersion } from '@/lib/utils/versionLimit';
+import { MAX_ENTITY_VERSIONS } from '@/lib/utils/versionLimit';
 import { FolderIconIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import VersionEyeBadge from '@/components/ui/version-eye-badge';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
@@ -1896,7 +1896,7 @@ export default function AITalentMatchPage({
   // on every open so a filter set for one job doesn't leak into the next.
   const [historyModalFilter, setHistoryModalFilter] = useState<MatchHistoryModalFilters>(EMPTY_HISTORY_MODAL_FILTERS);
   // Which version the popup's Rating Breakdown donut shows — 'all', or a
-  // version's latest session id. Fresh on every open, like the filters.
+  // version number ('1' – '5'). Fresh on every open, like the filters.
   const [historyBreakdownVersion, setHistoryBreakdownVersion] = useState<string>('all');
   // Results page Export — opens the shared CSV / Excel picker first.
   const [showCandidateExportModal, setShowCandidateExportModal] = useState(false);
@@ -4413,7 +4413,7 @@ export default function AITalentMatchPage({
             tone="neutral"
             active={!onCandidates}
             showClickArrow
-            icon={History}
+            icon={Briefcase}
             label="Matched Jobs"
             value={cardStats ? cardStats.matched_jobs : statLoading}
             sparkline={false}
@@ -6750,12 +6750,12 @@ export default function AITalentMatchPage({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openResults}>
-                      <FileText className="w-4 h-4" />
+                      <FileText className="w-4 h-4 text-menu-icon-view" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="group" onSelect={() => openMatchHistoryModal(item, historyKey)}>
-                      <History className="w-4 h-4" />
+                      <History className="w-4 h-4 text-menu-icon-secondary" />
                       <span className={MENU_ITEM_SCALE_CLASS}>Match History</span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -7913,21 +7913,25 @@ export default function AITalentMatchPage({
 
         // Rating Breakdown donut — every version, or the one picked in its
         // own dropdown. The distribution bars stay all-versions, so the two
-        // cards answer different questions. A picked version that's gone
-        // (refresh) falls back to all.
-        const breakdownVersion = historyBreakdownVersion === 'all'
-          ? undefined
-          : versionList.find(v => v.session.id === historyBreakdownVersion);
-        const breakdownResults = breakdownVersion ? (breakdownVersion.session.results || []) : allResults;
-        const breakdownTotal = breakdownVersion
-          ? (breakdownVersion.session.total_matches ?? breakdownResults.length)
+        // cards answer different questions. A picked version with no match
+        // run yet shows an empty donut (0).
+        const breakdownPicked = historyBreakdownVersion !== 'all';
+        const breakdownVersion = breakdownPicked
+          ? versionList.find(v => String(v.versionNumber) === historyBreakdownVersion)
+          : undefined;
+        const breakdownResults = breakdownPicked ? (breakdownVersion?.session.results || []) : allResults;
+        const breakdownTotal = breakdownPicked
+          ? (breakdownVersion?.session.total_matches ?? breakdownResults.length)
           : totalMatched;
         const breakdownRows = distributionRows.map(row => ({
           ...row,
-          value: breakdownVersion
+          value: breakdownPicked
             ? breakdownResults.filter(r => matchBandForRating(ratingFor(r)) === row.band).length
             : row.value,
         }));
+        // Both Version dropdowns list every version a job can have (v1 – v5),
+        // not only the ones that have a match run.
+        const versionOptions = Array.from({ length: MAX_ENTITY_VERSIONS }, (_, i) => ({ value: String(i + 1), label: `v${i + 1}` }));
         const pieSegments = breakdownRows.filter(row => row.value > 0);
         const breakdownPct = (value: number) => breakdownTotal > 0 ? Math.round((value / breakdownTotal) * 100) : 0;
 
@@ -8112,14 +8116,14 @@ export default function AITalentMatchPage({
                           />
                         </div>
                         <div className="flex-1 min-w-[7rem]">
-                          <label className={filterLabelClass}>Version</label>
+                          <label className={filterLabelClass}>Job Version</label>
                           <FilterSelect
                             value={historyModalFilter.version === 'all' ? 'all' : String(historyModalFilter.version)}
                             onChange={(val) => setHistoryModalFilter(prev => ({ ...prev, version: val === 'all' ? 'all' : Number(val) }))}
-                            ariaLabel="Version"
+                            ariaLabel="Job Version"
                             options={[
                               { value: 'all', label: 'All Versions' },
-                              ...versionList.filter(v => isAllowedVersion(v.versionNumber)).map(v => ({ value: String(v.versionNumber), label: `v${v.versionNumber}` })),
+                              ...versionOptions,
                             ]}
                             className={FIELD_SELECT_CLASS}
                           />
@@ -8225,8 +8229,7 @@ export default function AITalentMatchPage({
                                       </span>
                                     </td>
                                     <td className="tf-td whitespace-nowrap text-gray-700 dark:text-slate-300">
-                                      <span className="inline-flex items-center gap-1.5 max-w-[11rem]" title={version.session.run_by_email || matchedBy}>
-                                        <Sparkles className="w-3.5 h-3.5 text-brand-cyan flex-shrink-0" />
+                                      <span className="inline-flex items-center max-w-[11rem]" title={version.session.run_by_email || matchedBy}>
                                         <span className="truncate">{matchedBy}</span>
                                       </span>
                                     </td>
@@ -8357,12 +8360,12 @@ export default function AITalentMatchPage({
                             <span className="tf-row-title truncate">Rating Breakdown</span>
                           </div>
                           <FilterSelect
-                            value={breakdownVersion ? String(breakdownVersion.session.id) : 'all'}
+                            value={historyBreakdownVersion}
                             onChange={(v) => setHistoryBreakdownVersion(v)}
-                            ariaLabel="Rating breakdown version"
+                            ariaLabel="Rating breakdown job version"
                             options={[
                               { value: 'all', label: 'All Versions' },
-                              ...versionList.filter(v => isAllowedVersion(v.versionNumber)).map(v => ({ value: String(v.session.id), label: `v${v.versionNumber}` })),
+                              ...versionOptions,
                             ]}
                             className="w-auto sm:w-auto text-xs px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg dark:text-slate-100 flex-shrink-0"
                           />

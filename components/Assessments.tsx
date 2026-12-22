@@ -2681,7 +2681,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         unitRefund.request(assessmentRefundTarget(result.id, result.candidate_email, result.candidate_name, result._assessment_title));
       }}
     >
-      <Shield className="w-3.5 h-3.5 text-gray-500" />
+      <Shield className={`w-3.5 h-3.5 ${unitRefund.canFile ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
       <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
     </DropdownMenuItem>
   ) : null;
