@@ -92,14 +92,10 @@ export default function ArchiveResumeDialog({
           .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived, is_latest_version: !!v.is_latest_version, can_archive: v.can_archive !== false, uploaded_by_name: v.uploaded_by_name }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: resumeId, rows });
-        /* Some versions already archived: open with just the ones still
-           active ticked (they are what Archive would act on), not "All
-           versions". With none archived, "All versions" stays the default. */
-        /* Versions another recruiter uploaded can't be archived here, so
-           "All versions" is off and only this user's own versions are ticked. */
-        if (rows.length > 1 && rows.some((r) => r.is_archived || !r.can_archive)) {
-          setChosen(rows.filter((r) => !r.is_archived && r.can_archive).map((r) => r.id));
-        }
+        /* Several versions: open with nothing ticked, so the user picks what to
+           archive (as Unarchive does). A single version has no picker and is
+           archived as a whole. */
+        if (rows.length > 1) setChosen([NONE_TICKED]);
       })
       .catch(() => { if (alive) setVersions({ for: resumeId, rows: [] }); });
     return () => { alive = false; };
