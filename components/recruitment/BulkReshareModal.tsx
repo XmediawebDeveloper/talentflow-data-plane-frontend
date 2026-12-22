@@ -129,8 +129,8 @@ function BulkReshareBody({ rows, kind, loadPreview, onConfirm, onDone, onCancel 
                 {!p ? (
                   <span className="h-5 w-16 shrink-0 animate-pulse rounded-full bg-gray-100" />
                 ) : skip ? (
-                  <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600" title={p.error || `Working on the ${noun} right now`}>
-                    Skipped{p.in_progress ? ' · in progress' : ''}
+                  <span className="shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600" title={p.error || p.blocked_reason || `Working on the ${noun} right now`}>
+                    Skipped{p.resume_archived ? ' · archived' : p.in_progress ? ' · in progress' : ''}
                   </span>
                 ) : p.system_issue ? (
                   <span className="shrink-0 rounded-full bg-green-50 px-2 py-0.5 text-xs text-green-800">Free</span>
