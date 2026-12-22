@@ -63,7 +63,7 @@ interface ResumeVersionsModalProps {
    *  is marked as in use — so the list both reads and chooses. */
   selectedVersionId?: string;
   /** Opt-in: archived versions listed greyed out under the others, for
-   *  reference only — no compare, preview or "Use this version". */
+   *  reference only — preview only, no compare or "Use this version". */
   archivedVersions?: ResumeVersion[];
 }
 
@@ -452,11 +452,10 @@ export default function ResumeVersionsModal({
               {archivedVersions.map((version) => (
                 <div
                   key={`archived-${version.id}`}
-                  aria-disabled="true"
                   title="This version is archived — unarchive it first to use it"
-                  className="border rounded-lg p-4 bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-700 opacity-60 cursor-not-allowed"
+                  className="border rounded-lg p-4 bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-700 flex items-center justify-between gap-3 cursor-not-allowed"
                 >
-                  <div className="flex items-start sm:items-center gap-3 min-w-0">
+                  <div aria-disabled="true" className="flex items-start sm:items-center gap-3 min-w-0 opacity-60">
                     <input
                       type="checkbox"
                       checked={false}
@@ -488,6 +487,16 @@ export default function ResumeVersionsModal({
                       </div>
                     </div>
                   </div>
+                  {/* Reading an archived version is fine; using it isn't. */}
+                  <IconButton bare label="Preview"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePreview(version);
+                    }}
+                    className="flex-shrink-0 p-2 text-gray-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </IconButton>
                 </div>
               ))}
             </div>
