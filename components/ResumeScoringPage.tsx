@@ -933,10 +933,12 @@ export default function ResumeScoringPage({
   const asScoreCandidates = (list: InviteCandidate[]): InviteCandidate[] =>
     list.map((c) => ({ ...c, source: c.source ?? 'score-resume', inviteSource: c.inviteSource ?? 'Resume Scoring' }));
   /** Scored rows as popup candidates — one per person (a candidate scored on
-   *  several jobs is listed once). */
+   *  several jobs is listed once). Archived resumes are left out: they cannot
+   *  be invited (the server refuses them too). */
   const scoreRowsToInvitees = (rows: any[]): InviteCandidate[] => {
     const seen = new Set<string>();
     return asScoreCandidates(rows
+      .filter((r) => !r.isArchived)
       .filter((r) => {
         const k = String(r.email || r.resumeId || r.id).toLowerCase();
         if (seen.has(k)) return false;
