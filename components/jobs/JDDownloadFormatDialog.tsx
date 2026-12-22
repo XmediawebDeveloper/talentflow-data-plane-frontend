@@ -183,7 +183,7 @@ export default function JDDownloadFormatDialog({
               </div>
               {/* Always one line, so ticking a version never changes the dialog's height (it is centred, so it jumped). */}
               <p className="tf-hint mt-2">
-                {picked.length === 0 ? 'Select at least one version.' : picked.length === 1 ? '1 version — saved as one file.' : `${picked.length} versions — saved as ${picked.length} separate files.`}
+                {picked.length === 0 ? 'Select at least one version.' : picked.length === 1 ? '1 version — saved as one file.' : `${picked.length} versions — saved as one ZIP file.`}
               </p>
             </fieldset>
           )}

@@ -222,6 +222,7 @@ import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import CandidateActivityCard from '@/components/resumes/CandidateActivityCard';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
 import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
+import UnarchiveResumeDialog from '@/components/resumes/UnarchiveResumeDialog';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import {
@@ -425,6 +426,7 @@ export default function ResumeViewPage() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   /* Archive / Delete: the Resume Database's own popups (row ⋮ menu). */
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [unarchiveOpen, setUnarchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
@@ -1006,6 +1008,20 @@ Best regards`);
   };
 
   const handleUnarchive = async () => {
+    /* Several versions: the Unarchive popup lists them and restores only the
+       ticked ones, as My Resumes does. If the list can't be read, the page's
+       own copy decides — never a silent restore of every version. */
+    let versionCount = resume?.versions?.length ?? 0;
+    try {
+      const versions = await resumeService.getVersions(resumeId);
+      if (Array.isArray(versions)) versionCount = versions.length;
+    } catch {
+      // Keep the page's own count.
+    }
+    if (versionCount > 1) {
+      setUnarchiveOpen(true);
+      return;
+    }
     try {
       const folders = await folderService.list();
       const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parent_id);
@@ -1024,6 +1040,38 @@ Best regards`);
     } catch (err) {
       showErrorToast(err, "Couldn't unarchive the resume");
     }
+  };
+
+  /* The Unarchive popup's ticked versions: only these are restored, the ones
+     filed in Archived Resumes going back to the folder they came from (else
+     Root). Same steps as My Resumes. */
+  const confirmUnarchiveVersions = async (versions: ArchiveResumeVersionTarget[]) => {
+    setUnarchiveOpen(false);
+    try {
+      const folders = await folderService.list();
+      const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parent_id);
+      const archivedFolder = folders.find(isArchivedFolder);
+      const { restored } = await resumeService.unarchiveVersions(resumeId, versions.map(v => v.id));
+      let stash: Record<string, string> = {};
+      try { stash = JSON.parse(localStorage.getItem('archivedResumePrevFolder') || '{}'); } catch { stash = {}; }
+      const validFolderIds = new Set(folders.map(f => f.id));
+      await Promise.all(restored
+        .filter(r => !r.folder_id || r.folder_id === archivedFolder?.id)
+        .map(async (r) => {
+          const prev = stash[r.id];
+          const target = prev && validFolderIds.has(prev) && prev !== archivedFolder?.id ? prev : rootFolder?.id;
+          if (target) await resumeService.move(r.id, target, true);
+        }));
+      try {
+        restored.forEach(r => { delete stash[r.id]; });
+        localStorage.setItem('archivedResumePrevFolder', JSON.stringify(stash));
+      } catch { /* best-effort cleanup */ }
+      toast.success(`${versionsLabel(versions)} unarchived`);
+    } catch (err) {
+      showErrorToast(err, `Couldn't unarchive ${versionsLabel(versions).toLowerCase()}`);
+    }
+    // Re-read either way: the version on screen may still be archived.
+    void fetchResume();
   };
 
   // Fetch published jobs for the Apply to Job modal
@@ -2740,6 +2788,7 @@ Best regards`);
         return (
           <ResumeTextPreviewModal
             resumeId={versionPreviewUrl}
+            zIndexClassName={showVersionSelectModal ? 'z-[60]' : undefined}
             canDownload={canDownloadThisResume}
             title={versionPreviewLabel}
             subtitle={previewVersion?.fileName || previewVersion?.name || resume?.fileName}
@@ -2818,6 +2867,13 @@ Best regards`);
                         </span>
                       </div>
                     </div>
+                    <IconButton bare label="View resume"
+                      type="button"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleVersionPreview(resumeId, resume.versions?.find(v => v.id === resumeId)?.version ? `Version ${resume.versions.find(v => v.id === resumeId)?.version}` : 'Current Version'); }}
+                      className="flex-shrink-0 p-2 text-gray-600 hover:text-brand-blue hover:bg-brand-blue/10 rounded-lg transition-colors"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </IconButton>
                   </div>
                 </label>}
 
@@ -2861,8 +2917,67 @@ Best regards`);
                           </span>
                         </div>
                       </div>
+                      <IconButton bare label="View resume"
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleVersionPreview(version.id, `Version ${version.version || (resume.versions.length - index)}`); }}
+                        className="flex-shrink-0 p-2 text-gray-600 hover:text-brand-blue hover:bg-brand-blue/10 rounded-lg transition-colors"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </IconButton>
                     </div>
                   </label>
+                ))}
+
+                {/* Archived versions: shown greyed out, for reference only — they can't be scored. */}
+                {resume.versions.filter(v => v.isArchived).map((version) => (
+                  <div
+                    key={`archived-${version.id}`}
+                    title="This version is archived — unarchive it first to score it"
+                    className="block p-4 rounded-lg border-2 border-gray-200 bg-gray-50 cursor-not-allowed"
+                  >
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="version-archived"
+                        checked={false}
+                        disabled
+                        readOnly
+                        aria-label={`${version.version ? `Version ${version.version}` : version.name} (archived)`}
+                        className="tf-radio opacity-60 cursor-not-allowed"
+                      />
+                      <div aria-disabled="true" className="flex-1 min-w-0 opacity-60">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <File className="w-4 h-4 text-gray-400" />
+                          {version.version && <span className="whitespace-nowrap font-medium text-gray-500">Version {version.version}</span>}
+                          <span className="min-w-0 tf-meta [overflow-wrap:anywhere]">({version.name})</span>
+                          <span className="tf-badge bg-gray-200 text-gray-600">Archived</span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-meta mt-1">
+                          <span className="flex items-center gap-1">
+                            <Calendar className="w-3 h-3" />
+                            {version.uploadDate ? formatISTDate(version.uploadDate) : 'N/A'}
+                          </span>
+                          {version.size && (
+                            <span className="flex items-center gap-1">
+                              <HardDrive className="w-3 h-3" />
+                              {version.size}
+                            </span>
+                          )}
+                          <span className="flex items-center gap-1">
+                            <User className="w-3 h-3" />
+                            {version.uploadedBy}
+                          </span>
+                        </div>
+                      </div>
+                      <IconButton bare label="View resume"
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleVersionPreview(version.id, version.version ? `Version ${version.version}` : version.name); }}
+                        className="flex-shrink-0 p-2 text-gray-600 hover:text-brand-blue hover:bg-brand-blue/10 rounded-lg transition-colors"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </IconButton>
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
@@ -2895,6 +3010,7 @@ Best regards`);
           mode="scoring"
           stayOnCurrentPage
           fixedJob={aiMatchScoringJob ?? undefined}
+          showArchivedVersions
           /* The Resume DB's Score Resume job list: Archived / Disabled shown
              greyed and unpickable, the Job Eligibility note, candidate counts. */
           excludeDraftsOnly
@@ -2996,6 +3112,9 @@ Best regards`);
 
       {archiveOpen && (
         <ArchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setArchiveOpen(false)} onConfirm={(versions) => void confirmArchive(versions)} />
+      )}
+      {unarchiveOpen && (
+        <UnarchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setUnarchiveOpen(false)} onConfirm={(versions) => void confirmUnarchiveVersions(versions)} />
       )}
       <DeleteResumeDialog
         open={deleteOpen}

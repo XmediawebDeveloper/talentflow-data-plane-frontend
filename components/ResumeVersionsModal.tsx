@@ -62,6 +62,9 @@ interface ResumeVersionsModalProps {
    *  `selectionMode`, each row gains a "Use this version" action and this one
    *  is marked as in use — so the list both reads and chooses. */
   selectedVersionId?: string;
+  /** Opt-in: archived versions listed greyed out under the others, for
+   *  reference only — preview only, no compare or "Use this version". */
+  archivedVersions?: ResumeVersion[];
 }
 
 export default function ResumeVersionsModal({
@@ -75,6 +78,7 @@ export default function ResumeVersionsModal({
   onApplyToJobDisabled,
   onApplyToJobDisabledReason,
   selectedVersionId,
+  archivedVersions = [],
 }: ResumeVersionsModalProps) {
   const { isTenantAdmin, hasPermissionCode } = useAuth();
   /* "All versions" archives the resume by flagging only its latest row; the
@@ -442,6 +446,57 @@ export default function ResumeVersionsModal({
                       </div>
                     )}
                   </div>
+                </div>
+              ))}
+
+              {archivedVersions.map((version) => (
+                <div
+                  key={`archived-${version.id}`}
+                  title="This version is archived — unarchive it first to use it"
+                  className="border rounded-lg p-4 bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-700 flex items-center justify-between gap-3 cursor-not-allowed"
+                >
+                  <div aria-disabled="true" className="flex items-start sm:items-center gap-3 min-w-0 opacity-60">
+                    <input
+                      type="checkbox"
+                      checked={false}
+                      disabled
+                      readOnly
+                      className="tf-checkbox cursor-not-allowed"
+                      aria-label={`Version ${version.version} (archived)`}
+                    />
+                    <div className="w-10 h-10 shrink-0 rounded-lg flex items-center justify-center bg-gray-100 dark:bg-slate-800 ring-1 ring-gray-200/60">
+                      <FileText className="w-5 h-5 text-gray-400" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-gray-500 dark:text-slate-400">Version {version.version}</span>
+                        <span className="px-2 py-0.5 bg-gray-200 text-gray-600 rounded text-xs font-medium">Archived</span>
+                      </div>
+                      {version.file_name && (
+                        <p className="tf-body-secondary truncate">{version.file_name}</p>
+                      )}
+                      <div className="flex items-center gap-x-3 gap-y-1 tf-body-secondary mt-1 flex-wrap">
+                        <span className="flex items-center gap-1 whitespace-nowrap">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {formatISTDate(version.created_at)}
+                        </span>
+                        <span>{formatFileSize(version)}</span>
+                        {version.uploaded_by_name && (
+                          <span>by {version.uploaded_by_name}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {/* Reading an archived version is fine; using it isn't. */}
+                  <IconButton bare label="Preview"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePreview(version);
+                    }}
+                    className="flex-shrink-0 p-2 text-gray-600 dark:text-slate-400 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </IconButton>
                 </div>
               ))}
             </div>

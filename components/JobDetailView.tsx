@@ -121,6 +121,8 @@ const formatToIST = formatIST;
  *  which popup (and job) to reopen when that result is closed — or when the
  *  page reloads on it. Cleared when this page unmounts. */
 const TRACK_INVITES_REOPEN_KEY = 'reopenTrackInvites:job-details';
+/* Scored Resumes' and the AI Talent Match page's wording for an archived resume's locked actions. */
+const ARCHIVED_RESUME_MESSAGE = 'This resume is archived — unarchive it first to use this action';
 const formatISTDateTime = formatIST;
 type ScoredResumesMatchFilter = 'all' | 'Exact Match' | 'Partial Match' | 'No Match';
 
@@ -4725,7 +4727,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           onScoreSelected={(selected) => { if (selected.length > 0) setAiMatchScoreReview(selected); }}
           onScoreAll={() => {
             const scoredIds = new Set(scoredResumes.map((r: any) => r.resume_id).filter(Boolean));
-            const unscored = aiMatchCandidates.filter((c) => !c.resumeDeleted && !scoredIds.has(c.resumeId));
+            const unscored = aiMatchCandidates.filter((c) => !c.resumeDeleted && !c.isArchived && !scoredIds.has(c.resumeId));
             if (unscored.length > 0) setAiMatchScoreReview(unscored);
           }}
           onViewCandidate={(candidate) => {
@@ -5686,6 +5688,9 @@ function AIMatchTabContent({
   const scoreEligibleCandidates = selectedCandidates.filter(
     (c) => !!c.resumeId && !scoredResumeIds.has(c.resumeId),
   );
+  /* An archived resume in the selection blocks Score and both invites — the
+     AI Talent Match page's and Scored Resumes' lockout. */
+  const selectionArchivedLock = selectedCandidates.some((c) => c.isArchived) ? ARCHIVED_RESUME_MESSAGE : null;
 
   /* Actions › Export — the AI Talent Match page's Export Matched Candidates:
      same CSV / Excel picker, columns, saved column prefs and exportData
@@ -6140,13 +6145,14 @@ function AIMatchTabContent({
                   const eligibleCount = scoreEligibleCandidates.length;
                   const alreadyCount = selectedCount - eligibleCount;
                   const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
-                  if (jobLockedReason) {
+                  const scoreLockReason = jobLockedReason || selectionArchivedLock;
+                  if (scoreLockReason) {
                     return (
                       <DropdownMenuItem className="flex !items-start gap-2.5 px-4 py-2.5 text-sm text-gray-400" disabled>
                         <ClipboardList className="w-4 h-4 text-gray-500 mt-0.5" />
                         <span className="min-w-0">
                           <span className="block">Score Selected</span>
-                          <span className="block tf-micro-hint normal-case whitespace-normal">{jobLockedReason}</span>
+                          <span className="block tf-micro-hint normal-case whitespace-normal">{scoreLockReason}</span>
                         </span>
                       </DropdownMenuItem>
                     );
@@ -6198,11 +6204,11 @@ function AIMatchTabContent({
                 {/* Create / Send — the version drawer, on that type. The
                     same icons and permission reads the invite items used. */}
                 <DropdownMenuItem
-                  aria-disabled={!canCreateAssessments || undefined}
-                  title={!canCreateAssessments ? assessmentDeniedReason : undefined}
-                  className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
+                  aria-disabled={!canCreateAssessments || !!selectionArchivedLock || undefined}
+                  title={selectionArchivedLock ?? (!canCreateAssessments ? assessmentDeniedReason : undefined)}
+                  className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments && !selectionArchivedLock ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
-                    if (!canCreateAssessments) {
+                    if (!canCreateAssessments || selectionArchivedLock) {
                       e.preventDefault();
                       return;
                     }
@@ -6213,11 +6219,11 @@ function AIMatchTabContent({
                   <span>Create / Send Assessment </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  aria-disabled={!mayInviteAIInterview || undefined}
-                  title={!mayInviteAIInterview ? aiInterviewDeniedReason : undefined}
-                  className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
+                  aria-disabled={!mayInviteAIInterview || !!selectionArchivedLock || undefined}
+                  title={selectionArchivedLock ?? (!mayInviteAIInterview ? aiInterviewDeniedReason : undefined)}
+                  className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview && !selectionArchivedLock ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                   onSelect={(e) => {
-                    if (!mayInviteAIInterview) {
+                    if (!mayInviteAIInterview || selectionArchivedLock) {
                       e.preventDefault();
                       return;
                     }
@@ -6540,7 +6546,7 @@ function AIMatchTabContent({
                             {/* Score — Score Selected for this one candidate:
                                 off, with the reason, once scored for this job
                                 version (or while that is still being checked). */}
-                            {jobLockedReason || !scoredResumesLoaded || isScored ? (
+                            {jobLockedReason || candidate.isArchived || !scoredResumesLoaded || isScored ? (
                               <DropdownMenuItem className="flex !items-start gap-2.5 px-4 py-2.5 text-sm text-gray-400" disabled>
                                 <ClipboardList className="w-4 h-4 text-gray-500 mt-0.5" />
                                 <span className="min-w-0">
@@ -6548,6 +6554,8 @@ function AIMatchTabContent({
                                   <span className="block tf-micro-hint normal-case whitespace-normal">
                                     {jobLockedReason
                                       ? jobLockedReason
+                                      : candidate.isArchived
+                                        ? ARCHIVED_RESUME_MESSAGE
                                       : !scoredResumesLoaded
                                         ? 'Checking scored status…'
                                         : 'Already scored for this job version.'}
@@ -6572,11 +6580,11 @@ function AIMatchTabContent({
                                 Send items, for one — same handlers, icons and
                                 permission reads. */}
                             <DropdownMenuItem
-                              aria-disabled={!canCreateAssessments || undefined}
-                              title={!canCreateAssessments ? assessmentDeniedReason : undefined}
-                              className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
+                              aria-disabled={!canCreateAssessments || candidate.isArchived || undefined}
+                              title={candidate.isArchived ? ARCHIVED_RESUME_MESSAGE : !canCreateAssessments ? assessmentDeniedReason : undefined}
+                              className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${canCreateAssessments && !candidate.isArchived ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                               onSelect={(e) => {
-                                if (!canCreateAssessments) {
+                                if (!canCreateAssessments || candidate.isArchived) {
                                   e.preventDefault();
                                   return;
                                 }
@@ -6587,11 +6595,11 @@ function AIMatchTabContent({
                               <span>Create / Send Assessment</span>
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              aria-disabled={!mayInviteAIInterview || undefined}
-                              title={!mayInviteAIInterview ? aiInterviewDeniedReason : undefined}
-                              className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
+                              aria-disabled={!mayInviteAIInterview || candidate.isArchived || undefined}
+                              title={candidate.isArchived ? ARCHIVED_RESUME_MESSAGE : !mayInviteAIInterview ? aiInterviewDeniedReason : undefined}
+                              className={`flex items-center gap-2.5 px-4 py-2.5 text-sm ${mayInviteAIInterview && !candidate.isArchived ? 'cursor-pointer' : 'text-gray-400 opacity-60 cursor-not-allowed'}`}
                               onSelect={(e) => {
-                                if (!mayInviteAIInterview) {
+                                if (!mayInviteAIInterview || candidate.isArchived) {
                                   e.preventDefault();
                                   return;
                                 }
