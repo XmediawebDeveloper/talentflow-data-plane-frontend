@@ -89,8 +89,12 @@ export default function ArchiveResumeDialog({
           .map((v) => ({ id: String(v.id), version: Number(v.version) || 1, created_at: v.created_at, file_name: v.file_name, is_archived: !!v.is_archived, is_latest_version: !!v.is_latest_version, can_archive: v.can_archive !== false, uploaded_by_name: v.uploaded_by_name }))
           .sort((a, b) => b.version - a.version);
         setVersions({ for: resumeId, rows });
-        /* Open with only the clicked version ticked (when it can be archived). */
-        if (rows.some((r) => r.id === resumeId && !r.is_archived && r.can_archive)) setChosen([resumeId]);
+        /* Several versions: open with only the clicked version ticked. When
+           that one can't be archived (already archived, or another
+           recruiter's), open with nothing ticked so the user picks what to
+           archive (as Unarchive does). A single version has no picker and is
+           archived as a whole. */
+        if (rows.length > 1 && rows.some((r) => r.id === resumeId && !r.is_archived && r.can_archive)) setChosen([resumeId]);
       })
       .catch(() => { if (alive) setVersions({ for: resumeId, rows: [] }); });
     return () => { alive = false; };

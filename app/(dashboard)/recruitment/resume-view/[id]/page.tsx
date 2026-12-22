@@ -985,6 +985,20 @@ Best regards`);
   // Same archive / unarchive as My Resumes: filed into Archived Resumes, and
   // put back in the folder it came from (else Root) on unarchive.
   const handleArchive = () => { if (resume) setArchiveOpen(true); };
+  /* After archiving: each version's Archived state re-read from the server, so
+     Version History tags every archived version at once (same rule as the page
+     load: an archived latest row means the whole resume is archived). */
+  const refreshVersionArchivedTags = async () => {
+    try {
+      const rows: { id: string; is_archived?: boolean; is_latest_version?: boolean }[] = await resumeService.getVersions(resumeId);
+      if (!Array.isArray(rows)) return;
+      const wholeArchived = rows.some(v => v.is_latest_version && v.is_archived);
+      const archivedIds = new Set(rows.filter(v => wholeArchived || v.is_archived).map(v => v.id));
+      setResume(prev => prev ? { ...prev, versions: prev.versions?.map(v => ({ ...v, isArchived: archivedIds.has(v.id) })) } : prev);
+    } catch {
+      // The archive itself succeeded; the tags catch up on the next load.
+    }
+  };
   /* One version (the popup's version picker), as Delete does it: if it is the
      one on screen the page shows it archived; else the page re-reads, the
      version on screen staying active. */
@@ -995,13 +1009,16 @@ Best regards`);
       if (versions?.length) {
         const folderId = await archiveResumeVersions(versions, resume.folderId || null);
         toast.success(`${versionsLabel(versions)} archived`);
-        if (versions.some((v) => v.id === resumeId)) setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
-        else void fetchResume();
+        if (versions.some((v) => v.id === resumeId)) {
+          setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
+          void refreshVersionArchivedTags();
+        } else void fetchResume();
         return;
       }
       const folderId = await archiveResumeToArchivedFolder(resumeId, resume.folderId || null);
       setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
       toast.success('Resume archived');
+      void refreshVersionArchivedTags();
     } catch (err) {
       showErrorToast(err, "Couldn't archive the resume");
     }
