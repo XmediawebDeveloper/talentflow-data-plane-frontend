@@ -5,7 +5,6 @@ import { Users, Mail, Phone, Briefcase, Layers, Eye, Loader2, Lightbulb } from '
 import { Resume } from '@/lib/types/types';
 import { resumeService } from '@/lib/services/resumeService';
 import { showErrorToast } from '@/lib/utils/errorToast';
-import { formatISTDate } from '@/lib/utils/dateUtils';
 import ResumeVersionsModal from './ResumeVersionsModal';
 import ResumeTextPreviewModal from './ResumeTextPreviewModal';
 import { IconButton } from '@/components/ui/icon-button';
@@ -49,13 +48,6 @@ interface VersionRow {
   isArchived?: boolean;
   is_latest_version?: boolean;
 }
-/** The page-level version mapping's fields shown on a greyed archived row. */
-interface ArchivedVersionRow extends VersionRow {
-  name?: string;
-  fileName?: string;
-  uploadDate?: string;
-  uploadedBy?: string;
-}
 const activeVersions = <T extends VersionRow>(rows: T[]): T[] => {
   const wholeArchived = rows.some(v => v.is_latest_version && v.is_archived);
   const active = rows.filter(v => !(v.is_archived || v.isArchived || wholeArchived));
@@ -98,9 +90,7 @@ interface SelectedCandidatesPanelProps {
   /** Opt-in: how a candidate's name is SHOWN in the list (Job Details' AI
    *  interview invite: first name capitalised). Display only. */
   formatName?: (name: string) => string;
-  /** Opt-in: list each resume's archived versions greyed out under the
-   *  candidates, for reference only. Needs `versions` on the resume (the
-   *  resume page has them). */
+  /** Opt-in: the eye's version list also shows archived versions, greyed out. */
   showArchivedVersions?: boolean;
 }
 
@@ -118,7 +108,7 @@ export default function SelectedCandidatesPanel({
   const checkboxClass = tableCheckboxes
     ? 'rounded border-gray-300 cursor-pointer'
     : 'w-4 h-4 text-brand-blue border-gray-300 dark:border-slate-700 rounded focus:ring-brand-blue/40 cursor-pointer';
-  const [versionViewer, setVersionViewer] = useState<{ id: string; name: string; versions: any[] } | null>(null);
+  const [versionViewer, setVersionViewer] = useState<{ id: string; name: string; versions: any[]; archived?: any[] } | null>(null);
   const [loadingViewFor, setLoadingViewFor] = useState<string | null>(null);
   const [previewResume, setPreviewResume] = useState<{ id: string; title: string; subtitle?: string } | null>(null);
 
@@ -163,7 +153,10 @@ export default function SelectedCandidatesPanel({
    */
   const handleView = async (resume: Resume) => {
     const { count } = versionInfo(resume);
-    if (count <= 1) {
+    // One active version plus archived ones still opens the list (opt-in).
+    const rows: VersionRow[] = (resume as { versions?: VersionRow[] }).versions || [];
+    const hasArchived = showArchivedVersions && activeVersions(rows).length < rows.length;
+    if (count <= 1 && !hasArchived) {
       setPreviewResume({ id: submittedIdFor(resume), title: resume.name, subtitle: (resume as any).fileName });
       return;
     }
@@ -172,12 +165,15 @@ export default function SelectedCandidatesPanel({
       const raw = await resumeService.getVersions(resume.id);
       // Archived versions can't be used, so they aren't offered.
       const list: any[] = activeVersions(Array.isArray(raw) ? raw : raw?.versions || []);
+      const archived: VersionRow[] = showArchivedVersions
+        ? ((Array.isArray(raw) ? raw : raw?.versions || []) as VersionRow[]).filter(v => !list.some(a => a.id === v.id))
+        : [];
       // The version going forward was archived: the newest active one takes its place.
       if (onVersionChosen && list.length && !list.some(v => v.id === submittedIdFor(resume))) {
         const newest = list.reduce((a, b) => ((b.version ?? 0) > (a.version ?? 0) ? b : a));
         onVersionChosen(resume.id, { id: newest.id, number: newest.version ?? list.length, total: list.length });
       }
-      if (list.length <= 1) {
+      if (list.length <= 1 && !archived.length) {
         // The count was stale — the single-resume case after all.
         setPreviewResume({
           id: list[0]?.id || submittedIdFor(resume),
@@ -186,7 +182,7 @@ export default function SelectedCandidatesPanel({
         });
         return;
       }
-      setVersionViewer({ id: resume.id, name: resume.name, versions: list });
+      setVersionViewer({ id: resume.id, name: resume.name, versions: list, archived });
     } catch (error) {
       showErrorToast(error, `Couldn't load the versions for ${resume.name || 'this candidate'}`, { retry: () => handleView(resume) });
     } finally {
@@ -326,38 +322,6 @@ export default function SelectedCandidatesPanel({
             </div>
           );
         })}
-
-        {/* Archived versions: greyed out, for reference only — never submitted. */}
-        {showArchivedVersions && resumes.flatMap(resume => {
-          const all = ((resume as { versions?: ArchivedVersionRow[] }).versions || []);
-          return all.filter(v => v.isArchived || v.is_archived).map(v => (
-            <div
-              key={`archived-${v.id}`}
-              aria-disabled="true"
-              title="This version is archived — unarchive it first to score it"
-              className="flex items-center gap-3 p-2.5 rounded-lg border bg-gray-100 dark:bg-slate-800 border-gray-200 dark:border-slate-700 opacity-60 cursor-not-allowed"
-            >
-              <input
-                type="checkbox"
-                checked={false}
-                disabled
-                readOnly
-                className="w-4 h-4 flex-shrink-0 rounded border-gray-300 dark:border-slate-700 cursor-not-allowed"
-                aria-label={`${resume.name} version ${v.version ?? ''} (archived)`}
-              />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm truncate text-gray-500 dark:text-slate-400">{resume.name}</span>
-                  {v.version && <span className="tf-badge bg-gray-200 text-2xs text-gray-600 tabular-nums">v{v.version}</span>}
-                  <span className="tf-badge bg-gray-200 text-2xs text-gray-600">Archived</span>
-                </div>
-                <p className="tf-meta mt-0.5 truncate">
-                  {[v.fileName || v.name, v.uploadDate && formatISTDate(v.uploadDate), v.uploadedBy].filter(Boolean).join(' · ')}
-                </p>
-              </div>
-            </div>
-          ));
-        })}
       </div>
 
       {includedCount === 0 && (
@@ -391,6 +355,7 @@ export default function SelectedCandidatesPanel({
         <ResumeVersionsModal
           candidate={{ id: versionViewer.id, name: versionViewer.name, resumeId: versionViewer.id }}
           versions={versionViewer.versions}
+          archivedVersions={versionViewer.archived}
           selectedVersionId={versionChoice[versionViewer.id]?.id}
           onSelectVersion={onVersionChosen ? ((version: any) => {
             const all = versionViewer.versions;
