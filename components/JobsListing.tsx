@@ -59,6 +59,7 @@ import { FilterDateRange, FilterNumberRange } from '@/components/ai-interview/Co
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import JDDownloadFormatDialog, { type JDDownloadGroup } from '@/components/jobs/JDDownloadFormatDialog';
+import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { downloadJobDescription, downloadJobDescriptionsZip, savedJDDownloadContent, type JDDownloadFormat } from '@/lib/utils/jdDownload';
 import { exportRows, ExportFileFormat } from '@/lib/utils/exportUtils';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -478,6 +479,9 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
      undefined while loading (the dialog waits); null when not bulk or the
      lineages failed (then the dialog offers only the format, as before). */
   const [downloadGroups, setDownloadGroups] = useState<JDDownloadGroup[] | null | undefined>(null);
+  /* A version's eye in the download dialog: that JD, read in a popup over the
+     dialog rather than a new tab, so the pick in progress stays put. */
+  const [downloadPreviewId, setDownloadPreviewId] = useState<string | null>(null);
   const downloadRequest = useRef(0);
   // Draft by its current status (a status change on this page shows in versionStatusOverrides first).
   const isDraftForDownload = (id: string, status?: string) => (versionStatusOverrides?.[id] || status || '').toLowerCase() === 'draft';
@@ -1236,17 +1240,10 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
     const toastId = toast.loading(jobs.length === 1 ? 'Preparing the job description…' : `Preparing ${jobs.length} job descriptions…`);
     try {
       if (jobs.length === 1 && versionIds && versionIds.length > 1) {
-        // One JD: each ticked version is its own file, oldest first — no ZIP, no folder.
-        const jds = (await Promise.all(versionIds.map(id => jdService.get(id))))
-          .sort((a, b) => (a.version_number || 0) - (b.version_number || 0));
-        const fileNames: string[] = [];
-        for (const jd of jds) {
-          const { title, markdown, sections, namePrefix, nameSuffix } = savedJDDownloadContent(jd);
-          fileNames.push(await downloadJobDescription(format, title, markdown, sections, namePrefix, nameSuffix));
-          // A short gap, so the browser doesn't drop back-to-back downloads.
-          await new Promise(resolve => setTimeout(resolve, 300));
-        }
-        toast.success('Downloaded', { id: toastId, description: `Saved ${fileNames.length} files: ${fileNames.join(', ')}` });
+        // One JD, several versions: one ZIP with each version as its own file at the top — no folder inside.
+        const jds = await Promise.all(versionIds.map(id => jdService.get(id)));
+        const fileName = await downloadJobDescriptionsZip(format, jds, null, { flat: true });
+        toast.success('Downloaded', { id: toastId, description: `Saved as ${fileName}` });
       } else if (jobs.length === 1) {
         const { title, markdown, sections, namePrefix, nameSuffix } = savedJDDownloadContent(await jdService.get(versionIds?.[0] || jobs[0].id));
         const fileName = await downloadJobDescription(format, title, markdown, sections, namePrefix, nameSuffix);
@@ -3383,10 +3380,18 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
         versions={downloadVersions}
         groups={downloadGroups}
         defaultVersionId={downloadTargets?.jobs.length === 1 ? downloadTargets.jobs[0].id : undefined}
-        onViewVersion={(versionId) => window.open(`/recruitment/job-details?id=${versionId}`, '_blank', 'noopener')}
+        onViewVersion={setDownloadPreviewId}
         title={downloadTargets && downloadTargets.jobs.length > 1 ? `Download ${downloadTargets.jobs.length} Job Descriptions` : 'Download Job Description'}
         subtitle={downloadTargets && downloadTargets.jobs.length > 1 ? 'Choose a file format — saved as one ZIP file' : 'Choose a file format'}
       />
+      {/* After the download dialog so it sits above it — both are z-50. */}
+      {downloadPreviewId && (
+        <JDFullViewModal
+          jdId={downloadPreviewId}
+          showJobCard
+          onClose={() => setDownloadPreviewId(null)}
+        />
+      )}
       <ExportFormatModal
         open={showExportModal}
         onClose={() => setShowExportModal(false)}
