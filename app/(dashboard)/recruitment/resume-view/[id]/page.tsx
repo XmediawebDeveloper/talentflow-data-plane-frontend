@@ -222,6 +222,7 @@ import { usePlanLock } from '@/lib/hooks/usePlanFeature';
 import CandidateActivityCard from '@/components/resumes/CandidateActivityCard';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
 import ArchiveResumeDialog, { type ArchiveResumeVersionTarget, archiveResumeVersions } from '@/components/resumes/ArchiveResumeDialog';
+import UnarchiveResumeDialog from '@/components/resumes/UnarchiveResumeDialog';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import {
@@ -425,6 +426,7 @@ export default function ResumeViewPage() {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   /* Archive / Delete: the Resume Database's own popups (row ⋮ menu). */
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [unarchiveOpen, setUnarchiveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
@@ -1006,6 +1008,20 @@ Best regards`);
   };
 
   const handleUnarchive = async () => {
+    /* Several versions: the Unarchive popup lists them and restores only the
+       ticked ones, as My Resumes does. If the list can't be read, the page's
+       own copy decides — never a silent restore of every version. */
+    let versionCount = resume?.versions?.length ?? 0;
+    try {
+      const versions = await resumeService.getVersions(resumeId);
+      if (Array.isArray(versions)) versionCount = versions.length;
+    } catch {
+      // Keep the page's own count.
+    }
+    if (versionCount > 1) {
+      setUnarchiveOpen(true);
+      return;
+    }
     try {
       const folders = await folderService.list();
       const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parent_id);
@@ -1024,6 +1040,38 @@ Best regards`);
     } catch (err) {
       showErrorToast(err, "Couldn't unarchive the resume");
     }
+  };
+
+  /* The Unarchive popup's ticked versions: only these are restored, the ones
+     filed in Archived Resumes going back to the folder they came from (else
+     Root). Same steps as My Resumes. */
+  const confirmUnarchiveVersions = async (versions: ArchiveResumeVersionTarget[]) => {
+    setUnarchiveOpen(false);
+    try {
+      const folders = await folderService.list();
+      const rootFolder = folders.find(f => f.name.toLowerCase() === 'root' && !f.parent_id);
+      const archivedFolder = folders.find(isArchivedFolder);
+      const { restored } = await resumeService.unarchiveVersions(resumeId, versions.map(v => v.id));
+      let stash: Record<string, string> = {};
+      try { stash = JSON.parse(localStorage.getItem('archivedResumePrevFolder') || '{}'); } catch { stash = {}; }
+      const validFolderIds = new Set(folders.map(f => f.id));
+      await Promise.all(restored
+        .filter(r => !r.folder_id || r.folder_id === archivedFolder?.id)
+        .map(async (r) => {
+          const prev = stash[r.id];
+          const target = prev && validFolderIds.has(prev) && prev !== archivedFolder?.id ? prev : rootFolder?.id;
+          if (target) await resumeService.move(r.id, target, true);
+        }));
+      try {
+        restored.forEach(r => { delete stash[r.id]; });
+        localStorage.setItem('archivedResumePrevFolder', JSON.stringify(stash));
+      } catch { /* best-effort cleanup */ }
+      toast.success(`${versionsLabel(versions)} unarchived`);
+    } catch (err) {
+      showErrorToast(err, `Couldn't unarchive ${versionsLabel(versions).toLowerCase()}`);
+    }
+    // Re-read either way: the version on screen may still be archived.
+    void fetchResume();
   };
 
   // Fetch published jobs for the Apply to Job modal
@@ -3064,6 +3112,9 @@ Best regards`);
 
       {archiveOpen && (
         <ArchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setArchiveOpen(false)} onConfirm={(versions) => void confirmArchive(versions)} />
+      )}
+      {unarchiveOpen && (
+        <UnarchiveResumeDialog name={getCandidateName()} resumeId={resumeId} onCancel={() => setUnarchiveOpen(false)} onConfirm={(versions) => void confirmUnarchiveVersions(versions)} />
       )}
       <DeleteResumeDialog
         open={deleteOpen}

@@ -40,6 +40,9 @@ interface VersionRow {
   uploaded_by_name?: string | null;
 }
 
+/** `chosen` holding only this: nothing is ticked, not even "All versions". */
+const NONE_TICKED = 'none';
+
 const uploadedOn = (iso?: string | null) => {
   if (!iso) return null;
   const d = new Date(iso);
@@ -72,7 +75,8 @@ export default function ArchiveResumeDialog({
   /* Versions of the resume. Loaded once per resume; the picker shows only when
      there are two or more. */
   const [versions, setVersions] = useState<{ for: string; rows: VersionRow[] } | null>(null);
-  /* Ticked versions. None ticked = "All versions". */
+  /* Ticked versions. Empty = "All versions" (every version shows ticked);
+     [NONE_TICKED] = everything unticked. */
   const [chosen, setChosen] = useState<string[]>([]);
   /* The version shown in the preview popup (View). */
   const [preview, setPreview] = useState<{ id: string; title: string; fileName?: string } | null>(null);
@@ -107,17 +111,25 @@ export default function ArchiveResumeDialog({
   const pickedRows = multi ? rows.filter((r) => chosen.includes(r.id)) : [];
   const picked = pickedRows.length ? pickedRows.map((r) => ({ id: r.id, version: r.version })) : null;
   const pickedLabel = picked ? versionsLabel(picked) : null;
-  /* Ticking a version leaves "All versions"; the ticks stay exactly as set
-     (unticking the last one goes back to "All versions"). */
+  /* "All versions" ticks every version that can be archived, and unticks them
+     all when clicked again. Unticking one version leaves the others ticked;
+     ticking every version is "All versions" again. */
+  const allOn = chosen.length === 0;
+  const noneTicked = chosen.includes(NONE_TICKED);
+  const tickedIds = !allOn
+    ? chosen.filter((x) => x !== NONE_TICKED)
+    : othersVersions ? [] : (rows ?? []).filter((r) => !r.is_archived && r.can_archive).map((r) => r.id);
   const toggle = (id: string) => {
-    if (id === 'all') { setChosen([]); return; }
-    setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+    if (id === 'all') { setChosen(allOn ? [NONE_TICKED] : []); return; }
+    const next = tickedIds.includes(id) ? tickedIds.filter((x) => x !== id) : [...tickedIds, id];
+    if (next.length === 0) setChosen([NONE_TICKED]);
+    else setChosen(next.length === rows?.length ? [] : next);
   };
   /* "Latest" is the row the lists show (is_latest_version) — after a version
      is archived on its own that is not the highest number. */
   const hasLatestFlag = !!rows?.some((r) => r.is_latest_version);
   const isLatest = (r: VersionRow, i: number) => (hasLatestFlag ? !!r.is_latest_version : i === 0);
-  const isOn = (id: string) => (id === 'all' ? chosen.length === 0 : chosen.includes(id));
+  const isOn = (id: string) => (id === 'all' ? allOn : tickedIds.includes(id));
   /* The newest version not archived yet: archiving it alone hands "latest" to
      the next one down, as Delete does. */
   const newestActiveId = rows?.find((r) => !r.is_archived)?.id;
@@ -236,7 +248,7 @@ export default function ArchiveResumeDialog({
             variant="primary"
             size="md"
             onClick={() => onConfirm(picked ?? undefined)}
-            disabled={loadingVersions || (othersVersions && !picked)}
+            disabled={loadingVersions || noneTicked || (othersVersions && !picked)}
             icon={<Archive className="w-4 h-4" />}
             className="flex-1"
           >
