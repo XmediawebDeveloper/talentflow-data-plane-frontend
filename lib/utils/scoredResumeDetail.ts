@@ -18,6 +18,8 @@ export function toScoredResumeDetail(item: any, jobTitle: string): any {
     id: item.id,
     resume_id: item.resume_id || '',
     resumeId: item.resume_id || '',
+    // Locks Invite on the scorecard (CandidateScoringDetailPage) and shows the badge.
+    isArchived: !!item.is_archived,
     candidateName: item.candidate_name || 'Unknown',
     email: item.candidate_email || '',
     phone: item.phone || '',
