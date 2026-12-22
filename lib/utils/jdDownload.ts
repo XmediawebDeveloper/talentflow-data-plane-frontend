@@ -250,6 +250,8 @@ export const downloadJobDescriptionsZip = async (
   format: JDDownloadFormat,
   jds: JDResponse[],
   lineages?: Record<string, JDLineageVersion[]> | null,
+  /** flat: every file at the top of the ZIP, no folders (one JD's versions). */
+  opts?: { flat?: boolean },
 ): Promise<string> => {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
@@ -271,7 +273,7 @@ export const downloadJobDescriptionsZip = async (
   const folderFor = (jd: JDResponse): string => {
     const lineage = lineageOf(jd);
     const key = keyOf(jd);
-    if ((filesPerJob.get(key) || 0) <= 1) return '';
+    if (opts?.flat || (filesPerJob.get(key) || 0) <= 1) return '';
     if (!folders.has(key)) {
       const latest = lineage.find(v => v.is_latest_version) || lineage[lineage.length - 1] || (jd.job_id ? newestByJdId.get(jd.job_id) : undefined) || jd;
       const base = [safeId(latest?.job_id || jd.job_id || ''), safeName(latest?.title || jd.title || '')].filter(Boolean).join('_').slice(0, 60) || 'Job_Description';
