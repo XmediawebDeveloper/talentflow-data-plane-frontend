@@ -18,6 +18,7 @@ import ResumeVersionsModal from '@/components/ResumeVersionsModal';
 import { useResumeUploadFlow } from '@/components/resumes/useResumeUploadFlow';
 import { convertApiFolderToTree } from '@/lib/utils/resumeMappers';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import { formatOverallScore } from '@/lib/utils/matchStatus';
 import { FOLDER_NAME_MAX_LENGTH } from '@/components/FolderTree';
 import { TeamMemberEmailBadge } from '@/components/ui/team-member-badge';
 import { archiveResumeToArchivedFolder, folderService, resumeService, type Folder } from '@/lib/services/resumeService';
@@ -295,7 +296,7 @@ export const describeFilters = (f: InviteCandidateFilters): string => {
   if (f.scored === true) parts.push('scored');
   if (f.scored === false) parts.push('not scored');
   if (f.min_rating) parts.push(`rating ≥ ${f.min_rating}`);
-  if (f.min_score) parts.push(`score ≥ ${f.min_score}%`);
+  if (f.min_score) parts.push(`score ≥ ${formatOverallScore(null, f.min_score)}`);
   if (f.exclude_invited) parts.push('not yet invited');
   if (f.folder_id) parts.push('in the chosen folder');
   return parts.join(' · ');
@@ -1512,7 +1513,7 @@ export default function ServerCandidatePicker({
           onChange={(v) => setFilter('min_score', v ? Number(v) : undefined)}
           options={[
             { value: '', label: 'Any score' },
-            ...[90, 80, 70, 60, 50, 40].map((n) => ({ value: String(n), label: `Score ≥ ${n}%` })),
+            ...[90, 80, 70, 60, 50, 40].map((n) => ({ value: String(n), label: `Score ≥ ${formatOverallScore(null, n)}` })),
           ]}
           className={SELECT_CONTROL}
         />
@@ -1747,8 +1748,8 @@ export default function ServerCandidatePicker({
                     </span>
                   )}
                   {isDbTab(source) ? null : r.score ? (
-                    <span title={`Resume score ${r.score.percent}% · ${SERVER_MATCH_LABEL[r.score.match_status]}`} className={`shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md text-2xs font-semibold border tabular-nums ${matchTone(r.score.match_status)}`}>
-                      {r.score.percent}%<span className="hidden sm:inline font-medium">&nbsp;· {SERVER_MATCH_LABEL[r.score.match_status]}</span>
+                    <span title={`Resume score ${formatOverallScore(null, r.score.percent)} · ${SERVER_MATCH_LABEL[r.score.match_status]}`} className={`shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md text-2xs font-semibold border tabular-nums ${matchTone(r.score.match_status)}`}>
+                      {formatOverallScore(null, r.score.percent)}<span className="hidden sm:inline font-medium">&nbsp;· {SERVER_MATCH_LABEL[r.score.match_status]}</span>
                     </span>
                   ) : (
                     <span className="shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md tf-micro-hint border bg-gray-50 dark:bg-slate-800/50 border-gray-200 dark:border-slate-700">Not scored</span>

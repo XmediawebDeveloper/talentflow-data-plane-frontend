@@ -227,6 +227,8 @@ export function isTwoFactorRequired(response: LoginResult): response is TwoFacto
   return 'requires_2fa' in response && response.requires_2fa === true;
 }
 
+const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
+
 export const authService = {
   /**
    * Login with email and password
@@ -234,14 +236,11 @@ export const authService = {
    */
   async login(data: LoginRequest): Promise<LoginResult> {
     try {
-      console.log('[AUTH] Attempting login');
+      // No console output here: the response carries the session tokens.
       const response = await api.post<LoginResult>('/auth/login', data);
-      console.log('[AUTH] Login response status:', response.status);
-      console.log('[AUTH] Login response data:', response.data);
 
       // Check if 2FA is required
       if (isTwoFactorRequired(response.data)) {
-        console.log('[AUTH] 2FA required');
         return response.data;
       }
 
@@ -250,9 +249,14 @@ export const authService = {
       await setTokens(tokens.access_token, tokens.refresh_token);
       return loginResponse;
     } catch (error: any) {
-      console.error('[AUTH] Login error:', error);
-      console.error('[AUTH] Error response:', error.response?.data);
-      console.error('[AUTH] Error status:', error.response?.status);
+      // One wording for every credentials failure, matching the form's
+      // "Email address" field: the backend says "username" on a wrong
+      // password, and a 422 (e.g. a password under 6 characters) would show
+      // its raw validation text.
+      const detail = error.response?.data?.detail;
+      if (error.response?.status === 422 || (typeof detail === 'string' && /invalid username or password/i.test(detail))) {
+        throw new Error(INVALID_CREDENTIALS_MESSAGE);
+      }
       throw new Error(handleApiError(error));
     }
   },
@@ -262,17 +266,14 @@ export const authService = {
    */
   async verify2FALogin(tempToken: string, otpCode: string): Promise<LoginResponse> {
     try {
-      console.log('[AUTH] Verifying 2FA code');
       const response = await api.post<LoginResponse>('/auth/verify-2fa-login', {
         temp_token: tempToken,
         otp_code: otpCode,
       });
-      console.log('[AUTH] 2FA verification successful');
       const { tokens } = response.data;
       await setTokens(tokens.access_token, tokens.refresh_token);
       return response.data;
     } catch (error: any) {
-      console.error('[AUTH] 2FA verification error:', error);
       throw new Error(handleApiError(error));
     }
   },

@@ -22,6 +22,7 @@ import {
 import AuthBrandPanel from './AuthBrandPanel';
 import { IconButton } from '@/components/ui/icon-button';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
+import { isWellFormedEmail, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
 
 interface LoginProps {
   onBackToPublic?: () => void;
@@ -231,6 +232,12 @@ export default function Login({ onBackToPublic }: LoginProps) {
       setError('Please enter your email and password.');
       return;
     }
+    // Check the email's format here, so a typo gets a plain message and no
+    // login request is sent.
+    if (!isWellFormedEmail(emailValue)) {
+      setError(EMAIL_FORMAT_ERROR);
+      return;
+    }
 
     // Keep state in sync so the rest of the UI reflects the resolved values.
     if (emailValue !== email) setEmail(emailValue);
@@ -281,7 +288,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
 
       handleLoginSuccess(response);
     } catch (err: unknown) {
-      console.error('Login error:', err);
       // The backend more commonly rejects an inactive account outright (403/401).
       // Show the dedicated restriction alert instead of the generic error line.
       if (isAccountRestrictedError(err)) {
@@ -349,7 +355,6 @@ export default function Login({ onBackToPublic }: LoginProps) {
 
       handleLoginSuccess(response);
     } catch (err: unknown) {
-      console.error('2FA verification error:', err);
       setError(getAuthErrorMessage(err, 'Invalid verification code. Please try again.'));
       setOtpCode(['', '', '', '', '', '']);
       otpInputRefs.current[0]?.focus();
