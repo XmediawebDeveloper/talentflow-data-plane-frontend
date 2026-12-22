@@ -25,7 +25,7 @@ const JOB_RADIO_GROUP = 'apply-to-job-selection';
 
 interface ApplyToJobModalProps {
   resumes: Resume[];
-  /** Opt-in: archived versions greyed out in the Candidates Selected panel. */
+  /** Opt-in: archived versions greyed out in the candidate's version list. */
   showArchivedVersions?: boolean;
   /**
    * Jobs the host already had. Shown immediately so the list isn't empty on
