@@ -17,9 +17,11 @@ import AttemptTag from '@/components/attempts/AttemptTag';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Target, Sparkles, ClipboardCheck, Bot, ChevronRight, Lock,
+  ClipboardList, Video, ChevronRight, Lock,
   Mail, Ban, Play, Monitor, Clock, CheckCircle, XCircle, X, RefreshCw, User, FileText, FileDown, Columns3, ChevronDown,
+  type LucideIcon,
 } from 'lucide-react';
+import { ResumeScoringIcon, TalentMatchIcon } from '@/components/icons/nav-icons';
 import {
   resumeService,
   type ResumeActivity,
@@ -56,16 +58,19 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { toast } from 'sonner';
 import { DESKTOP_TABLE_ONLY, MobileRecordCard, MobileRecordList } from '@/components/ui/mobile-record-card';
 import { PLAN_LOCKED_MESSAGE, type PlanFeatureKey } from '@/lib/types/planFeatures';
-import { AIInviteStatusBadge, displayInviteScore, inviteResult, inviteStatusLabel } from '@/components/AIInterviewInviteTable';
+import { AIInviteStatusBadge, InviteSourceValue, displayInviteScore, inviteResult, inviteSourceLabel, inviteStatusLabel, loadInterviewHistory, timelineEvents as interviewTimelineEvents } from '@/components/AIInterviewInviteTable';
+import { loadInvitationHistory, timelineEvents as assessmentTimelineEvents } from '@/components/AssessmentInviteActions';
+import { RESULTS_TIMELINE_LIMIT, TimelineHistoryDialog, ViewHistoryButton, type TimelineHistoryRow } from '@/components/ui/timeline-history-dialog';
 import { rememberResumeActivityTrail, resumeViewFromQuery, type TrailCrumb } from '@/lib/utils/resumeActivityTrail';
 
 type TabKey = 'scores' | 'talent_matches' | 'assessments' | 'interviews';
 
-const TABS: { key: TabKey; label: string; Icon: typeof Target; plan: PlanFeatureKey }[] = [
-  { key: 'scores', label: 'Resume Scoring', Icon: Target, plan: 'resume_scoring' },
-  { key: 'talent_matches', label: 'AI Talent Match', Icon: Sparkles, plan: 'ai_talent_match' },
-  { key: 'assessments', label: 'AI Assessments', Icon: ClipboardCheck, plan: 'assessment' },
-  { key: 'interviews', label: 'AI Interviews', Icon: Bot, plan: 'ai_interview' },
+/* The icons the sidebar shows for the same modules. */
+const TABS: { key: TabKey; label: string; Icon: LucideIcon; plan: PlanFeatureKey }[] = [
+  { key: 'scores', label: 'Resume Scoring', Icon: ResumeScoringIcon, plan: 'resume_scoring' },
+  { key: 'talent_matches', label: 'AI Talent Match', Icon: TalentMatchIcon, plan: 'ai_talent_match' },
+  { key: 'assessments', label: 'AI Assessments', Icon: ClipboardList, plan: 'assessment' },
+  { key: 'interviews', label: 'AI Interviews', Icon: Video, plan: 'ai_interview' },
 ];
 
 /** Rows per page to start with — ListPagination's smallest page size. */
@@ -142,15 +147,6 @@ const JobVersionTag = ({ version, jobId }: { version: number | null | undefined;
     </span>
   ) : null;
 
-const ViaEmailTag = () => (
-  <span
-    className="px-1.5 py-0.5 rounded bg-slate-100 tf-micro-hint ring-1 ring-gray-200"
-    title="Invited by email address, not from a resume — matched to this candidate by the same email"
-  >
-    via email
-  </span>
-);
-
 const PassFail = ({ passed }: { passed: boolean | null | undefined }) =>
   passed == null ? null : (
     <span className={`${BADGE} ${passed ? 'bg-success/10 text-success ring-success/20' : 'bg-destructive-subtle text-destructive ring-destructive-line'}`}>
@@ -209,7 +205,8 @@ interface ActivityRow {
   nameTags?: ReactNode;
   attempt?: number;
   resumeVersion: number | null;
-  viaEmail?: boolean;
+  /** How the candidate was invited (assessments / interviews). */
+  source?: 'resume' | 'email';
   /** The tab's own value columns (score, match, status …), in column order. */
   /** `sort` is also what the export writes; `passed` adds a Pass / Fail column to it. */
   values: { label: string; cell: ReactNode | undefined; sort: string | number | null; passed?: boolean | null }[];
@@ -222,6 +219,12 @@ interface ActivityRow {
   rescored?: number;
   completedOn?: string | null;
   expiresOn?: string | null;
+  /** The deadline while the invite can still lapse. */
+  openUntil?: string | null;
+  /** The invite's latest events, for the Timeline column. */
+  events?: { label: string; at: string; Icon: LucideIcon; tone: string }[];
+  /** Its whole trail, for View History. */
+  loadHistory?: () => Promise<TimelineHistoryRow[]>;
   open?: () => void;
 }
 
@@ -249,11 +252,20 @@ const readHiddenColumns = (tab: TabKey): string[] => {
   }
 };
 
-const NO_FILTERS = { job: '', status: '', result: '', resume: '', by: '', from: '', to: '' };
+/** The dates this API sends, as the modules' timeline builders read them. The
+ *  deadline goes along only for an invite that can still lapse: without a start
+ *  time they would print "Expired at" on one that was started or revoked. */
+const CAN_EXPIRE = ['expired', 'sent', 'opened', 'pending', 'invited', 'scheduled', 'draft'];
+const timelineSource = (inv: ResumeActivityAssessment | ResumeActivityInterview) => ({
+  id: inv.id, status: inv.status, created_at: inv.invited_at, completed_at: inv.completed_at,
+  expires_at: CAN_EXPIRE.includes(inv.status) ? inv.expires_at : null,
+});
+
+const NO_FILTERS = { job: '', status: '', result: '', jobVersion: '', resume: '', source: '', by: '', scoreMin: '', scoreMax: '', from: '', to: '' };
 type Filters = typeof NO_FILTERS;
-/** From / To are one filter on the badge. */
+/** From / To (and the score's Min / Max) are one filter on the badge. */
 const countFilters = (f: Filters) =>
-  [f.job, f.status, f.result, f.resume, f.by, f.from || f.to].filter(Boolean).length;
+  [f.job, f.status, f.result, f.jobVersion, f.resume, f.source, f.by, f.scoreMin || f.scoreMax, f.from || f.to].filter(Boolean).length;
 
 const uniqueOptions = (pairs: [string | null | undefined, string][]) =>
   [...new Map(pairs.filter((p): p is [string, string] => !!p[0]))].map(([value, label]) => ({ value, label }));
@@ -261,10 +273,11 @@ const time = (date: string | null | undefined) => (date ? parseIST(date).getTime
 
 /** One tab: toolbar (search, More Filters), the table (cards below lg) and its pages.
  *  Search, filters and sorting run on the rows already loaded — the API returns them all. */
-function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, onPageChange, onPageSizeChange, scrollRef }: {
+function ActivityTable({ tab, candidateName, candidateEmail, viewResume, rows, page, pageSize, onPageChange, onPageSizeChange, scrollRef }: {
   tab: TabKey;
   /** Names the exported file. */
   candidateName: string;
+  candidateEmail: string | null;
   /** Opens that resume version; undefined when it can't be (deleted). */
   viewResume: (version: number) => (() => void) | undefined;
   rows: ActivityRow[];
@@ -284,6 +297,7 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
   const [hidden, setHidden] = useState(() => readHiddenColumns(tab));
   const [showColumns, setShowColumns] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [historyFor, setHistoryFor] = useState<ActivityRow | null>(null);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const { isTenantAdmin, hasPermissionCode } = useAuth();
   const canExport = isTenantAdmin || hasPermissionCode(EXPORT_PERMISSION[tab]);
@@ -291,18 +305,24 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
   const q = search.query.trim().toLowerCase();
   const matching = rows.filter((r) => {
     if (q && ![r.jobId, r.jobVersion && `Job v${r.jobVersion}`, r.role, r.name, r.resumeVersion && `Resume v${r.resumeVersion}`,
-      r.viaEmail && 'via email', r.status, r.result, r.by].some((v) => v && String(v).toLowerCase().includes(q))) return false;
+      r.source && inviteSourceLabel({ invite_source: r.source }), r.status, r.result, r.by].some((v) => v && String(v).toLowerCase().includes(q))) return false;
     if (filters.job && r.jobId !== filters.job) return false;
     if (filters.status && r.status !== filters.status) return false;
     if (filters.result && r.result !== filters.result) return false;
+    if (filters.jobVersion && String(r.jobVersion) !== filters.jobVersion) return false;
     if (filters.resume && String(r.resumeVersion) !== filters.resume) return false;
+    if (filters.source && r.source !== filters.source) return false;
     if (filters.by && r.by !== filters.by) return false;
+    // The score as shown, to one decimal.
+    const score = r.values[0].sort == null ? null : Number(Number(r.values[0].sort).toFixed(1));
+    if (filters.scoreMin && (score === null || score < Number(filters.scoreMin))) return false;
+    if (filters.scoreMax && (score === null || score > Number(filters.scoreMax))) return false;
     const day = toISODateIST(r.on);
     return !(filters.from && (!day || day < filters.from)) && !(filters.to && (!day || day > filters.to));
   });
   const valueLabels = rows[0].values.map((v) => v.label);
   const sorted = sortRows(matching, sort.sortKey, sort.sortDir, {
-    job: (r) => r.jobId, role: (r) => r.role, jobVersion: (r) => r.jobVersion, name: (r) => r.name, resume: (r) => r.resumeVersion, by: (r) => r.by,
+    job: (r) => r.jobId, role: (r) => r.role, jobVersion: (r) => r.jobVersion, name: (r) => r.name, resume: (r) => r.resumeVersion, source: (r) => r.source, by: (r) => r.by,
     on: (r) => time(r.on), completed: (r) => time(r.completedOn),
     ...Object.fromEntries(valueLabels.map((label, i) => [label, (r: ActivityRow) => r.values[i].sort])),
   });
@@ -319,19 +339,31 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
   const visibleIds = visible.map((r) => r.id);
   const pageTicked = visible.length > 0 && visible.every((r) => ticked.has(r.id));
 
-  const selects: { key: 'job' | 'status' | 'result' | 'resume' | 'by'; label: string; all: string; options: { value: string; label: string }[] }[] = [
+  const selects: { key: 'job' | 'status' | 'result' | 'jobVersion' | 'resume' | 'source' | 'by'; label: string; all: string; options: { value: string; label: string }[] }[] = [
     { key: 'job', label: 'Job', all: 'All Jobs', options: uniqueOptions(rows.map((r) => [r.jobId, r.role ? `${r.jobId} · ${r.role}` : r.jobId ?? ''])) },
-    { key: 'status', label: text.status, all: 'All', options: uniqueOptions(rows.map((r) => [r.status, r.status])) },
-    ...(tab === 'interviews' ? [{ key: 'result' as const, label: 'Result', all: 'All Results', options: uniqueOptions([['Pass', 'Pass'], ['Fail', 'Fail']]) }] : []),
+    { key: 'status', label: text.status, all: tab === 'scores' ? 'All Matches' : 'All Statuses', options: uniqueOptions(rows.map((r) => [r.status, r.status])) },
+    ...(invites ? [{ key: 'result' as const, label: 'Result', all: 'All Results', options: uniqueOptions([['Pass', 'Pass'], ['Fail', 'Fail']]) }] : []),
+    { key: 'jobVersion', label: 'Job Version', all: 'All Versions', options: uniqueOptions(rows.map((r) => [r.jobVersion ? String(r.jobVersion) : null, `v${r.jobVersion}`])) },
     { key: 'resume', label: 'Resume Version', all: 'All Versions', options: uniqueOptions(rows.map((r) => [r.resumeVersion ? String(r.resumeVersion) : null, `v${r.resumeVersion}`])) },
+    ...(invites ? [{ key: 'source' as const, label: 'Invite Source', all: 'All Sources', options: uniqueOptions([['resume', 'Via Resume'], ['email', 'Via Email']]) }] : []),
     { key: 'by', label: text.by, all: 'Anyone', options: uniqueOptions(rows.map((r) => [r.by, r.by ?? ''])) },
   ];
+  /* Job and status sit beside the search from lg (in More Filters below it), on every tab. */
+  const inlineSelects = selects.filter((f) => f.key === 'job' || f.key === 'status');
+  /* The tab's one score column; assessments have two, so they filter by Result instead. */
+  const scoreMaxValue = tab === 'interviews' ? 100 : 10;
+  const scoreLabel = tab === 'talent_matches' ? 'Rating' : 'Score';
+  const scoreError = draft.scoreMin && draft.scoreMax && Number(draft.scoreMin) > Number(draft.scoreMax) ? 'Min cannot be more than Max' : null;
   const showDay = (day: string) => day.split('-').reverse().join('-');
   const chips: FilterChip[] = [
     ...selects.filter((f) => filters[f.key]).map((f) => ({
       key: f.key, label: f.label, onRemove: () => search.setFilter(f.key, ''),
       value: f.options.find((o) => o.value === filters[f.key])?.label ?? filters[f.key],
     })),
+    ...(filters.scoreMin || filters.scoreMax ? [{
+      key: 'score', label: scoreLabel, onRemove: () => search.setFilters({ ...filters, scoreMin: '', scoreMax: '' }),
+      value: filters.scoreMin && filters.scoreMax ? `${filters.scoreMin} to ${filters.scoreMax}` : filters.scoreMin ? `from ${filters.scoreMin}` : `up to ${filters.scoreMax}`,
+    }] : []),
     ...(filters.from || filters.to ? [{
       key: 'date', label: text.on, onRemove: () => search.setFilters({ ...filters, from: '', to: '' }),
       value: filters.from && filters.to ? `${showDay(filters.from)} to ${showDay(filters.to)}` : filters.from ? `from ${showDay(filters.from)}` : `until ${showDay(filters.to)}`,
@@ -339,11 +371,24 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
   ];
 
   const resumeCell = (r: ActivityRow) => {
-    if (r.viaEmail) return <ViaEmailTag />;
-    if (!r.resumeVersion) return null;
+    if (!r.resumeVersion) {
+      return r.source === 'email' && <span className="tf-body-muted" title="Invited by email address — no resume version is linked to this invite">—</span>;
+    }
     const view = viewResume(r.resumeVersion);
     return <VersionEyeBadge label={`v${r.resumeVersion}`} labelTitle={`Resume version ${r.resumeVersion}`} onView={view} />;
   };
+  const timelineCell = (r: ActivityRow) => (
+    <div className="flex flex-col items-start gap-1 text-xs">
+      {r.events?.map(({ label, at, Icon, tone }) => (
+        <span key={label} className={`inline-flex items-center gap-2 whitespace-nowrap ${tone}`}>
+          <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />{label}: {formatIST(at)}
+        </span>
+      ))}
+      {r.openUntil && parseIST(r.openUntil) > new Date() && <span className="tf-meta">Expires {formatIST(r.openUntil)}</span>}
+      {r.by && <span className="block max-w-[12rem] truncate tf-meta max-lg:hidden" title={r.by}>by {r.by}</span>}
+      {r.loadHistory && <ViewHistoryButton onClick={() => setHistoryFor(r)} />}
+    </div>
+  );
   const allColumns: { key: string; label: string; cell: (r: ActivityRow) => ReactNode }[] = [
     { key: 'job', label: 'Job ID', cell: (r) => r.jobId && <JobIdBadge>{r.jobId}</JobIdBadge> },
     { key: 'role', label: 'Job Title', cell: (r) => r.role && <span className="block max-w-[14rem] truncate tf-row-name" title={r.role}>{r.role}</span> },
@@ -352,12 +397,13 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
       <span className="flex flex-col items-start gap-1"><span className="block max-w-[12rem] truncate" title={r.name}>{r.name}</span>{r.nameTags}</span>
     ) }] : []),
     { key: 'resume', label: 'Resume Version', cell: resumeCell },
+    ...(invites ? [{ key: 'source', label: 'Invite Source', cell: (r: ActivityRow) => <InviteSourceValue inv={{ invite_source: r.source }} iconClassName="w-3.5 h-3.5" /> }] : []),
     ...valueLabels.map((label, i) => ({ key: label, label, cell: (r: ActivityRow) => r.values[i].cell })),
-    // Invites carry a second date, so there "by" sits under the first one to save a column.
-    ...(invites ? [] : [{ key: 'by', label: text.by, cell: (r: ActivityRow) => r.by && <span className="block max-w-[10rem] truncate" title={r.by}>{r.by}</span> }]),
-    { key: 'on', label: text.on, cell: (r) => r.on && <>{formatIST(r.on)}{r.onNote && <span className="block tf-meta">{r.onNote}</span>}{invites && r.by && <span className="block max-w-[10rem] truncate tf-meta max-lg:hidden" title={r.by}>by {r.by}</span>}</> },
-    ...(invites ? [{ key: 'completed', label: 'Completed On', cell: (r: ActivityRow) => r.completedOn ? formatIST(r.completedOn)
-      : r.expiresOn ? <span className="tf-meta">{parseIST(r.expiresOn) < new Date() ? 'Expired' : 'Expires'} {formatIST(r.expiresOn)}</span> : null }] : []),
+    // An invite's dates are its Timeline, as on the modules' result tables, with "by" under it.
+    ...(invites ? [{ key: 'on', label: 'Timeline', cell: timelineCell }] : [
+      { key: 'by', label: text.by, cell: (r: ActivityRow) => r.by && <span className="block max-w-[10rem] truncate" title={r.by}>{r.by}</span> },
+      { key: 'on', label: text.on, cell: (r: ActivityRow) => r.on && <>{formatIST(r.on)}{r.onNote && <span className="block tf-meta">{r.onNote}</span>}</> },
+    ]),
   ];
   const columns = allColumns.filter((c) => c.key === 'job' || !hidden.includes(c.key));
   const shown = (key: string) => columns.some((c) => c.key === key);
@@ -370,7 +416,8 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
     { label: 'Job Version', value: (r) => r.jobVersion && `v${r.jobVersion}` },
     ...(text.name ? [{ label: text.name, value: (r: ActivityRow) => r.name }] : []),
     ...(tab === 'assessments' ? [{ label: 'Attempt', value: (r: ActivityRow) => r.attempt }] : []),
-    { label: 'Resume Version', value: (r) => r.viaEmail ? 'via email' : r.resumeVersion && `v${r.resumeVersion}` },
+    { label: 'Resume Version', value: (r) => r.resumeVersion && `v${r.resumeVersion}` },
+    ...(invites ? [{ label: 'Invite Source', value: (r: ActivityRow) => inviteSourceLabel({ invite_source: r.source }) }] : []),
     ...rows[0].values.flatMap((v, i) => [
       { label: v.label, value: (r: ActivityRow) => r.values[i].sort },
       ...(v.passed === undefined ? [] : [{ label: `${v.label.replace(' %', '')} Result`, value: (r: ActivityRow) => {
@@ -440,6 +487,18 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
         activeFilterCount={search.activeFilterCount}
         filtersApplied={search.filtersApplied}
         onClearFilters={search.reset}
+        leadingActions={inlineSelects.map((f) => (
+          <SearchableSelect
+            key={f.key}
+            className="w-40 max-lg:hidden"
+            value={filters[f.key]}
+            onChange={(v) => search.setFilter(f.key, v)}
+            options={f.options}
+            allLabel={f.all}
+            placeholder={f.all}
+            ariaLabel={`Filter by ${f.label}`}
+          />
+        ))}
         afterFiltersActions={
           <IconButton
             bare
@@ -456,7 +515,7 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 [&>div]:min-w-0">
               {selects.map((f) => (
-                <div key={f.key}>
+                <div key={f.key} className={inlineSelects.includes(f) ? 'lg:hidden' : undefined}>
                   <p className="tf-label mb-1.5">{f.label}</p>
                   <SearchableSelect
                     value={draft[f.key]}
@@ -468,6 +527,28 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
                   />
                 </div>
               ))}
+              {tab !== 'assessments' && (
+                <div>
+                  <p className="tf-label mb-1.5">{scoreLabel} (0 – {scoreMaxValue})</p>
+                  <div className="flex gap-2">
+                    {(['scoreMin', 'scoreMax'] as const).map((key) => (
+                      <input
+                        key={key}
+                        type="number"
+                        min={0}
+                        max={scoreMaxValue}
+                        step={tab === 'scores' ? 0.1 : 1}
+                        value={draft[key]}
+                        onChange={(e) => search.setDraftFilter(key, e.target.value)}
+                        placeholder={key === 'scoreMin' ? 'Min' : 'Max'}
+                        aria-label={`${key === 'scoreMin' ? 'Minimum' : 'Maximum'} ${scoreLabel.toLowerCase()}`}
+                        className="tf-input min-w-0"
+                      />
+                    ))}
+                  </div>
+                  {scoreError && <p role="alert" className="mt-1 text-xs text-destructive">{scoreError}</p>}
+                </div>
+              )}
               <FilterRangeRow>
                 <div>
                   <p className="tf-label mb-1.5">{text.on}: from</p>
@@ -491,17 +572,23 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
             >
               Clear all
             </Button>
-            <Button type="button" size="sm" onClick={() => { search.applyFilters(); setShowFilters(false); }}>Apply</Button>
+            <Button type="button" size="sm" disabled={!!scoreError} onClick={() => { search.applyFilters(); setShowFilters(false); }}>Apply</Button>
           </div>
         }
       >
-        <SortByControl
-          value={sort.sortKey ?? 'on'}
-          order={sort.sortDir}
-          options={allColumns.map((c) => ({ value: c.key, label: c.label }))}
-          onChange={(key) => sort.setSort?.(key, DESC_FIRST.includes(key) ? 'desc' : 'asc')}
-          onToggleOrder={() => sort.setSort?.(sort.sortKey, sort.sortDir === 'asc' ? 'desc' : 'asc')}
-        />
+        {/* Right end of its line when the toolbar wraps (small laptops). */}
+        <div className="max-lg:contents lg:flex lg:justify-end">
+          <SortByControl
+            value={sort.sortKey ?? 'on'}
+            order={sort.sortDir}
+            options={[
+              ...allColumns.map((c) => ({ value: c.key, label: c.key === 'on' ? text.on : c.label })),
+              ...(invites ? [{ value: 'completed', label: 'Completed On' }] : []),
+            ]}
+            onChange={(key) => sort.setSort?.(key, DESC_FIRST.includes(key) ? 'desc' : 'asc')}
+            onToggleOrder={() => sort.setSort?.(sort.sortKey, sort.sortDir === 'asc' ? 'desc' : 'asc')}
+          />
+        </div>
       </ListToolbar>
       {/* Its own row, only while something is ticked, as on the other lists. */}
       {selected.length > 0 && (
@@ -620,6 +707,15 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
         onItemsPerPageChange={onPageSizeChange}
       />
 
+      {historyFor?.loadHistory && (
+        <TimelineHistoryDialog
+          candidateName={candidateName}
+          candidateEmail={candidateEmail}
+          load={historyFor.loadHistory}
+          onClose={() => setHistoryFor(null)}
+          subject={tab === 'assessments' ? 'Assessment' : 'Interview'}
+        />
+      )}
       {showColumns && (
         <ColumnCustomizationModal
           columns={allColumns.map((c) => ({ id: c.key, label: c.label, enabled: !hidden.includes(c.key), locked: c.key === 'job' }))}
@@ -654,15 +750,12 @@ function ActivityTable({ tab, candidateName, viewResume, rows, page, pageSize, o
 export default function CandidateActivityCard({
   resumeId,
   trail,
-  headerAction,
   onTotalChange,
   resumeVersions,
   onViewResume,
 }: {
   resumeId: string;
   trail: TrailCrumb[];
-  /** The host's own control at the right end of the tabs row. */
-  headerAction?: ReactNode;
   /** How many records the card lists (null until loaded) — for a tab title. */
   onTotalChange?: (total: number | null) => void;
   /** The candidate's resume versions, for the eye on a Resume Version. */
@@ -819,6 +912,8 @@ export default function CandidateActivityCard({
     assessments: (a: ResumeActivityAssessment) => {
       const cid = a.candidate_display_id ? `&cid=${encodeURIComponent(a.candidate_display_id)}` : '';
       const status = ASSESSMENT_STATUS_LABEL[a.status] ?? 'Pending';
+      // Pass when every section scored so far passed — what the row's own Pass / Fail marks say.
+      const sections = [sectionPassed(a.technical_score, passMarkOf(a)), sectionPassed(a.coding_score, passMarkOf(a))].filter((v) => v !== null);
       return {
         id: a.id, jobId: a.jd_job_id, jobVersion: a.jd_version,
         role: (a.assessment_id && roles[a.assessment_id]) || roleByJob(a.jd_job_id),
@@ -828,13 +923,16 @@ export default function CandidateActivityCard({
           {a.assessment_deleted && <span className="text-2xs text-destructive">(assessment deleted)</span>}
           <AttemptTag reshareCount={a.reshare_count} attemptNumber={a.attempt_number} />
         </>,
-        resumeVersion: a.resume_version, viaEmail: a.linked_by === 'email',
+        resumeVersion: a.resume_version, source: a.linked_by,
         values: [
           { label: 'Tech %', sort: a.technical_score, passed: sectionPassed(a.technical_score, passMarkOf(a)), cell: sectionResult(a.technical_score, passMarkOf(a)) },
           { label: 'Coding %', sort: a.coding_score, passed: sectionPassed(a.coding_score, passMarkOf(a)), cell: sectionResult(a.coding_score, passMarkOf(a)) },
           { label: 'Status', sort: status, cell: <AssessmentStatusBadge status={a.status} /> },
         ],
-        status, by: a.invited_by_name, on: a.invited_at, completedOn: a.completed_at, expiresOn: a.expires_at,
+        status, result: sections.length ? (sections.every(Boolean) ? 'Pass' : 'Fail') : null, by: a.invited_by_name, on: a.invited_at, completedOn: a.completed_at, expiresOn: a.expires_at, openUntil: timelineSource(a).expires_at,
+        events: assessmentTimelineEvents(timelineSource(a), RESULTS_TIMELINE_LIMIT),
+        // An earlier attempt's row id is "<invitation>:a<n>".
+        loadHistory: a.assessment_id ? () => loadInvitationHistory(timelineSource(a), a.assessment_id!, a.id.split(':')[0]) : undefined,
         open: a.status === 'completed' && a.attempt_id && a.assessment_id
           ? () => openFromResume(`/recruitment/assessments/${a.assessment_id}/results/details?candidate_id=${a.attempt_id}${cid}`) : undefined,
       };
@@ -845,7 +943,7 @@ export default function CandidateActivityCard({
       const status = inviteStatusLabel(i);
       return {
         id: i.id, jobId: i.jd_job_id, jobVersion: i.jd_version, role: roles[i.config_id] || roleByJob(i.jd_job_id),
-        name: i.title || 'AI Interview', resumeVersion: i.resume_version, viaEmail: i.linked_by === 'email',
+        name: i.title || 'AI Interview', resumeVersion: i.resume_version, source: i.linked_by,
         values: [
           { label: 'Score', sort: score, cell: score != null ? (
             <span className={`${SCORE_TEXT} ${passColour(result ? result === 'Pass' : null)}`} title="Must-Have Skills score">{score}%</span>
@@ -853,7 +951,9 @@ export default function CandidateActivityCard({
           { label: 'Result', sort: result, cell: result ? <PassFail passed={result === 'Pass'} /> : undefined },
           { label: 'Status', sort: status, cell: <AIInviteStatusBadge inv={i} /> },
         ],
-        status, result, by: i.invited_by_name, on: i.invited_at, completedOn: i.completed_at, expiresOn: i.expires_at,
+        status, result, by: i.invited_by_name, on: i.invited_at, completedOn: i.completed_at, expiresOn: i.expires_at, openUntil: timelineSource(i).expires_at,
+        events: interviewTimelineEvents(timelineSource(i), RESULTS_TIMELINE_LIMIT),
+        loadHistory: () => loadInterviewHistory(timelineSource(i)),
         open: i.status === 'completed' || i.status === 'terminated'
           ? () => openFromResume(`/recruitment/ai-interviews/${i.config_id}/results/details?session_id=${i.id}`) : undefined,
       };
@@ -885,6 +985,7 @@ export default function CandidateActivityCard({
           return id && onViewResume ? () => onViewResume(id, version) : undefined;
         }}
         candidateName={trail[trail.length - 1]?.label || 'Candidate'}
+        candidateEmail={data.candidate_email}
         rows={(section.items as unknown[]).map(toRow[tab])}
         page={pageByTab[tab] ?? 1}
         pageSize={pageSize}
@@ -911,7 +1012,6 @@ export default function CandidateActivityCard({
             {['w-24', 'w-32', 'w-28', 'w-28'].map((w, i) => (
               <Skeleton key={i} className={`h-5 ${w} shrink-0 motion-reduce:animate-none`} />
             ))}
-            <div className="ml-auto">{headerAction}</div>
           </div>
           <Skeleton className="mb-3 h-9 w-full rounded-lg motion-reduce:animate-none" />
           <div className="space-y-2">
@@ -924,10 +1024,7 @@ export default function CandidateActivityCard({
           </div>
         </div>
       ) : failed || !data ? (
-        <>
-          <div className="flex justify-end">{headerAction}</div>
-          <p className="text-sm text-destructive py-6 text-center">Could not load candidate activity. Please refresh to try again.</p>
-        </>
+        <p className="text-sm text-destructive py-6 text-center">Could not load candidate activity. Please refresh to try again.</p>
       ) : (
         <>
           {/* The tabs, with the host's control at the row's end (above them below md). */}
@@ -972,12 +1069,9 @@ export default function CandidateActivityCard({
                 );
               })}
             </div>
-            <div className="flex items-center justify-end gap-3">
-              {data.version_count > 1 && (
-                <span className="tf-meta">Across all {data.version_count} resume versions</span>
-              )}
-              {headerAction}
-            </div>
+            {data.version_count > 1 && (
+              <span className="tf-meta text-right">Across all {data.version_count} resume versions</span>
+            )}
           </div>
           {active ? renderRows() : noModules ? (
             <p className="tf-body-muted py-6 text-center">You do not have access to this candidate&apos;s activity.</p>

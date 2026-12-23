@@ -11248,7 +11248,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                   }
                 }
               }}
-              className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-gray-900 font-semibold rounded-lg transition-colors text-sm"
+              className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-gray-900 dark:!text-[var(--raw-111827)] font-semibold rounded-lg transition-colors text-sm"
             >
               Retry Detection
             </button>
@@ -12649,7 +12649,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                 <span className={`font-mono font-bold text-xl tabular-nums ${remainingSeconds <= 60 ? 'text-red-400' : 'text-white'}`}>
                   {formatTime(remainingSeconds)}
                 </span>
-                <span className="text-2xs text-[var(--raw-475569)] font-medium">remaining</span>
+                <span className="text-2xs text-[var(--raw-94a3b8)] font-medium">remaining</span>
               </div>
               <div className="flex flex-col items-center gap-1 rounded-xl bg-white/5 dark:bg-slate-900/5 border border-white/10 px-4 py-3">
                 <span className="text-2xs font-semibold text-[var(--raw-64748b)] uppercase tracking-widest">Question Time</span>
@@ -12662,11 +12662,11 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                       {(questionTimerExpired || questionTimerSeconds <= 0) ? '00:00' : formatTime(questionTimerSeconds)}
                     </span>
                     {questionNumber !== null && totalQuestions !== null && (
-                      <span className="text-2xs text-[var(--raw-475569)] font-medium">Q {questionNumber} / {totalQuestions}</span>
+                      <span className="text-2xs text-[var(--raw-94a3b8)] font-medium">Q {questionNumber} / {totalQuestions}</span>
                     )}
                   </>
                 ) : (
-                  <span className="font-mono font-bold text-xl tabular-nums text-[var(--raw-475569)]">--:--</span>
+                  <span className="font-mono font-bold text-xl tabular-nums text-[var(--raw-94a3b8)]">--:--</span>
                 )}
               </div>
             </div>
@@ -12676,7 +12676,7 @@ export function InterviewUI({ token, interviewInfo, onInterviewComplete, onInter
                 blocked camera/mic in the meantime. */}
             <button
               onClick={() => requestFullscreen(document.documentElement)}
-              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-semibold text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25"
+              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black dark:!text-[var(--raw-111827)] font-semibold text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25"
             >
               <Maximize className="w-4 h-4" />
               Return to Fullscreen

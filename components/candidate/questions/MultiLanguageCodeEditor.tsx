@@ -1028,7 +1028,7 @@ export function MultiLanguageCodeEditor({
               >
                 <LanguageLogo language={logoLabelForId(selectedLanguage, currentLangConfig?.name)} size="sm" />
                 <span>{currentLangConfig?.name || selectedLanguage}</span>
-                <Lock className="w-3.5 h-3.5 text-gray-400" />
+                <Lock className="w-3.5 h-3.5 text-gray-400 dark:!text-gray-300" />
               </div>
             ) : (
               <button

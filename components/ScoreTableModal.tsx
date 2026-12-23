@@ -191,7 +191,7 @@ export default function ScoreTableModal({ resume, jobId, jobCode, jobVersion, jo
               {/* Candidate · Job ID · Job Title · Job Version — the ID and
                   version as the light brand chips the match tables use. */}
               <div className="flex flex-wrap items-center gap-1.5 tf-body-muted min-w-0">
-                <span className="truncate max-sm:basis-full max-sm:font-medium max-sm:text-gray-700">{resume.candidateName || 'Candidate'}</span>
+                <span className="truncate max-sm:basis-full max-sm:font-medium max-sm:text-gray-700 dark:max-sm:text-slate-300">{resume.candidateName || 'Candidate'}</span>
                 {(resume.jobCode || jobCode) && (
                   <span className="px-2 py-0.5 rounded-md text-xs font-semibold text-brand-blue bg-brand-blue/10 ring-1 ring-brand-blue/20 flex-shrink-0">
                     {resume.jobCode || jobCode}

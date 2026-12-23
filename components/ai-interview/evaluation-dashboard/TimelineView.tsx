@@ -50,7 +50,7 @@ export function TimelineView({ data }: { data: DashboardData }) {
               )}
               <div className="flex gap-6">
                 <div className="flex-shrink-0">
-                  <div className="w-12 h-12 rounded-full flex items-center justify-center text-sm shadow-lg bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 font-semibold" style={{ fontFamily: 'var(--font-mono)' }}>
+                  <div className="w-12 h-12 rounded-full flex items-center justify-center text-sm shadow-lg bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 font-semibold" style={{ fontFamily: 'var(--font-mono)' }}>
                     Q{r.id}
                   </div>
                 </div>

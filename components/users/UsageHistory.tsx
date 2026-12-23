@@ -89,7 +89,7 @@ function UnitBreakdown({ values }: { values: Record<string, number | undefined> 
               <Icon className={`h-3 w-3 shrink-0 ${column.iconClass}`} />
               {column.key}
             </p>
-            <p className={`mt-0.5 truncate text-sm font-semibold tabular-nums ${value ? 'text-gray-900 dark:text-slate-100' : 'text-muted-foreground dark:text-slate-600'}`}>
+            <p className={`mt-0.5 truncate text-sm font-semibold tabular-nums ${value ? 'text-gray-900 dark:text-slate-100' : 'text-muted-foreground dark:text-slate-400'}`}>
               {value ? value.toLocaleString() : '—'}
             </p>
           </div>

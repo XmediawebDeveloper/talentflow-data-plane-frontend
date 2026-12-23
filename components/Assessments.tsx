@@ -642,8 +642,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      it — so it lists the Job List exactly as the card's drill-in did, with the
      same data, filters and pagination.
 
-     The default stays 'all', so which tab the page opens on is unchanged. */
-  const [activeTab, setActiveTab] = useState<AssessmentPageTab>(initialListTab ?? 'all');
+     It is also the tab the page opens on from the menu. */
+  const [activeTab, setActiveTab] = useState<AssessmentPageTab>(initialListTab ?? 'jobs');
   /* Lands on the Total card with the list open (all modules do — see Resume
      Scoring / AI Talent Match). Set as initial state rather than in an effect
      so the first paint is the list with its tab pill and summary card already
@@ -1161,8 +1161,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
   /* Once per mount. Re-entering the Assessment Module remounts and refetches,
      which is what makes each version's action right on the way back in. */
-  /* Read only on Total Jobs, whose version panels are its one reader — not
-     on landing (All Assessments), where nothing shows it. */
+  /* Read only on Total Jobs, whose version panels are its one reader. */
   const jdsWithAssessmentsLoadedRef = useRef(false);
   useEffect(() => {
     if (activeTab !== 'jobs' || jdsWithAssessmentsLoadedRef.current) return;
@@ -6560,7 +6559,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 }}
                 /* Same rule, with the version panel's Result colour. */
                 /* Same colours as AI Interview's Result: brand-blue text + border while enabled. */
-                className={hasCompleted ? '!bg-white dark:!bg-slate-900 !text-brand-blue !border-brand-blue/30 hover:!bg-brand-blue/5' : undefined}
+                className={hasCompleted ? '!bg-white dark:!bg-slate-900 !text-brand-blue dark:!text-[var(--raw-93c5fd)] !border-brand-blue/30 hover:!bg-brand-blue/5' : undefined}
                 icon={<BarChart className="w-3.5 h-3.5" />}
                 aria-label={reason}
                 title={reason}

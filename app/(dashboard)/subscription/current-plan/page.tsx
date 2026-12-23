@@ -2343,7 +2343,7 @@ function CurrentPlanContent() {
                 {f.is_enabled ? (
                   <Check className="h-3.5 w-3.5 shrink-0 text-brand-teal" strokeWidth={3} />
                 ) : (
-                  <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
+                  <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-400" />
                 )}
                 {f.feature_name}
                 {f.is_enabled && typeof f.retention_days === 'number' && f.retention_days > 0 && (

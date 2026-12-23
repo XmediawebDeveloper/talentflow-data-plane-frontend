@@ -112,7 +112,7 @@ export function MiniPagination({
                   'inline-flex h-7 w-7 items-center justify-center rounded-full text-sm tabular-nums transition-colors duration-200',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40',
                   item === current
-                    ? 'bg-gray-800 dark:bg-slate-100 font-semibold text-white dark:text-slate-900 shadow-sm'
+                    ? 'bg-gray-800 dark:!bg-slate-100 font-semibold text-white dark:text-slate-900 shadow-sm'
                     : 'text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800',
                 )}
               >
@@ -129,7 +129,7 @@ export function MiniPagination({
       <div className="relative h-7 overflow-hidden" style={{ width: slots * SLOT }}>
         <span
           aria-hidden
-          className="absolute top-0 left-0 h-7 w-7 rounded-full bg-gray-800 dark:bg-slate-100 shadow-sm transition-transform duration-300 ease-out"
+          className="absolute top-0 left-0 h-7 w-7 rounded-full bg-gray-800 dark:!bg-slate-100 shadow-sm transition-transform duration-300 ease-out"
           style={{ transform: `translateX(${(current - windowStart) * SLOT}px)` }}
         />
 
