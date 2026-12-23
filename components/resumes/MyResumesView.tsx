@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Upload, Loader2, Search, History, X, ChevronRight, ChevronDown, ArrowLeft, LayoutGrid, List, Folder, FolderOpen, MapPin, Phone, Download, Eye, MoreHorizontal, Trash2, Archive, FileArchive, Users, Info, UserPlus, Sparkles, Brain, Edit2, Database } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { DndProvider, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
@@ -944,6 +945,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   // card view already clears `resumes` synchronously in navigateToFolder).
   const [loadedFolderId, setLoadedFolderId] = useState<string>('all');
   const [loading, setLoading] = useState(true);
+  // Why the last read failed; shown where the empty state would be.
+  const [loadError, setLoadError] = useState<unknown>(null);
   // Search + filters in the shared hook, the same one every list toolbar uses.
   // `appliedQuery` is the settled value: it drives the fetch and the result
   // highlighting, so highlights always match the rows on screen.
@@ -1660,6 +1663,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       };
 
       setResumes(convertedResumes);
+      setLoadError(null);
       setLoadedFolderId(folderId || 'all');
       setTotalItems(resumeResponse.total);
       /* Library-wide (the server counts every stored file, whatever the
@@ -1702,6 +1706,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
       }
     } catch (error) {
       console.error('Failed to fetch data:', error);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load resumes", { id: 'my-resumes-load', retry: () => fetchData(searchTerm, currentFilters, folderId) });
     } finally {
       setLoading(false);
@@ -3141,7 +3146,12 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     setBreadcrumbPath(target && target !== 'all' ? buildBreadcrumbPath(target) : []);
   };
 
+  const loadErrorState = loadError ? (
+    <LoadErrorState what="resumes" error={loadError} onRetry={() => { void fetchData(appliedSearchQuery, filters, selectedFolder); }} />
+  ) : null;
+
   const renderNoResumesEmptyState = (folderId?: string) => {
+    if (loadErrorState) return loadErrorState;
     // The Archived Resumes folder is a dead end for uploads — resumes only
     // land there via archiving, never a direct upload — so it gets the bare
     // illustration/title with no "add a resume" copy or button.
@@ -3484,6 +3494,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     anything is ticked (the Select Applicants to Score popup). */}
                 <ResumeBulkActions
                   count={selectedResumes.length}
+                  archivedCount={selectedRows.filter(isResumeArchived).length}
                   onClear={() => setSelectedResumes([])}
                   renderActions={(close) => {
                         // Detect the Archived Resumes folder context — when active, the
@@ -3753,7 +3764,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                   getFolderName={selectedFolder === 'all' ? getResumeFolderName : undefined}
                   emptyState={
                     listControlsActive
-                      ? undefined
+                      ? loadErrorState ?? undefined
                       : renderNoResumesEmptyState(selectedFolder === 'all' ? undefined : selectedFolder)
                   }
                 />
@@ -4208,7 +4219,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                     </div>
                   )}
 
-                  {!loading && cardViewFolder === null && foldersToDisplay.length === 0 && (
+                  {!loading && cardViewFolder === null && foldersToDisplay.length === 0 && loadErrorState}
+                  {!loading && !loadError && cardViewFolder === null && foldersToDisplay.length === 0 && (
                     <div className="text-center py-12">
                       <div className="w-16 h-16 mx-auto mb-4 bg-brand-blue/10 ring-1 ring-brand-blue/15 rounded-full flex items-center justify-center">
                         <Folder className="w-8 h-8 text-brand-blue" />
@@ -4320,7 +4332,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                       )}
 
                       {!loading && visibleFolderResumes.length === 0 && (folderResumes.length > 0 || resumeControlsActive) && (
-                        <NoMatchingResumesState title="No resumes match" description="Clear search or filters to show more resumes." />
+                        loadErrorState ?? <NoMatchingResumesState title="No resumes match" description="Clear search or filters to show more resumes." />
                       )}
 
                       {totalPages > 0 && folderResumes.length > 0 && (

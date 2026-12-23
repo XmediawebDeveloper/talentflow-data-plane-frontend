@@ -1,6 +1,7 @@
 'use client'
 
 import { Plus, MapPin, Eye, MoreVertical, Briefcase, Users, Clock, CheckCircle2, FileText, Sparkles, ChevronDown, Settings, Archive, XCircle, AlertCircle, ArrowUpRight, Edit, Ban, RefreshCw, ArrowUpDown, CheckSquare, Square, Trash2, Download, ChevronLeft, ChevronRight, X, Brain, ClipboardList, ClipboardCheck, Video, Loader2, Info, ArrowUp, ArrowDown, FileSignature } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import type { LucideIcon } from 'lucide-react';
 import { centerMenuOnPhoneRef } from '@/lib/hooks/useCenteredMenuOnPhone';
@@ -3195,6 +3196,8 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
                 );
               })}
             </div>
+        ) : paged.error ? (
+          <LoadErrorState what="jobs" error={paged.error} onRetry={paged.refresh} retrying={paged.refreshing} className="tf-card" />
         ) : (
           <IllustratedEmptyState
             illustration={searchQuery || activeFiltersCount > 0 ? <NoJobsFoundIllustration /> : <NoJobsIllustration />}

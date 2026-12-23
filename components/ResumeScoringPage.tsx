@@ -3,11 +3,13 @@
 import { SCORE_CELL_TEXT } from '@/lib/utils/score';
 import { scrollHandoffRef } from '@/lib/scrollHandoff';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
+import { ArchivedResumesNote } from '@/components/ui/resume-archived-badge';
 import JobIdBadge, { JOB_HEADLINE_ROW, JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { WorkInProgressIcon, ResumeScoringIcon } from '@/components/icons/nav-icons';
 import { Cell, Pie, PieChart as RechartsPieChart } from 'recharts';
 import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
 import { Briefcase, Search, FileText, User, MapPin, Mail, Phone, CheckCircle, TrendingUp, Download, Clock, History, Eye, X, ArrowLeft, Send, MousePointer, PlayCircle, CheckCircle2, XCircle, Loader2, Square, CheckSquare, Building2, Calendar, Users, ChevronDown, FileDown, Video, MinusSquare, ChevronsUpDown, ChevronsDownUp, MoreVertical, Info, PieChart, RefreshCw, Layers, ClipboardList, MinusCircle, Plus } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId, Fragment } from 'react';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -478,6 +480,9 @@ interface ResumeScoringPageProps {
   folders?: Folder[];
   scoredHistory?: ScoredResumeData[];
   historyLoading?: boolean;
+  /** Why the last history read failed; shown instead of "No Scoring History Yet". */
+  historyError?: unknown;
+  onRetryHistory?: () => void;
   /** Lineages + archived/disabled version counts that came with the scored-JD
    *  index (GET /scoring/jds?include_lineages=true). Seeded into the version
    *  lineage hook so the rows need no /jd/lineages or /scoring/jd/counts wave. */
@@ -533,6 +538,8 @@ export default function ResumeScoringPage({
   resumes: propResumes = [],
   scoredHistory = [],
   historyLoading = false,
+  historyError = null,
+  onRetryHistory,
   historyLineageSeed = null,
   historyPage = null,
   onQueryHistory,
@@ -4224,6 +4231,8 @@ export default function ResumeScoringPage({
                 paint of this view would otherwise read "No Scored Candidates". */}
             {isLoadingGlobal || !globalSettled ? (
               <TableSkeleton />
+            ) : globalFailed && globalScoredResumes.length === 0 ? (
+              <LoadErrorState what="scored candidates" onRetry={() => { void fetchGlobalScoredResumes(); }} className="tf-card" />
             ) : globalScoredResumes.length === 0 ? (
               /* Nothing scored yet (unfiltered): no toolbar or verdict pills —
                  only the empty state and its action, as View by Job. */
@@ -4730,6 +4739,11 @@ export default function ResumeScoringPage({
                     {/* Light grey header strip: how many jobs the actions run on. */}
                     <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                       {selectedJobCount} {selectedJobCount === 1 ? 'job' : 'jobs'} selected
+                      {/* Per resume, not per score: one resume can be scored on several jobs. */}
+                      <ArchivedResumesNote
+                        count={new Set(jobViewExportRows.filter((r) => r.isArchived).map((r) => r.resumeId || r.id)).size}
+                        cannot="invited"
+                      />
                     </div>
                     {/* Export — every score of the ticked jobs (verdict
                         pill applied), all versions. */}
@@ -4987,7 +5001,7 @@ export default function ResumeScoringPage({
                       right-aligned under their right-hand ⋮. */}
                   <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openJobDetails}>
-                      <FileText className="w-4 h-4" />
+                      <FileText className="w-4 h-4 text-menu-icon-view" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -4996,12 +5010,12 @@ export default function ResumeScoringPage({
                       onSelect={() => { void openWholeJobProgress(); }}
                       title="Every version of this job"
                     >
-                      <WorkInProgressIcon className="w-4 h-4" />
+                      <WorkInProgressIcon className="w-4 h-4 text-menu-icon-secondary" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Progress</span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="group" onSelect={() => setHistoryModalItem(item)}>
-                      <History className="w-4 h-4" />
+                      <History className="w-4 h-4 text-menu-icon-secondary" />
                       <span className={MENU_ITEM_SCALE_CLASS}>Scoring History</span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -5803,6 +5817,8 @@ export default function ResumeScoringPage({
               </div>
             ))}
           </div>
+        ) : historyError && onRetryHistory ? (
+          <LoadErrorState what="your scoring history" error={historyError} onRetry={onRetryHistory} retrying={historyLoading} className="tf-card" />
         ) : !historyHasAny ? (
           <div className="tf-card">
             <EmptyState

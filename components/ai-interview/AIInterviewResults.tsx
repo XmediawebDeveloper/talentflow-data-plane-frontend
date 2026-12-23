@@ -48,6 +48,7 @@ import {
   Ban, SlidersHorizontal, FileDown, FileText, FileSpreadsheet, Download,
   Play, MoreVertical, X, Shield, RefreshCw,
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -352,6 +353,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const EXPORT_DENIED = 'You do not have permission to export AI interviews';
   const [sessions, setSessions] = useState<AIInterviewResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Why the last read failed; shown instead of "No AI Interview Results".
+  const [loadError, setLoadError] = useState<unknown>(null);
   // Row ⋮ › View Resume (Via Resume candidates): the result page's lookup and preview popup.
   const resumePreview = useInviteResumePreview();
   const [totalSessions, setTotalSessions] = useState(0);
@@ -683,6 +686,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         return;
       }
       setSessions(shown.items);
+      setLoadError(null);
       setTotalSessions(shown.total);
       onTotalItemsChangeRef.current?.(shown.total);
       setTotalPages(shown.pages);
@@ -698,6 +702,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       });
     } catch (error: any) {
       if (isStale()) return;
+      setLoadError(error);
       showErrorToast(error, "Couldn't load candidate sessions", { id: 'ai-interview-results-load', retry: () => { void loadSessions(); } });
     } finally {
       // A stale run leaves the spinner to the run that replaced it.
@@ -729,6 +734,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           if (seq !== loadSeqRef.current) return;
           const shown = pageBySource(r);
           setSessions(shown.items);
+          setLoadError(null);
           setTotalSessions(shown.total);
           onTotalItemsChangeRef.current?.(shown.total);
           setTotalPages(shown.pages);
@@ -1161,7 +1167,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 label: session.candidate_name || session.candidate_email,
               })}
             >
-              <Shield className="w-4 h-4 text-gray-500" />
+              <Shield className={`w-4 h-4 ${canFileDispute ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
               <span>Request unit refund</span>
             </DropdownMenuItem>
           </>
@@ -1969,6 +1975,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           /* Skeleton matches the results table structure (no double border — the
              parent card already provides it) instead of a bare spinner. */
           <TableSkeleton toolbar={false} columns={6} rows={6} className="border-0 shadow-none rounded-none" />
+        ) : loadError && sessions.length === 0 ? (
+          <LoadErrorState what="candidate results" error={loadError} onRetry={() => { void loadSessions(); }} className={isUnstarted ? 'tf-card' : undefined} />
         ) : isUnstarted ? (
           /* Nothing here yet — the shared tab empty state, carrying the actions
              since the toolbar they normally sit in is gone. */

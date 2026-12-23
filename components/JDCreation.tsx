@@ -98,6 +98,8 @@ const containsJunkText = (text: string): boolean => {
 
 // The same phrase repeated back to back (5+ times, 10+ words) - filler, not a JD.
 const MANUAL_JD_REPEATED_TEXT_MESSAGE = 'Job description contains repeated text. Please write the role once with real details like responsibilities, skills, experience and location.';
+// Backend's 422 when the pasted text is a candidate's resume.
+const isResumeNotJDMessage = (message: string): boolean => /candidate's resume, not a job description/i.test(message);
 const hasRepeatedPhraseRun = (text: string): boolean => {
   const words = text.toLowerCase().match(/[\p{L}\p{N}+#.]+/gu) || [];
   for (let k = 1; k <= 8; k++) {
@@ -3331,6 +3333,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [manualJD, setManualJD] = useState('');
   // Manual mode: the Step 3 rewrite, kept apart so Step 1 still shows the recruiter's text.
   const [manualReviewJD, setManualReviewJD] = useState('');
+  // Text the backend rejected as a resume; editing it clears the error.
+  const [resumeRejection, setResumeRejection] = useState<{ text: string; message: string } | null>(null);
   const manualDescription = manualReviewJD || manualJD;
   const [generatedJD, setGeneratedJD] = useState('');
   // Description a reopened published JD loaded with (the Step 3 reformat, not the first draft).
@@ -4271,6 +4275,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // JD06: Autosave state
   const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [, setLastAutosaveTime] = useState<Date | null>(null);
+  // The text the last autosave stored: "Saved" shows only while it is what's on screen.
+  const [autosavedKey, setAutosavedKey] = useState<string | null>(null);
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   // What the BROWSER's "Leave site? Changes you made may not be saved" prompt
@@ -5275,6 +5281,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         }
 
         setAutosaveStatus('saved');
+        setAutosavedKey(jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD));
         setLastAutosaveTime(new Date());
         // The text this autosave sent is now the saved state (typing during
         // the request leaves the current key different → still prompts).
@@ -5285,17 +5292,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // it did, dismissing the "Unsaved Changes" dialog with X and then
         // trying to leave again a couple of seconds later would silently skip
         // the dialog instead of asking again.
-
-        // Reset status after 3 seconds
-        setTimeout(() => {
-          setAutosaveStatus('idle');
-        }, 3000);
       } catch (error) {
         console.error('[JD06] Autosave failed:', error);
         setAutosaveStatus('error');
         // Reset error status after 5 seconds
         setTimeout(() => {
-          setAutosaveStatus('idle');
+          setAutosaveStatus((s) => (s === 'error' ? 'idle' : s));
         }, 5000);
       }
     }, 2000); // 2 second debounce
@@ -5311,7 +5313,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const step2ArmBaselineRef = useRef(false);
   const step2UnsavedRef = useRef(false);
   const step2FlushRef = useRef<(() => Promise<void>) | null>(null);
-  const [step2AutosaveStatus, setStep2AutosaveStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  const [step2AutosaveStatus, setStep2AutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   useEffect(() => {
     if (step !== 'extract') return;
     const exp = resolvePersistedExperiencePayload(extractedData.experience);
@@ -5358,6 +5360,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return;
     }
     step2UnsavedRef.current = true;
+    setStep2AutosaveStatus((s) => (s === 'saved' ? 'idle' : s));
     const expInvalid = exp.experienceMin != null && exp.experienceMax != null && exp.experienceMin > exp.experienceMax;
     if (!editingId || isPublished || discardedRef.current || showUnsavedDialog || isRegenerating
       || expInvalid || validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '')) {
@@ -5373,7 +5376,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         await jdService.update(jdId, payload);
         step2BaselineKeyRef.current = key;
         step2UnsavedRef.current = false;
-        setStep2AutosaveStatus('idle');
+        setStep2AutosaveStatus('saved');
       } catch (error) {
         console.error('[JD] Step 2 autosave failed:', error);
         setStep2AutosaveStatus('error');
@@ -7020,6 +7023,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       console.error('[TalentFlow] Extraction failed:', error);
 
       setHasProceededToExtract(false);
+
+      const failureMessage = error instanceof Error ? error.message : '';
+      if (mode === 'manual' && isResumeNotJDMessage(failureMessage)) {
+        setResumeRejection({ text: jdText.trim(), message: failureMessage });
+        toast.error({ title: 'Invalid Job Description', description: failureMessage });
+        return;
+      }
 
       // Show appropriate error message
       // Network / status cases are picked by the helper.
@@ -9377,6 +9387,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   );
   const aiPromptValidationError = getAIPromptValidationError(aiPrompt);
   const manualJDHasRepeatedText = hasRepeatedPhraseRun(manualJD);
+  const manualJDIsResume = resumeRejection !== null && manualJD.trim() === resumeRejection.text;
   // Carry whichever module opened JD creation into the follow-up links. Hard-
   // coding only the AI Interview case dropped the origin for every other flow,
   // so "Create Another JD" landed on the plain Dashboard › Job Descriptions
@@ -9495,11 +9506,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <div className="flex items-center justify-between mb-4 sm:mb-6">
                     <h2 className="tf-row-title sm:text-base">Job Details</h2>
                     {/* JD06: Autosave status indicator for AI mode */}
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex items-center gap-2 text-sm" role="status">
                       {autosaveStatus === 'saving' && (
                         <span className="flex items-center gap-1.5 text-gray-500 dark:text-slate-500">
                           <Loader2 className="w-4 h-4 animate-spin" />
                           Saving...
+                        </span>
+                      )}
+                      {autosaveStatus === 'saved' && autosavedKey === jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD) && (
+                        <span className="flex items-center gap-1.5 text-success-strong">
+                          <CheckCircle className="w-4 h-4" aria-hidden="true" />
+                          Saved
                         </span>
                       )}
                       {autosaveStatus === 'error' && (
@@ -9665,11 +9682,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <div className="flex items-center justify-between mb-4 sm:mb-6">
                     <h2 className="tf-row-title sm:text-base">Job Details</h2>
                     {/* JD06: Autosave status indicator */}
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex items-center gap-2 text-sm" role="status">
                       {autosaveStatus === 'saving' && (
                         <span className="flex items-center gap-1.5 text-gray-500 dark:text-slate-500">
                           <Loader2 className="w-4 h-4 animate-spin" />
                           Saving...
+                        </span>
+                      )}
+                      {autosaveStatus === 'saved' && autosavedKey === jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD) && (
+                        <span className="flex items-center gap-1.5 text-success-strong">
+                          <CheckCircle className="w-4 h-4" aria-hidden="true" />
+                          Saved
                         </span>
                       )}
                       {autosaveStatus === 'error' && (
@@ -9730,13 +9753,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         placeholder="Paste or write your job description here..."
                         rows={20}
                         className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black placeholder-gray-500 ${
-                          manualJD.length > 0 && (!isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)
+                          manualJD.length > 0 && (!isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDIsResume || manualJDHasRepeatedText)
                             ? 'border-destructive-line bg-destructive-subtle'
                             : 'border-gray-200'
                         }`}
                       />
                       <div className="flex justify-between mt-1">
-                        <p className={`text-xs ${manualJD.length > 0 && ((isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && (!containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)) || !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)) ? 'text-destructive' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
+                        <p className={`text-xs ${manualJD.length > 0 && ((isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && (!containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDIsResume || manualJDHasRepeatedText)) || !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)) ? 'text-destructive' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
                           {manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && !isEnglishOnly(manualJD)
                             ? 'Manual JD must be written in English only'
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && containsCodePatterns(manualJD)
@@ -9745,9 +9768,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                             ? 'JD must contain meaningful text, not just numbers, symbols or special characters'
                             : manualJD.length > 0 && manualJDHasRepeatedText
                             ? MANUAL_JD_REPEATED_TEXT_MESSAGE
+                            : manualJDIsResume
+                            ? resumeRejection?.message
                             : manualJD.length < VALIDATION.MANUAL_JD.min && manualJD.length > 0 && `Min ${VALIDATION.MANUAL_JD.min} characters required`}
                         </p>
-                        <p className={`text-xs ${getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
+                        {/* Empty: grey, like the Job Title count — orange only once typing starts below the minimum. */}
+                        <p className={`text-xs ${manualJD.length === 0 ? 'text-gray-500' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
                           {manualJD.length}/{VALIDATION.MANUAL_JD.max}
                         </p>
                       </div>
@@ -9949,7 +9975,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   isJobTitlePendingValidation ||
                   (mode === 'ai'
                     ? !generatedJD || !containsMeaningfulText(generatedJD) || !isEnglishOnly(generatedJD)
-                    : !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)
+                    : !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDIsResume || manualJDHasRepeatedText)
                 }
               >
                 {isStreaming ? 'Generating...' : isExtracting ? 'Extracting...' : 'Next'}
@@ -11740,9 +11766,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </div>
               <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
               {step2AutosaveStatus !== 'idle' && (
-                <span className={`flex items-center justify-center gap-1.5 text-sm ${step2AutosaveStatus === 'error' ? 'text-destructive' : 'text-gray-500 dark:text-slate-500'}`} role="status">
+                <span className={`flex items-center justify-center gap-1.5 text-sm ${step2AutosaveStatus === 'error' ? 'text-destructive' : step2AutosaveStatus === 'saved' ? 'text-success-strong' : 'text-gray-500 dark:text-slate-500'}`} role="status">
                   {step2AutosaveStatus === 'saving'
                     ? <><Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />Saving...</>
+                    : step2AutosaveStatus === 'saved'
+                    ? <><CheckCircle className="w-4 h-4" aria-hidden="true" />Saved</>
                     : <><CloudOff className="w-4 h-4" aria-hidden="true" />Save failed</>}
                 </span>
               )}

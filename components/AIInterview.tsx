@@ -1,6 +1,7 @@
 'use client';
 
 import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, Layers, Radar } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { ListBulkActions, useListSortSlot, MasterListLayout } from '@/components/ui/list-toolbar-slot';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 import { readListSnapshot, writeListSnapshot, perfNote } from '@/lib/utils/listSnapshot';
@@ -514,6 +515,8 @@ export default function AIInterview() {
   const [trackerRestoreView, setTrackerRestoreView] = useState(false);
   const [invitations, setInvitations] = useState<AIInterviewResponse[]>([]);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
+  /* Why the interview list could not be read; shown instead of "no interviews". */
+  const [configsLoadError, setConfigsLoadError] = useState<unknown>(null);
   const [isRefreshingInvites, setIsRefreshingInvites] = useState(false);
   /* Holds the tracking dialog's height while a manual Refresh runs, so the
      content-driven box cannot move under the pointer. Shared with every other
@@ -967,6 +970,7 @@ export default function AIInterview() {
       }
       if (isStale()) return;
       setConfigs(configItems);
+      setConfigsLoadError(null);
 
       const statsRes = await statsRequest;
       if (isStale()) return;
@@ -983,6 +987,7 @@ export default function AIInterview() {
       // A failed refresh keeps the list already on screen; only a failed
       // first load has nothing to keep.
       if (firstLoad) setConfigs([]);
+      setConfigsLoadError(error);
       if (error instanceof Error) {
         console.error('Failed to load AI interview configs:', error);
         showErrorToast(error, "Couldn't load AI interviews", { id: 'ai-interviews-load', retry: () => loadData() });
@@ -4068,6 +4073,13 @@ export default function AIInterview() {
                 >
                   {configRowsSkeleton}
                 </div>
+              ) : (serverTotalJobs ? totalJobsPaged.error && totalJobsPaged.items.length === 0 : configsLoadError && configs.length === 0) ? (
+                <LoadErrorState
+                  what="AI interviews"
+                  error={serverTotalJobs ? totalJobsPaged.error : configsLoadError}
+                  onRetry={serverTotalJobs ? totalJobsPaged.refresh : () => { void loadData(); }}
+                  retrying={serverTotalJobs && totalJobsPaged.refreshing}
+                />
               ) : (serverTotalJobs ? (totalJobsWaiting ? false : groupedListTotal === 0) : collapsedConfigs.length === 0) ? (
                 <IllustratedEmptyState
                   bordered={false}

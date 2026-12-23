@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { X, Clock, User, FileText, History, Loader2, ArrowLeft, Eye, Download, Calendar, MapPin, Briefcase } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { useRouter } from 'next/navigation';
 import { jdService, JDLineageVersion, JDResponse } from '@/lib/services/jdService';
 import { formatIST } from '@/lib/utils/dateUtils';
@@ -345,6 +346,7 @@ export default function JDVersionHistoryModal({
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [versions, setVersions] = useState<JDHistoryVersion[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [selectedVersion, setSelectedVersion] = useState<JDHistoryVersion | null>(null);
   const [compareChecked, setCompareChecked] = useState<string[]>([]);
   const [comparePair, setComparePair] = useState<{ older: JDHistoryVersion; newer: JDHistoryVersion } | null>(null);
@@ -392,6 +394,7 @@ export default function JDVersionHistoryModal({
       );
 
       setVersions(sortedVersions);
+      setLoadError(null);
       if (initialVersionNumber != null) {
         setSelectedVersion(
           sortedVersions.find((version) => version.version_number === initialVersionNumber) || null
@@ -399,6 +402,7 @@ export default function JDVersionHistoryModal({
       }
     } catch (error) {
       console.error('Failed to fetch JD version lineage:', error);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load version history", { id: `jd-${jdId}-versions` });
       setVersions([]);
     } finally {
@@ -872,6 +876,8 @@ export default function JDVersionHistoryModal({
                 );
               })}
             </div>
+          ) : loadError ? (
+            <LoadErrorState what="the version history" error={loadError} onRetry={() => { void fetchVersionHistory(); }} />
           ) : (
             <div className="flex flex-col items-center justify-center py-12">
               <div className="w-16 h-16 bg-gray-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">

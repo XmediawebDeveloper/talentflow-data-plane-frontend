@@ -976,7 +976,7 @@ export default function JobOpeningPickerList({
               </div>
             ))}
           </div>
-        ) : (
+        ) : jobsError && listedJobs.length === 0 ? null /* the notice above says it, with Retry */ : (
           <IllustratedEmptyState
             bordered={false}
             illustration={<FolderIconIllustration icon={searchQuery ? Search : Briefcase} />}
