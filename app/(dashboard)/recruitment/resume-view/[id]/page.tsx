@@ -741,13 +741,14 @@ export default function ResumeViewPage() {
         ]);
         if (request !== latest || !Array.isArray(rows)) return;
         const wholeArchived = rows.some(v => v.is_latest_version && v.is_archived);
+        const latestId = rows.find(v => v.is_latest_version)?.id;
         const archivedById = new Map(rows.map(v => [v.id, wholeArchived || !!v.is_archived]));
         setResume(prev => prev ? {
           ...prev,
           is_archived: r.is_archived,
           folderId: r.folder_id,
           // A version no longer listed was deleted.
-          versions: prev.versions?.filter(v => archivedById.has(v.id)).map(v => ({ ...v, isArchived: archivedById.get(v.id) })),
+          versions: prev.versions?.filter(v => archivedById.has(v.id)).map(v => ({ ...v, isArchived: archivedById.get(v.id), isLatestVersion: v.id === latestId })),
         } : prev);
       } catch {
         // The change itself succeeded; the page catches up on the next load.
@@ -904,6 +905,7 @@ export default function ResumeViewPage() {
       extractedText: v.extracted_text || '',
       // Archived on its own, or the whole resume is archived (its latest row is).
       isArchived: !!v.is_archived || versionsData.some((o: { is_latest_version?: boolean; is_archived?: boolean }) => o.is_latest_version && o.is_archived),
+      isLatestVersion: !!v.is_latest_version,
     })),
     versionCount: r.version_count || versionsData.length || 1,
     extractedText: r.extracted_text,
@@ -2512,8 +2514,10 @@ Best regards`);
               <div className="space-y-3">
                 {(() => {
                   const sortedVersions = [...resume.versions].sort((a, b) => (b.version || 0) - (a.version || 0));
+                  // Archiving the newest version hands "latest" to the next active one.
+                  const hasLatestFlag = sortedVersions.some(v => v.isLatestVersion);
                   return sortedVersions.map((version, index) => {
-                    const isLatest = index === 0;
+                    const isLatest = hasLatestFlag ? !!version.isLatestVersion : index === 0;
                     const versionNumber = version.version || (resume.versions.length - index);
                     const previousVersion = index < sortedVersions.length - 1 ? sortedVersions[index + 1] : null;
 
