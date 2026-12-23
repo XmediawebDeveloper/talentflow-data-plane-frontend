@@ -1344,6 +1344,7 @@ export default function ResumeTable({
           }}
           versions={(versionHistoryResume.versions as any[]) || []}
           loading={isLoadingVersions}
+          expectedCount={versionHistoryResume.attachments}
           onClose={() => setVersionHistoryResume(null)}
           onApplyToJob={onApplyToJob ? () => {
             if (onApplyToJobDisabled) return;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Users, Mail, Play, Check, CheckCircle, Clock, Ban, TrendingUp, Loader2, RefreshCw, Info, Send, Undo2, Download, FileText, FileSpreadsheet } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import ExportColumnsModal, { type ExportFormatOption } from '@/components/ExportColumnsModal';
 import { exportRows } from '@/lib/utils/exportUtils';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -336,6 +337,8 @@ export default function AIInterviewTrackInvitesModal({
   const headerJobVersion = jobVersionProp ?? lookedUpVersions?.job;
   const headerInterviewVersion = interviewVersionProp ?? lookedUpVersions?.interview;
   const [invitations, setInvitations] = useState<any[]>([]);
+  // Why the last read failed; shown when there are no rows to keep.
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [page, setPage] = useState(1);
   // Rows a page: the host's size to start, then the pager's 5 / 10 / 20 / 40 / 100.
   const [pageSize, setPageSize] = useState(initialPageSize);
@@ -624,6 +627,7 @@ export default function AIInterviewTrackInvitesModal({
         if (isStale()) return;
         if (batch.serverPaged) {
           setInvitations(batch.rows);
+          setLoadError(null);
           setFilteredTotal(batch.total);
           setTotalPages(Math.max(1, Math.ceil(batch.total / pageSize)));
           if (batch.rows.length === 0 && batch.total > 0 && page > 1) {
@@ -635,6 +639,7 @@ export default function AIInterviewTrackInvitesModal({
           const pages = Math.max(1, Math.ceil(matching.length / pageSize));
           const safePage = Math.min(page, pages);
           setInvitations(matching.slice((safePage - 1) * pageSize, safePage * pageSize));
+          setLoadError(null);
           setFilteredTotal(matching.length);
           setTotalPages(pages);
           if (safePage !== page) setPage(safePage);
@@ -691,11 +696,13 @@ export default function AIInterviewTrackInvitesModal({
         const pages = Math.max(1, Math.ceil(matching.length / pageSize));
         const safePage = Math.min(page, pages);
         setInvitations(matching.slice((safePage - 1) * pageSize, safePage * pageSize));
+        setLoadError(null);
         setFilteredTotal(matching.length);
         setTotalPages(pages);
         if (safePage !== page) setPage(safePage);
       } else {
         setInvitations(result.items || []);
+        setLoadError(null);
         setFilteredTotal(result.total || 0);
         setTotalPages(Math.max(1, result.total_pages || 1));
       }
@@ -720,6 +727,7 @@ export default function AIInterviewTrackInvitesModal({
     } catch (error) {
       if (isStale()) return;
       console.error('Failed to load AI interview invitations:', error);
+      setLoadError(error);
       if (!silent) showErrorToast(error, "Couldn't load invitations", { id: 'ai-interview-track-invites-load', retry: () => { void loadInvitations(); } });
     } finally {
       // A stale run leaves the spinner to the run that replaced it.
@@ -1218,6 +1226,7 @@ export default function AIInterviewTrackInvitesModal({
             jdDisabled={jdDisabled}
             configArchived={configArchived}
             isLoading={initialLoading}
+            loadError={loadError ? <LoadErrorState what="invitations" error={loadError} onRetry={() => { void loadInvitations(); }} /> : undefined}
             hasActiveFilters={filtersActive}
             emptyHint="Use Send Invite to invite candidates to this job's AI interview."
             autoHeight={paginationBelowTable}

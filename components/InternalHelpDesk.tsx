@@ -9,6 +9,7 @@ import {
   FileText, Search, ArrowLeft, Filter, CheckCircle2, Circle, Clock3, XCircle,
   User, Calendar, Loader2, HelpCircle, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal, Shield, Lock
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { toast } from 'sonner';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { showErrorToast } from '@/lib/utils/errorToast';
@@ -214,6 +215,8 @@ export default function InternalHelpDesk() {
     }
   }, [ticketIdFromUrl, router]);
 
+  // Why the last read failed; shown instead of "no tickets".
+  const [loadError, setLoadError] = useState<unknown>(null);
   // `silent`: the background refresh — no spinner, no error toast.
   const fetchTickets = async ({ silent = false }: { silent?: boolean } = {}) => {
     const seq = ++fetchSeqRef.current;
@@ -229,12 +232,14 @@ export default function InternalHelpDesk() {
       });
       if (isStale()) return;
       setTickets(response.items);
+      setLoadError(null);
       setTotal(response.total ?? response.items.length);
     } catch (error) {
       if (isStale() || silent) return;
       console.error('Error fetching tickets:', error);
       setTickets([]);
       setTotal(0);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load your tickets", { id: 'help-desk-tickets-load', retry: () => fetchTickets() });
     } finally {
       if (!isStale()) setLoading(false);
@@ -404,7 +409,9 @@ export default function InternalHelpDesk() {
   // No request ever raised (whole count, nothing narrowing): My Requests drops
   // its search / filters and says "no requests yet", not "no matches".
   const noRequestsYet = !loading && stats?.total_tickets === 0 && total === 0 && !requestsNarrowed;
-  const requestsEmpty = requestsNarrowed ? (
+  const requestsEmpty = loadError ? (
+    <LoadErrorState what="your tickets" error={loadError} onRetry={() => { void fetchTickets(); }} />
+  ) : requestsNarrowed ? (
     <div className="text-center py-12">
       <Ticket className="w-16 h-16 mx-auto mb-4 text-gray-400" />
       <p className="tf-body-secondary">No matching requests</p>
@@ -589,6 +596,8 @@ export default function InternalHelpDesk() {
                     </div>
                   ))}
                 </div>
+              ) : loadError ? (
+                <LoadErrorState compact what="your tickets" error={loadError} onRetry={() => { void fetchTickets(); }} />
               ) : tickets.length === 0 ? (
                 <div className="text-center py-12">
                   <Ticket className="w-12 h-12 mx-auto mb-4 text-gray-400" />

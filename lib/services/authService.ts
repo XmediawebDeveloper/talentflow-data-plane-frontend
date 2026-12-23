@@ -227,7 +227,14 @@ export function isTwoFactorRequired(response: LoginResult): response is TwoFacto
   return 'requires_2fa' in response && response.requires_2fa === true;
 }
 
-const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
+/** The one message for a wrong email or a wrong password (login form and API alike). */
+export const INVALID_CREDENTIALS_MESSAGE = 'Please enter a valid email or password.';
+
+// Every way the API says "wrong email" or "wrong password".
+const WRONG_CREDENTIALS_RE =
+  /\b(invalid|incorrect|wrong)\b.*\b(user ?name|email|password|credentials?)\b|\b(user|account|email)\b.*\b(not found|not registered|does(n't| not) exist)\b|\bno (user|account)\b/i;
+// These say something the user must know (locked out, account disabled), so they show as sent.
+const KEEP_LOGIN_MESSAGE_RE = /lock|attempt|too many|restrict|inactive|deactivat|disabled|not active/i;
 
 export const authService = {
   /**
@@ -249,12 +256,13 @@ export const authService = {
       await setTokens(tokens.access_token, tokens.refresh_token);
       return loginResponse;
     } catch (error: any) {
-      // One wording for every credentials failure, matching the form's
-      // "Email address" field: the backend says "username" on a wrong
-      // password, and a 422 (e.g. a password under 6 characters) would show
-      // its raw validation text.
+      // One wording for every credentials failure, so it never says which of
+      // the two was wrong: the backend words them differently, and a 422 (e.g.
+      // a password under 6 characters) would show its raw validation text.
+      const status = error.response?.status;
       const detail = error.response?.data?.detail;
-      if (error.response?.status === 422 || (typeof detail === 'string' && /invalid username or password/i.test(detail))) {
+      const text = typeof detail === 'string' ? detail : String(detail?.message ?? '');
+      if (status === 422 || ([400, 401, 404].includes(status) && WRONG_CREDENTIALS_RE.test(text) && !KEEP_LOGIN_MESSAGE_RE.test(text))) {
         throw new Error(INVALID_CREDENTIALS_MESSAGE);
       }
       throw new Error(handleApiError(error));

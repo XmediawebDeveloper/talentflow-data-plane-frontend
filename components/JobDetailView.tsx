@@ -3,6 +3,7 @@
 import { loadJobScope, type JobScopeEntry } from '@/lib/services/aiInterviewJobScope';
 import { phoneCentredLeft } from '@/lib/hooks/useCenteredMenuOnPhone';
 import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Calendar, Users, Briefcase, X, CheckCircle, CheckCircle2, CheckSquare, Square, MoreVertical, Sparkles, UserPlus, ChevronDown, Upload, UserCheck, Phone, Building2, Clock, TrendingUp, Star, User as UserIcon, Ban, Archive, History, Edit, XCircle, RefreshCw, Trash2, Eye, Download, Brain, Lock, BarChart, BarChart3, MessageSquare, FileText, Search, Paperclip, Loader2, AlertCircle, Info, ArrowRight, Zap, ClipboardList, Video, FileDown } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useRef, useEffect, useMemo } from 'react';
 import { useBackgroundWorkRefresh } from '@/lib/backgroundWorkEvents';
@@ -17,7 +18,7 @@ import { jdService, JDLineageVersion, JDLocation, JDStatusEvent, JDUsageStatus, 
 import { splitPhoneNumbers } from '@/lib/utils/phoneUtils';
 import { formatLocationGroups, formatJobVersionLabel, formatLastUpdated, getPublishedDate, getStatusConfig } from '@/lib/utils/jobOpeningDisplay';
 import SkillsList from '@/components/ui/SkillsList';
-import { ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
+import { ArchivedResumesNote, ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
 import { Tooltip } from '@/components/ui/tooltip';
 import { Button } from '@/components/ui/button';
 import { MobileRecordCard } from '@/components/ui/mobile-record-card';
@@ -852,6 +853,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
      below needs that difference — an empty `scoredResumes` means "still coming"
      before the first fetch settles and "there are none" after it. */
   const [scoredResumesLoaded, setScoredResumesLoaded] = useState(false);
+  /* Why a results tab's read failed; the tab shows it instead of "No … yet". */
+  const [tabLoadErrors, setTabLoadErrors] = useState<Partial<Record<'scored' | 'assessment' | 'match', unknown>>>({});
   const [scoredResumesStats, setScoredResumesStats] = useState({
     total: 0,
     exactMatch: 0,
@@ -1825,6 +1828,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       });
 
       setScoredResumes(convertedResumes);
+      setTabLoadErrors((prev) => ({ ...prev, scored: null }));
 
       // Update stats — derive every match-status bucket from the SAME converted
       // list the Scored Resumes tab displays, so the panel is internally
@@ -1851,6 +1855,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       showErrorToast(error, "Couldn't load scored resumes", { id: `job-${job.id}-scored-resumes`, retry: fetchScoredResumes });
       setScoredResumes([]);
       setScoredResumesStats({ total: 0, exactMatch: 0, partialMatch: 0, noMatch: 0 });
+      setTabLoadErrors((prev) => ({ ...prev, scored: error }));
     } finally {
       setLoadingScoredResumes(false);
       setScoredResumesLoaded(true);
@@ -2042,9 +2047,11 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       setAssessmentInviteCount(Math.max(listedInviteCount, resultInviteCount));
       setAssessmentResultTotal(listedResultCount);
       setAssessmentResults(allResults);
+      setTabLoadErrors((prev) => ({ ...prev, assessment: null }));
     } catch (error) {
       if (isStale()) return;
       console.error('Failed to fetch assessment results:', error);
+      setTabLoadErrors((prev) => ({ ...prev, assessment: error }));
       setAssessmentInviteCount(0);
       setAssessmentResultTotal(0);
       setAssessmentResults([]);
@@ -2093,10 +2100,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       if (candidatesResult.status === 'fulfilled') {
         const { candidates, total } = candidatesResult.value;
         setAiMatchCandidates(candidates);
+        setTabLoadErrors((prev) => ({ ...prev, match: null }));
         setAiMatchTotal(total);
       } else {
         console.error('Failed to fetch AI match candidates:', candidatesResult.reason);
         setAiMatchCandidates([]);
+        setTabLoadErrors((prev) => ({ ...prev, match: candidatesResult.reason }));
         setAiMatchTotal(0);
       }
     } finally {
@@ -4428,6 +4437,8 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 </div>
               </div>
             </div>
+          ) : tabLoadErrors.scored && scoredResumes.length === 0 ? (
+            <LoadErrorState what="scored resumes" error={tabLoadErrors.scored} onRetry={() => { void fetchScoredResumes(); }} className="tf-panel" />
           ) : scoredResumes.length === 0 ? (
             <TabEmptyState
               bordered
@@ -4540,6 +4551,9 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                     <TableSkeleton rows={5} columns={6} toolbar={false} />
                   </div>
                 );
+              }
+              if (tabLoadErrors.assessment) {
+                return <LoadErrorState what="assessment results" error={tabLoadErrors.assessment} onRetry={() => { void fetchAssessmentResults(); }} className="tf-panel" />;
               }
               /* No assessment yet: say so, and offer the invite popup, which
                  can create one (greyed out with its reason when it can't). */
@@ -4705,7 +4719,9 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
         </div>
       )}
 
-      {activeTab === 'ai-talent-match' && (
+      {activeTab === 'ai-talent-match' && (tabLoadErrors.match && !loadingAiMatch ? (
+        <LoadErrorState what="AI Talent Match results" error={tabLoadErrors.match} onRetry={() => { void fetchAiMatchData(); }} className="tf-panel" />
+      ) : (
         <AIMatchTabContent
           toolbarPortal={tabToolbarSlot}
           persistKey={`job-ai-match:${job.id}`}
@@ -4756,7 +4772,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
             'talent-match',
           )}
         />
-      )}
+      ))}
       </JobActionLockProvider>
 
       {/* Draft assessment prompt — Create found an unpublished draft for this JD.
@@ -6132,6 +6148,7 @@ function AIMatchTabContent({
               <DropdownMenuContent align="start" className="w-64 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
                 <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                   {selectedIds.size.toLocaleString()} selected
+                  <ArchivedResumesNote count={selectedCandidates.filter((c) => c.isArchived).length} />
                 </div>
                 {/* (N) is the ticked candidates still unscored for this
                     job version — not the selection size — and only they
@@ -6849,6 +6866,7 @@ function AIMatchTabContent({
           candidate={selectedVersionsCandidate}
           versions={realVersionsData}
           loading={loadingVersions}
+          expectedCount={selectedVersionsCandidate.attachmentCount}
           onClose={() => {
             setSelectedVersionsCandidate(null);
             setRealVersionsData([]);

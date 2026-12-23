@@ -139,6 +139,7 @@ export default function ResumeScoringRoute() {
   const { loading: planFeatureLoading } = usePlanFeature('resume_scoring');
   const [pageMounted, setPageMounted] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<unknown>(null);
   /* Lineages + archived/disabled version counts that came WITH the scored-JD
      index (include_lineages) — handed to the page so its View by Job rows do
      not ask /jd/lineages and then /scoring/jd/counts after the list. */
@@ -603,6 +604,7 @@ export default function ResumeScoringRoute() {
         { fresh: reloadScores, ttlMs: LIST_CACHE_TTL_MS },
       );
       if (isStale()) return;
+      setHistoryError(null);
       if (!res.versions) {
         // Older backend: no per-page versions to open the jobs with.
         legacyIndexRef.current = true;
@@ -637,6 +639,7 @@ export default function ResumeScoringRoute() {
       if (isStale()) return;
       console.error('Failed to load scored history from API:', error);
       // Without this the page reads "No Scoring History Yet" — wrong, it just failed to load.
+      setHistoryError(error);
       showErrorToast(error, "Couldn't load your scoring history", { id: 'scored-history-load', retry: loadScoredHistory });
       // Fallback to localStorage if API fails
       try {
@@ -1012,6 +1015,8 @@ export default function ResumeScoringRoute() {
         folders={folders}
         scoredHistory={scoredHistory}
         historyLoading={historyLoading}
+        historyError={historyError}
+        onRetryHistory={loadScoredHistory}
         historyLineageSeed={historyLineageSeed}
         historyPage={historyPage}
         onQueryHistory={queryScoredHistory}

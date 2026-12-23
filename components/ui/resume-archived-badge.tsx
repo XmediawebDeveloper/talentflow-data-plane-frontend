@@ -19,3 +19,20 @@ export function ResumeArchivedBadge({
     </span>
   );
 }
+
+/** The line under "N selected" in a bulk Actions menu: how many of the ticked
+ *  resumes are archived, and what can't be done with them. Nothing when none. */
+export function ArchivedResumesNote({
+  count,
+  cannot = 'scored or invited',
+}: {
+  count: number;
+  cannot?: string;
+}) {
+  if (count === 0) return null;
+  return (
+    <span className="block text-2xs normal-case font-normal tracking-normal text-gray-500">
+      {count.toLocaleString()} archived {count === 1 ? 'resume' : 'resumes'} can&apos;t be {cannot}
+    </span>
+  );
+}

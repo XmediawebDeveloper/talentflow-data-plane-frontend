@@ -1441,6 +1441,11 @@ export function AssessmentInterface({
     setTimeRemaining(currentQuestion.time_limit_seconds);
   }, [token, currentQuestion.question_id, currentQuestion.question_number]);
 
+  // The question timer below is set up once per question, so it reaches the submit
+  // through this ref: calling it directly sent the answer as it was when the
+  // question opened and lost everything typed since.
+  const submitOnQuestionTimeoutRef = useRef<() => Promise<void>>(async () => {});
+
   // Timer for timed questions — wall-clock based.
   // Recomputes remaining time from Date.now() on every tick so it stays
   // accurate even when JS was paused by a browser dialog or tab switch.
@@ -1456,7 +1461,7 @@ export function AssessmentInterface({
       setTimeRemaining(remaining);
       if (remaining <= 0) {
         clearInterval(timer);
-        handleSubmit(true);
+        void submitOnQuestionTimeoutRef.current();
       }
     }, 1000);
 
@@ -1728,6 +1733,19 @@ export function AssessmentInterface({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  submitOnQuestionTimeoutRef.current = async () => {
+    if (latestLockedRef.current) return;
+    cancelPendingAutoSave();
+    // Let an auto-save already on its way land first, so it cannot overwrite this one.
+    if (inFlightSaveRef.current) {
+      await Promise.race([
+        inFlightSaveRef.current.catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+    }
+    await handleSubmit(true);
   };
 
   const handleCompleteAssessment = async () => {

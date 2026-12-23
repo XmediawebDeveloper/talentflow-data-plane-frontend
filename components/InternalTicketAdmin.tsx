@@ -14,6 +14,7 @@ import {
   User, Calendar, Loader2, HelpCircle, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal,
   UserCheck, Users, BarChart3, RefreshCw, Sparkles, Eye, Forward, ExternalLink
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import Link from 'next/link';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
@@ -195,6 +196,8 @@ export default function InternalTicketAdmin() {
     }
   }, [ticketIdFromUrl, router]);
 
+  // Why the last read failed; shown instead of "no tickets".
+  const [loadError, setLoadError] = useState<unknown>(null);
   // `silent`: the background refresh — no spinner, no error toast.
   const fetchTickets = async ({ silent = false }: { silent?: boolean } = {}) => {
     const seq = ++fetchSeqRef.current;
@@ -212,12 +215,14 @@ export default function InternalTicketAdmin() {
       });
       if (isStale()) return;
       setTickets(response.items);
+      setLoadError(null);
       setTotal(response.total ?? response.items.length);
     } catch (error) {
       if (isStale() || silent) return;
       console.error('Error fetching tickets:', error);
       setTickets([]);
       setTotal(0);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load team tickets", { id: 'internal-ticket-admin-load', retry: () => fetchTickets() });
     } finally {
       if (!isStale()) setLoading(false);
@@ -644,6 +649,8 @@ export default function InternalTicketAdmin() {
                     </div>
                   ))}
                 </div>
+              ) : loadError ? (
+                <LoadErrorState compact what="team tickets" error={loadError} onRetry={() => { void fetchTickets(); }} />
               ) : tickets.length === 0 ? (
                 <NoTeamTicketsState />
               ) : (
@@ -822,13 +829,13 @@ export default function InternalTicketAdmin() {
                   </table>
 
                   {filteredTickets.length === 0 && (
-                    <div className="p-4">{noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
+                    <div className="p-4">{loadError ? <LoadErrorState what="team tickets" error={loadError} onRetry={() => { void fetchTickets(); }} /> : noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
                   )}
                 </div>
                 <MobileRecordList
                   className="p-3"
                   empty={
-                    <div className="p-4">{noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
+                    <div className="p-4">{loadError ? <LoadErrorState what="team tickets" error={loadError} onRetry={() => { void fetchTickets(); }} /> : noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
                   }
                 >
                   {filteredTickets.map(ticket => {

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import {
   Cookie,
   Database,
@@ -74,6 +75,8 @@ const GLANCE: LegalGlance[] = [
     body: "Access, update or delete your information at any time, and opt out of promotional emails.",
   },
 ];
+
+export const metadata: Metadata = { title: "Privacy Policy" };
 
 export default function PrivacyPage() {
   return (

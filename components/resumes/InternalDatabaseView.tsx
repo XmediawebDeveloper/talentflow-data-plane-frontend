@@ -4,6 +4,7 @@ import { formatExperienceRange } from '@/lib/utils/jobExperience';
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Clock, Loader2, Search, Download, FileArchive, Users, Info } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -1215,6 +1216,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                     (the Select Applicants to Score popup). */}
                 <ResumeBulkActions
                   count={selectedResumes.length}
+                  archivedCount={selectedRows.filter(isResumeArchived).length}
                   onClear={() => setSelectedResumes([])}
                   renderActions={(close) => (
                       <BulkActionsBar
@@ -1317,7 +1319,9 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           onVersion={handleShowVersionHistory}
           highlightQuery={appliedSearchQuery}
           emptyState={
-            appliedSearchQuery || activeFilterCount > 0 || versionFilter !== 'all' ? (
+            paged.error ? (
+              <LoadErrorState what="resumes" error={paged.error} onRetry={paged.refresh} />
+            ) : appliedSearchQuery || activeFilterCount > 0 || versionFilter !== 'all' ? (
               <NoMatchingResumesState
                 description={appliedSearchQuery
                   ? `No resumes match "${appliedSearchQuery}"${activeFilterCount > 0 ? ' with the selected filters' : ''}. Try a different name, skill or keyword.`

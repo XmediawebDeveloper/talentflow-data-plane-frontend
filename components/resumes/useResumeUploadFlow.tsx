@@ -4,6 +4,7 @@ import { useState, useEffect, useEffectEvent, useCallback, useRef, useMemo, type
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Copy, GitBranch, Loader2, X, CheckCircle, AlertCircle, Clock, Calendar, ChevronDown, ChevronRight, FileText, Info, RefreshCw, Ban, Lightbulb, Minus, Upload, Layers, Search } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import AppModal, { AppModalFooterButtons } from '@/components/ui/app-modal';
 import ListPagination from '@/components/ListPagination';
 import { Button } from '@/components/ui/button';
@@ -401,14 +402,18 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
     setUploadHistory(prev => [...prev.filter(r => r.source !== 'my-resumes'), ...updated]);
   };
 
+  // Why the last read failed; the popup shows it instead of "No upload history yet".
+  const [uploadHistoryError, setUploadHistoryError] = useState<unknown>(null);
   const fetchUploadHistory = async () => {
     try {
       const response = await resumeService.listUploadBatches(50);
+      setUploadHistoryError(null);
       if (response?.batches) {
         setUploadHistory(withLocalUploads(ownBatchRecords(response.batches)));
       }
     } catch (error) {
       console.error('Failed to fetch upload history:', error);
+      setUploadHistoryError(error);
     } finally {
       setUploadHistoryLoaded(true);
     }
@@ -1991,6 +1996,8 @@ export function useResumeUploadFlow(opts: ResumeUploadFlowOptions) {
                             <Skeleton key={i} className="h-16 w-full rounded-xl motion-reduce:animate-none" />
                           ))}
                         </div>
+                      ) : uploadHistoryError && myResumesHistory.length === 0 ? (
+                        <LoadErrorState what="your upload history" error={uploadHistoryError} onRetry={() => { void fetchUploadHistory(); }} />
                       ) : showFullEmptyState ? (
                         <>
                           <UploadHistoryEmptyState
