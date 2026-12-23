@@ -192,7 +192,7 @@ function FullResumeContent({ text }: { text: string }) {
   );
 }
 import { Resume, Job } from '@/lib/types/types';
-import { resumeService, Resume as ApiResume, folderService, isArchivedFolder, archiveResumeToArchivedFolder, unarchiveResumesToPreviousFolder } from '@/lib/services/resumeService';
+import { RESUMES_CHANGED_EVENT, resumeService, Resume as ApiResume, folderService, isArchivedFolder, archiveResumeToArchivedFolder, unarchiveResumesToPreviousFolder } from '@/lib/services/resumeService';
 import { jdService } from '@/lib/services/jdService';
 import { scoringService } from '@/lib/services/scoringService';
 import ApplyToJobModal from '@/components/ApplyToJobModal';
@@ -723,6 +723,40 @@ export default function ResumeViewPage() {
     }
   }, [resumeId]);
 
+  /* A resume was archived, unarchived, moved or deleted — here or in a popup
+     over this page (Invite's Resume Database tab): re-read the archived state
+     so the badge, the actions and Version History match without a refresh.
+     Silent, not fetchResume: its loading skeleton would unmount this page's
+     open popups. Same rule as the page load: an archived latest row means the
+     whole resume is archived. */
+  useEffect(() => {
+    if (!resumeId) return;
+    let latest = 0;
+    const handler = async () => {
+      const request = ++latest;
+      try {
+        const [r, rows] = await Promise.all([
+          resumeService.get(resumeId),
+          resumeService.getVersions(resumeId) as Promise<{ id: string; is_archived?: boolean; is_latest_version?: boolean }[]>,
+        ]);
+        if (request !== latest || !Array.isArray(rows)) return;
+        const wholeArchived = rows.some(v => v.is_latest_version && v.is_archived);
+        const archivedById = new Map(rows.map(v => [v.id, wholeArchived || !!v.is_archived]));
+        setResume(prev => prev ? {
+          ...prev,
+          is_archived: r.is_archived,
+          folderId: r.folder_id,
+          // A version no longer listed was deleted.
+          versions: prev.versions?.filter(v => archivedById.has(v.id)).map(v => ({ ...v, isArchived: archivedById.get(v.id) })),
+        } : prev);
+      } catch {
+        // The change itself succeeded; the page catches up on the next load.
+      }
+    };
+    window.addEventListener(RESUMES_CHANGED_EVENT, handler);
+    return () => { latest = -1; window.removeEventListener(RESUMES_CHANGED_EVENT, handler); };
+  }, [resumeId]);
+
   const fetchResume = async () => {
     setLoading(true);
     setError(null);
@@ -985,20 +1019,6 @@ Best regards`);
   // Same archive / unarchive as My Resumes: filed into Archived Resumes, and
   // put back in the folder it came from (else Root) on unarchive.
   const handleArchive = () => { if (resume) setArchiveOpen(true); };
-  /* After archiving: each version's Archived state re-read from the server, so
-     Version History tags every archived version at once (same rule as the page
-     load: an archived latest row means the whole resume is archived). */
-  const refreshVersionArchivedTags = async () => {
-    try {
-      const rows: { id: string; is_archived?: boolean; is_latest_version?: boolean }[] = await resumeService.getVersions(resumeId);
-      if (!Array.isArray(rows)) return;
-      const wholeArchived = rows.some(v => v.is_latest_version && v.is_archived);
-      const archivedIds = new Set(rows.filter(v => wholeArchived || v.is_archived).map(v => v.id));
-      setResume(prev => prev ? { ...prev, versions: prev.versions?.map(v => ({ ...v, isArchived: archivedIds.has(v.id) })) } : prev);
-    } catch {
-      // The archive itself succeeded; the tags catch up on the next load.
-    }
-  };
   /* One version (the popup's version picker), as Delete does it: if it is the
      one on screen the page shows it archived; else the page re-reads, the
      version on screen staying active. */
@@ -1011,14 +1031,12 @@ Best regards`);
         toast.success(`${versionsLabel(versions)} archived`);
         if (versions.some((v) => v.id === resumeId)) {
           setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
-          void refreshVersionArchivedTags();
         } else void fetchResume();
         return;
       }
       const folderId = await archiveResumeToArchivedFolder(resumeId, resume.folderId || null);
       setResume(prev => prev ? { ...prev, is_archived: true, folderId } : prev);
       toast.success('Resume archived');
-      void refreshVersionArchivedTags();
     } catch (err) {
       showErrorToast(err, "Couldn't archive the resume");
     }
@@ -1325,6 +1343,20 @@ Best regards`);
     setIsApplyToJobModalOpen(true);
   };
 
+  /* The Score Resume popup opens on the version picked in Select Resume Version
+     (else this page's own), out of every version the resume has. With the job
+     fixed the popup lists the versions itself, so nothing is preset. */
+  const applyVersions = resume?.versions ?? [];
+  const newestApplyVersion = Math.max(0, ...applyVersions.map(v => v.version || 0)) || undefined;
+  const pickedApplyVersion = applyVersions.find(v => v.id === (selectedVersionForApply ?? resumeId));
+  const pickedVersionRestore: ScoringUnitsRestore | undefined = !aiMatchScoringJob && pickedApplyVersion?.version
+    ? {
+      selection: null,
+      excludedIds: [],
+      versionChoice: { [resumeId]: { id: pickedApplyVersion.id, number: pickedApplyVersion.version, total: applyVersions.length } },
+    }
+    : undefined;
+
   const getCandidateName = () =>
     resume?.candidateName || resume?.candidate_name || resume?.name || 'Unknown Candidate';
 
@@ -1378,12 +1410,9 @@ Best regards`);
     setScoringRestore(undefined);
 
     const jobId = jobIds[0];
-    // Use selected version if available, otherwise use current resume
-    // The AI Talent Match flow picks the version inside the dialog, so its
-    // pick (resumeIds[0]) wins; elsewhere the pre-dialog version picker does.
-    // A version switched to in the dialog (its eye) — or put there in place of
-    // an archived one — is a different id from this page's, and wins too.
-    const resumeIdToScore = (aiMatchScoringJob || (resumeIds[0] && resumeIds[0] !== resumeId) ? resumeIds[0] : selectedVersionForApply) || resumeId;
+    // The version the popup shows is the one scored: it opens on the version
+    // picked before it, and its eye can switch to another.
+    const resumeIdToScore = resumeIds[0];
     // The scored version's own number, for the progress popup's Resume Version.
     const resumeVersionToScore = (aiMatchScoringJob ? resumeVersions?.[0] : undefined)
       ?? resume?.versions?.find(v => v.id === resumeIdToScore)?.version
@@ -3022,7 +3051,7 @@ Best regards`);
 
       {isApplyToJobModalOpen && resume && (
         <ApplyToJobModal
-          resumes={[resume]}
+          resumes={[{ ...resume, version: newestApplyVersion }]}
           jobs={publishedJobs}
           mode="scoring"
           stayOnCurrentPage
@@ -3038,7 +3067,7 @@ Best regards`);
           }}
           onApply={handleApplyToJobSubmit}
           unitsReturn={{ host: 'resume-view', payload: { fixedJob: aiMatchScoringJob, versionId: selectedVersionForApply } }}
-          restore={scoringRestore}
+          restore={scoringRestore ?? pickedVersionRestore}
         />
       )}
 

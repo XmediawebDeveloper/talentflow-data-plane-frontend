@@ -364,7 +364,8 @@ export default function SelectedCandidatesPanel({
               id: version.id,
               // Newest-first ordering supplies the number when the API omits it.
               number: version.version ?? all.length - idx,
-              total: all.length,
+              // Archived versions are listed too (opt-in), so they count.
+              total: all.length + (versionViewer.archived?.length ?? 0),
             });
             setVersionViewer(null);
           }) : undefined}
