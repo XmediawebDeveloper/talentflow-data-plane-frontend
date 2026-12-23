@@ -10,6 +10,7 @@ import {
   describeModule,
   levelText,
   LEVEL_NAMES,
+  SHOWN_MODULES,
   type AccessModule,
   type LevelTone,
 } from '@/lib/permissions/moduleLevels';
@@ -59,8 +60,8 @@ export const AccessLegend = ({ className = '' }: { className?: string }) => (
 
 /**
  * Compact read-only access line: the first `max` modules the role can use, as
- * dots, then "+N more" (hover lists the rest). Used in the users table and on
- * role cards. Information only, nothing clickable.
+ * dots, then "+N more" (hover lists the rest). Used on role
+ * cards. Information only, nothing clickable.
  */
 export function AccessInline({ codes, max = 3 }: { codes: Set<string>; max?: number }) {
   const items = ACCESS_MODULES
@@ -89,6 +90,38 @@ export function AccessInline({ codes, max = 3 }: { codes: Set<string>; max?: num
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * Read-only access grouped by level, in words, so it needs no colour key:
+ * Full access / View only / Limited (n actions off) / No access. Empty groups
+ * are hidden. Used in the opened row on the Users page.
+ */
+export function AccessByLevel({ codes }: { codes: Set<string> }) {
+  const groups: Record<LevelTone, string[]> = { full: [], view: [], exc: [], none: [] };
+  SHOWN_MODULES.forEach((m) => {
+    const d = describeModule(codes, m);
+    const { tone } = levelText(d);
+    groups[tone].push(tone === 'exc' ? `${m.name} (${d.distance} ${d.distance === 1 ? 'action' : 'actions'} off)` : m.name);
+  });
+  const rows = ([
+    ['full', 'Full access'],
+    ['view', 'View only'],
+    ['exc', 'Limited'],
+    ['none', 'No access'],
+  ] as const).filter(([tone]) => groups[tone].length > 0);
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 whitespace-normal text-[13px]">
+      {rows.map(([tone, label]) => (
+        <React.Fragment key={tone}>
+          <dt className="whitespace-nowrap font-semibold text-gray-900 dark:text-slate-100">{label}</dt>
+          <dd className={`min-w-0 break-words ${tone === 'none' ? 'text-gray-500 dark:text-slate-400' : 'text-gray-800 dark:text-slate-200'}`}>
+            {groups[tone].join(', ')}
+          </dd>
+        </React.Fragment>
+      ))}
+    </dl>
   );
 }
 
