@@ -1699,9 +1699,9 @@ export default function AITalentMatchPage({
     if (!open) candidateSearch.discardDraft();
     setShowCandidateFilters(open);
   };
-  const CANDIDATES_POPUP_KEYS = ['location', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax', 'scored'] as const;
+  const CANDIDATES_POPUP_KEYS = ['multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax', 'scored'] as const;
   const RESUMES_POPUP_KEYS = [
-    'location', 'job', 'minScore', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax',
+    'job', 'minScore', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax',
     'scored', 'cid', 'jobCode', 'skills', 'uploadedBy', 'uploadedFrom', 'uploadedTo',
     'resumeVersion', 'versionCountMin', 'versionCountMax',
   ] as const;
@@ -4492,7 +4492,7 @@ export default function AITalentMatchPage({
                 No matched candidates at all (unfiltered `cardStats`, nothing
                 narrowing) → no toolbar; the empty state carries Run AI Match. */}
             {!(cardStats?.total_candidates === 0 && filteredCandidateRows.length === 0 && !loadingCandidateRows && !candidateSearch.isNarrowed && !candidateRatingBand) && (
-            <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card mb-4">
+            <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card mb-4 lg:[&_.tf-tb-controls>*]:!flex-none">
               <ListToolbar
                 searchValue={candidateSearchQuery}
                 onSearchChange={candidateSearch.setQuery}
@@ -4502,6 +4502,18 @@ export default function AITalentMatchPage({
                 controlsFollowSearch
                 leadingActions={
                   <div className="tf-jobs-filter-pills contents">
+                    {candidateLocations.length > 0 && (
+                      <SearchableSelect
+                        className="w-full sm:w-48"
+                        value={candidateFilterLocation === 'all' ? '' : candidateFilterLocation}
+                        onChange={(v) => candidateSearch.setFilter('location', v || 'all')}
+                        options={candidateLocations.map(loc => ({ value: loc, label: loc }))}
+                        allLabel="All Locations"
+                        placeholder="All Locations"
+                        searchPlaceholder="Search location..."
+                        ariaLabel="Filter by location"
+                      />
+                    )}
                     <SearchableSelect
                       className="w-full sm:w-52"
                       value={candidateFilterJob === 'all' ? '' : candidateFilterJob}
@@ -4617,22 +4629,6 @@ export default function AITalentMatchPage({
                         className={FIELD_SELECT_CLASS}
                       />
                     </div>
-
-                    {candidateLocations.length > 0 && (
-                      <div>
-                        <label className="block tf-label mb-1.5">Location</label>
-                        <FilterSelect
-                          value={candidateDraft.location}
-                          onChange={(v) => candidateSearch.setDraftFilter('location', v)}
-                          ariaLabel="Location"
-                          options={[
-                            { value: 'all', label: 'All Locations' },
-                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
-                          ]}
-                          className={FIELD_SELECT_CLASS}
-                        />
-                      </div>
-                    )}
                   </div>
 
                   {/* Active filter tags as the popup's last line — phones / tablets only. */}
@@ -5442,6 +5438,22 @@ export default function AITalentMatchPage({
                 onSearchChange={candidateSearch.setQuery}
                 searchDebounceMs={0}
                 searchPlaceholder="Search candidates by name, email or job..."
+                leadingActions={
+                  <div className="tf-jobs-filter-pills contents">
+                    {candidateLocations.length > 0 && (
+                      <SearchableSelect
+                        className="w-full sm:w-48"
+                        value={candidateFilterLocation === 'all' ? '' : candidateFilterLocation}
+                        onChange={(v) => candidateSearch.setFilter('location', v || 'all')}
+                        options={candidateLocations.map(loc => ({ value: loc, label: loc }))}
+                        allLabel="All Locations"
+                        placeholder="All Locations"
+                        searchPlaceholder="Search location..."
+                        ariaLabel="Filter by location"
+                      />
+                    )}
+                  </div>
+                }
                 onFiltersOpenChange={onCandidateFiltersOpenChange}
                 filtersPopover={
                   /* Same fields as "View by Candidates" — one filter set for
@@ -5665,21 +5677,6 @@ export default function AITalentMatchPage({
                         className="tf-input"
                       />
                     </div>
-                    {candidateLocations.length > 0 && (
-                      <div>
-                        <label className="block tf-label mb-1.5">Location</label>
-                        <FilterSelect
-                          value={candidateDraft.location}
-                          onChange={(v) => candidateSearch.setDraftFilter('location', v)}
-                          ariaLabel="Location"
-                          options={[
-                            { value: 'all', label: 'All Locations' },
-                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
-                          ]}
-                          className={FIELD_SELECT_CLASS}
-                        />
-                      </div>
-                    )}
                     {candidateJobTitles.length > 0 && (
                       <div>
                         <label className="block tf-label mb-1.5">Matched Job</label>
@@ -6434,12 +6431,14 @@ export default function AITalentMatchPage({
                     {/* Candidate-level: a job stays when ANY of its candidates matches. */}
                     <div>
                       <label className={labelCls}>Candidate Location</label>
-                      <input
-                        type="text"
+                      <SearchableSelect
                         value={historyDraft.location}
-                        onChange={(e) => historySearch.setDraftFilter('location', e.target.value)}
-                        placeholder="e.g. Chennai"
-                        className="tf-input"
+                        onChange={(v) => historySearch.setDraftFilter('location', v)}
+                        options={(facets?.candidate_locations ?? []).map(l => ({ value: l, label: l }))}
+                        allLabel="All Locations"
+                        placeholder="All Locations"
+                        searchPlaceholder="Search location..."
+                        ariaLabel="Candidate Location"
                       />
                     </div>
                     <div>
@@ -7221,7 +7220,7 @@ export default function AITalentMatchPage({
                             title="No candidates matched — nothing to select"
                             className="inline-flex p-1.5 -ml-1.5 rounded flex-shrink-0 cursor-not-allowed"
                           >
-                            <Square className="w-4 h-4 text-muted-foreground dark:text-slate-600 bg-gray-100 dark:bg-slate-800 rounded-sm" />
+                            <Square className="w-4 h-4 text-muted-foreground dark:text-slate-400 bg-gray-100 dark:bg-slate-800 rounded-sm" />
                           </span>
                         )}
                         {hasMatches && (
@@ -7628,7 +7627,7 @@ export default function AITalentMatchPage({
                           {isSelected ? <CheckSquare className="w-4 h-4 text-brand-blue" /> : isPartlySelected ? <MinusSquare className="w-4 h-4 text-brand-blue" /> : <Square className="w-4 h-4 text-gray-500" />}
                         </IconButton>
                       ) : (
-                        <Square className="w-4 h-4 text-muted-foreground dark:text-slate-600" />
+                        <Square className="w-4 h-4 text-muted-foreground dark:text-slate-400" />
                       )}
                     </td>
                     <td className="tf-td">
@@ -8237,7 +8236,7 @@ export default function AITalentMatchPage({
                                     </td>
                                     <td className="tf-td whitespace-nowrap text-gray-600 dark:text-slate-400">
                                       <div>{formatISTDate(version.lastMatchedAt)}</div>
-                                      <div className="text-gray-500 dark:text-slate-600">{formatISTTime(version.lastMatchedAt)}</div>
+                                      <div className="text-gray-500 dark:text-slate-400">{formatISTTime(version.lastMatchedAt)}</div>
                                     </td>
                                     <td className="tf-td">
                                       <div className="flex items-center gap-2">

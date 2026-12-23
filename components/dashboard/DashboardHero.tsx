@@ -127,7 +127,7 @@ export default function DashboardHero() {
             <span
               aria-disabled="true"
               title="You do not have permission to create job descriptions"
-              className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-white/40 px-4 py-2.5 text-sm font-semibold text-brand-blue/60 opacity-60 shadow-md"
+              className="inline-flex cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-white/40 px-4 py-2.5 text-sm font-semibold text-brand-blue/60 dark:!text-white opacity-60 shadow-md"
             >
               <Plus className="h-4 w-4" />
               Create Job

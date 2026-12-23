@@ -2833,7 +2833,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
             {laptop('red')}
           </div>
 
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold leading-tight text-[var(--raw-0f1d40)] mb-2 sm:mb-3">Already open on another device</h1>
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-bold leading-tight text-[var(--raw-0f1d40)] dark:text-slate-100 mb-2 sm:mb-3">Already open on another device</h1>
           <p className="text-gray-600 text-base leading-relaxed mb-5 sm:mb-6 max-w-xl mx-auto">
             This interview is currently active in another browser window or device.
             For security, only one device can access the interview at a time.
@@ -2849,7 +2849,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
               <Clock className="hidden md:block w-11 h-11 shrink-0 text-amber-500" strokeWidth={2.25} />
               <div className="hidden md:block self-stretch w-px bg-amber-300" />
               <div className="flex-1 min-w-0">
-                <p className="flex items-center justify-center sm:justify-start gap-1.5 text-base font-semibold text-[var(--raw-0f1d40)] mb-1">
+                <p className="flex items-center justify-center sm:justify-start gap-1.5 text-base font-semibold text-[var(--raw-0f1d40)] dark:text-slate-100 mb-1">
                   <Clock className="md:hidden w-4 h-4 shrink-0 text-amber-500" strokeWidth={2.5} />
                   Session releases automatically
                 </p>

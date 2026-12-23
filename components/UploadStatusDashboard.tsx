@@ -661,7 +661,7 @@ export default function UploadStatusDashboard({ statuses, fileName, uploadDate, 
               <div>
                 <div className="flex items-center gap-2 mb-3">
                   <div className="w-6 h-6 bg-gray-500 rounded-md flex items-center justify-center">
-                    <Clock className="w-4 h-4 text-white" />
+                    <Clock className="w-4 h-4 text-white dark:!text-[var(--raw-111827)]" />
                   </div>
                   <h4 className="tf-body sm:text-base">
                     Pending Uploads ({pending.length})

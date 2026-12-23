@@ -54,7 +54,7 @@ function renderText(text: string, meId: string, find: string): ReactNode {
     if (i % 2 === 1) {
       const mentioned = byName.get(part.slice(1).toLowerCase());
       const isMe = mentioned?.id === meId;
-      return <span key={i} className={`rounded px-0.5 font-semibold ${isMe ? 'bg-amber-200/80 text-amber-900' : 'bg-brand-blue/10 text-brand-blue'}`}>{part}</span>;
+      return <span key={i} className={`rounded px-0.5 font-semibold ${isMe ? 'bg-amber-200/80 dark:bg-amber-500/25 text-amber-900' : 'bg-brand-blue/10 text-brand-blue'}`}>{part}</span>;
     }
     const q = find.trim().toLowerCase();
     const at = q ? part.toLowerCase().indexOf(q) : -1;

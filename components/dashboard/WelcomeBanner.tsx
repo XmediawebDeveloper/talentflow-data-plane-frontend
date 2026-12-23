@@ -134,7 +134,7 @@ export default function WelcomeBanner({ user, tenant }: WelcomeBannerProps) {
         <div className="block sm:flex sm:items-center sm:gap-4">
           <div className="relative inline-flex">
             <div className="absolute inset-0 rounded-full bg-gradient-to-br from-brand-cyan via-brand-teal to-brand-orange opacity-80 blur-[2px]" />
-            <NameAvatar name={user?.name} fallback={user?.email} size="xl" className="relative bg-white dark:bg-white dark:text-brand-blue" />
+            <NameAvatar name={user?.name} fallback={user?.email} size="xl" className="relative bg-white dark:!bg-white dark:text-brand-blue" />
           </div>
           <div className="mt-3 sm:mt-0">
             <h1 className="tf-page-title capitalize">

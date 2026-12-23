@@ -169,7 +169,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   return (
     <div>
       <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
-        <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">
+        <span className="w-6 h-6 rounded bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">
           {n}
         </span>
         {title}

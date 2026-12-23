@@ -5507,9 +5507,9 @@ function AIMatchTabContent({
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   /* The More Filters popup edits this copy (taken when it opens); Apply writes
      it back, closing without Apply leaves the list as it was. */
-  const EMPTY_MORE_DRAFT = { phone: '', location: '', expMin: '' as number | '', expMax: '' as number | '', resumeVersion: '', scored: '', uploadedBy: '', uploadedFrom: '', uploadedTo: '' };
+  const EMPTY_MORE_DRAFT = { phone: '', expMin: '' as number | '', expMax: '' as number | '', resumeVersion: '', scored: '', uploadedBy: '', uploadedFrom: '', uploadedTo: '' };
   const [moreDraft, setMoreDraft] = useState<typeof EMPTY_MORE_DRAFT>(EMPTY_MORE_DRAFT);
-  const moreDraftActive = moreDraft.phone !== '' || moreDraft.location !== '' || moreDraft.expMin !== '' || moreDraft.expMax !== '' ||
+  const moreDraftActive = moreDraft.phone !== '' || moreDraft.expMin !== '' || moreDraft.expMax !== '' ||
     moreDraft.resumeVersion !== '' || moreDraft.scored !== '' || moreDraft.uploadedBy !== '' || moreDraft.uploadedFrom !== '' || moreDraft.uploadedTo !== '';
   const aiMatchActiveFilterCount =
     (filterPhone.trim() !== '' ? 1 : 0) +
@@ -5605,6 +5605,9 @@ function AIMatchTabContent({
   const uploadedByOptions = useMemo(() => Array.from(new Set(candidates.map(c => c.uploadedByName || c.uploadedBy || '').filter(Boolean)))
     .sort((a, b) => a.localeCompare(b))
     .map(name => ({ value: name, label: name })), [candidates]);
+  const locationOptions = useMemo(() => Array.from(new Set(candidates.map(c => c.location?.trim() || '').filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b))
+    .map(loc => ({ value: loc, label: loc })), [candidates]);
   const resumeVersionOptions = useMemo(() => Array.from(new Set(candidates.map(c => c.resumeVersion ?? 1)))
     .sort((a, b) => a - b)
     .map(n => ({ value: String(n), label: `v${n}` })), [candidates]);
@@ -5623,7 +5626,7 @@ function AIMatchTabContent({
           candidate.phone.replace(/[^0-9]/g, '').includes(filterPhone.replace(/[^0-9]/g, ''))
         ));
       const matchesLocation = filterLocation === '' ||
-        (candidate.location && candidate.location.toLowerCase().includes(filterLocation.toLowerCase()));
+        candidate.location?.trim() === filterLocation;
       // 'Not specified' (no / zero experience) parses to NaN: count it as 0 years.
       const candidateExp = parseFloat(candidate.experience ?? '') || 0;
       const matchesExpMin = filterExperienceMin === '' || candidateExp >= filterExperienceMin;
@@ -5904,7 +5907,7 @@ function AIMatchTabContent({
              phones); its fields edit `moreDraft` until Apply. */
           onFiltersOpenChange={(open) => {
             if (open) setMoreDraft({
-              phone: filterPhone, location: filterLocation, expMin: filterExperienceMin, expMax: filterExperienceMax,
+              phone: filterPhone, expMin: filterExperienceMin, expMax: filterExperienceMax,
               resumeVersion: filterResumeVersion, scored: filterScored, uploadedBy: filterUploadedBy, uploadedFrom: filterUploadedFrom, uploadedTo: filterUploadedTo,
             });
             setShowMoreFilters(open);
@@ -5956,6 +5959,19 @@ function AIMatchTabContent({
                 <option value={70}>70%+ Match</option>
                 <option value={85}>85%+ Match</option>
               </ToolbarFilterSelect>
+              {locationOptions.length > 0 && (
+                <SearchableSelect
+                  variant="pill"
+                  triggerClassName="w-40"
+                  value={filterLocation}
+                  onChange={setFilterLocation}
+                  options={locationOptions}
+                  allLabel="All Locations"
+                  placeholder="All Locations"
+                  searchPlaceholder="Search location..."
+                  ariaLabel="Filter by location"
+                />
+              )}
               <SortByControl<typeof sortBy>
                 value={sortBy}
                 order={sortOrder}
@@ -6000,16 +6016,6 @@ function AIMatchTabContent({
                   value={moreDraft.phone}
                   onChange={(e) => setMoreDraft((d) => ({ ...d, phone: e.target.value }))}
                   placeholder="Filter by phone..."
-                  className="tf-input"
-                />
-              </div>
-              <div>
-                <label className="block tf-label mb-1.5">Location</label>
-                <input
-                  type="text"
-                  value={moreDraft.location}
-                  onChange={(e) => setMoreDraft((d) => ({ ...d, location: e.target.value }))}
-                  placeholder="Filter by location..."
                   className="tf-input"
                 />
               </div>
@@ -6104,7 +6110,6 @@ function AIMatchTabContent({
                 size="sm"
                 onClick={() => {
                   setFilterPhone(moreDraft.phone);
-                  setFilterLocation(moreDraft.location);
                   setFilterExperienceMin(moreDraft.expMin);
                   setFilterExperienceMax(moreDraft.expMax);
                   setFilterResumeVersion(moreDraft.resumeVersion);

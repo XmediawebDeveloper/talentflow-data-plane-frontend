@@ -1304,7 +1304,7 @@ const TrailChildren = ({ entry, parentText, readOnly, onPromote, onUseJdWording 
         const isNarrowingNote = kindOf(i) === 'narrowed-from-jd-wording';
         return (
           <div key={`${rm}-${i}`} className="flex items-start gap-1.5 pt-1.5 text-left">
-            <span className="select-none text-muted-foreground dark:text-slate-600 text-xs leading-5 font-mono flex-shrink-0">
+            <span className="select-none text-muted-foreground dark:text-slate-400 text-xs leading-5 font-mono flex-shrink-0">
               └──
             </span>
             <div className="min-w-0 flex-1">

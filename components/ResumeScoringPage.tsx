@@ -6468,7 +6468,7 @@ export default function ResumeScoringPage({
                                 <td className="tf-td whitespace-nowrap">
                                   <div className="font-semibold text-gray-900 dark:text-slate-100 truncate max-w-[160px]">{g.scoredBy}</div>
                                   {g.scoredByEmail && (
-                                    <div className="text-gray-500 dark:text-slate-600 truncate max-w-[160px]">{g.scoredByEmail}</div>
+                                    <div className="text-gray-500 dark:text-slate-400 truncate max-w-[160px]">{g.scoredByEmail}</div>
                                   )}
                                 </td>
                                 <td className="tf-td whitespace-nowrap text-gray-600 dark:text-slate-400">

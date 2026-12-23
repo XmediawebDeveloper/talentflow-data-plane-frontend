@@ -2118,7 +2118,7 @@ export default function StepSamplePractice({
               </div>
             </div>
             <div className="flex items-center gap-2 @2xl:gap-3 shrink-0">
-              <div className="tf-blink flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 text-gray-900">
+              <div className="tf-blink flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 text-gray-900 dark:!text-[var(--raw-111827)]">
                 <span className="w-2 h-2 rounded-full bg-gray-900" />
                 <span className="text-xs font-bold">PRACTICE</span>
               </div>

@@ -90,7 +90,7 @@ function AlreadyOpenInAnotherTab() {
         <div className="mx-auto mb-5 w-16 h-16 rounded-full bg-amber-100 flex items-center justify-center" aria-hidden>
           <Copy className="w-8 h-8 text-amber-600" strokeWidth={2} />
         </div>
-        <h1 className="text-xl sm:text-2xl font-bold text-[var(--raw-0f1d40)] mb-3">
+        <h1 className="text-xl sm:text-2xl font-bold text-[var(--raw-0f1d40)] dark:text-slate-100 mb-3">
           This interview is already open in another tab
         </h1>
         <p className="tf-body-secondary sm:text-base leading-relaxed">

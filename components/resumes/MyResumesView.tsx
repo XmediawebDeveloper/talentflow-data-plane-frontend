@@ -3467,6 +3467,12 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             sortBy={sortBy}
             onSortChange={(newSort: string) => { setSortBy(newSort); setCurrentPage(1); }}
             showClearAllFilters={false}
+            // Same rows as the list request: the open folder, or every active resume.
+            locationScope={{
+              source: 'my-resumes',
+              include_archived: selectedFolder !== 'all',
+              ...(selectedFolder !== 'all' ? { folder_id: selectedFolder } : {}),
+            }}
             // Folder pick + the bar's own filters: a popup on hovering
             // Filter (laptop / desktop), the panel's last line below lg.
             filterChips={gridToolbarFilterChips}
@@ -4101,7 +4107,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
                                   >
                                     <div className="flex h-full items-center gap-3 p-3">
                                       <div className="w-9 h-9 bg-[var(--raw-155dfc)]/10 ring-1 ring-[var(--raw-155dfc)]/15 rounded-lg flex items-center justify-center flex-shrink-0">
-                                        <LayoutGrid className="w-4 h-4 text-[var(--raw-155dfc)]" />
+                                        <LayoutGrid className="w-4 h-4 text-[var(--raw-155dfc)] dark:text-[var(--raw-93c5fd)]" />
                                       </div>
                                       <div className="flex-1 min-w-0">
                                         <h3 className="tf-row-title truncate">All Resumes</h3>

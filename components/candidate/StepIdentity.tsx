@@ -1210,7 +1210,7 @@ export default function StepIdentity({
                 </div>
               )}
               {phase === 'captured' && (
-                <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-success/90 text-white text-xs px-2.5 py-1 rounded-full">
+                <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-success/90 dark:bg-green-700 text-white text-xs px-2.5 py-1 rounded-full">
                   <CheckCircle className="w-3 h-3" /> Captured
                 </div>
               )}

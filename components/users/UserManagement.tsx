@@ -2048,7 +2048,7 @@ export default function UserManagement() {
             <RoleAccessSummary codes={codesOfRole(role)} roleName={role.name} description={role.description} auto={role.auto_enabled_areas} />
           ) : (
             <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 text-center">
-              <Shield className="h-6 w-6 text-muted-foreground dark:text-slate-600" />
+              <Shield className="h-6 w-6 text-muted-foreground dark:text-slate-400" />
               <p className="text-sm font-medium text-gray-700 dark:text-slate-300">Choose a role</p>
               <p className="max-w-xs text-xs text-gray-500 dark:text-slate-400">The role&apos;s access shows here. What a person can do comes only from their role.</p>
             </div>
