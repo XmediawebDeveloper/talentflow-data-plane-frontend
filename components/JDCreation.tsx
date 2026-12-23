@@ -98,6 +98,8 @@ const containsJunkText = (text: string): boolean => {
 
 // The same phrase repeated back to back (5+ times, 10+ words) - filler, not a JD.
 const MANUAL_JD_REPEATED_TEXT_MESSAGE = 'Job description contains repeated text. Please write the role once with real details like responsibilities, skills, experience and location.';
+// Backend's 422 when the pasted text is a candidate's resume.
+const isResumeNotJDMessage = (message: string): boolean => /candidate's resume, not a job description/i.test(message);
 const hasRepeatedPhraseRun = (text: string): boolean => {
   const words = text.toLowerCase().match(/[\p{L}\p{N}+#.]+/gu) || [];
   for (let k = 1; k <= 8; k++) {
@@ -3331,6 +3333,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const [manualJD, setManualJD] = useState('');
   // Manual mode: the Step 3 rewrite, kept apart so Step 1 still shows the recruiter's text.
   const [manualReviewJD, setManualReviewJD] = useState('');
+  // Text the backend rejected as a resume; editing it clears the error.
+  const [resumeRejection, setResumeRejection] = useState<{ text: string; message: string } | null>(null);
   const manualDescription = manualReviewJD || manualJD;
   const [generatedJD, setGeneratedJD] = useState('');
   // Description a reopened published JD loaded with (the Step 3 reformat, not the first draft).
@@ -7021,6 +7025,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
 
       setHasProceededToExtract(false);
 
+      const failureMessage = error instanceof Error ? error.message : '';
+      if (mode === 'manual' && isResumeNotJDMessage(failureMessage)) {
+        setResumeRejection({ text: jdText.trim(), message: failureMessage });
+        toast.error({ title: 'Invalid Job Description', description: failureMessage });
+        return;
+      }
+
       // Show appropriate error message
       // Network / status cases are picked by the helper.
       showErrorToast(error, "Couldn't extract details from the job description", aiFailureReason(error));
@@ -9377,6 +9388,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   );
   const aiPromptValidationError = getAIPromptValidationError(aiPrompt);
   const manualJDHasRepeatedText = hasRepeatedPhraseRun(manualJD);
+  const manualJDIsResume = resumeRejection !== null && manualJD.trim() === resumeRejection.text;
   // Carry whichever module opened JD creation into the follow-up links. Hard-
   // coding only the AI Interview case dropped the origin for every other flow,
   // so "Create Another JD" landed on the plain Dashboard › Job Descriptions
@@ -9730,13 +9742,13 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                         placeholder="Paste or write your job description here..."
                         rows={20}
                         className={`w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue text-sm text-black placeholder-gray-500 ${
-                          manualJD.length > 0 && (!isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)
+                          manualJD.length > 0 && (!isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDIsResume || manualJDHasRepeatedText)
                             ? 'border-destructive-line bg-destructive-subtle'
                             : 'border-gray-200'
                         }`}
                       />
                       <div className="flex justify-between mt-1">
-                        <p className={`text-xs ${manualJD.length > 0 && ((isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && (!containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)) || !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)) ? 'text-destructive' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
+                        <p className={`text-xs ${manualJD.length > 0 && ((isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && (!containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDIsResume || manualJDHasRepeatedText)) || !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)) ? 'text-destructive' : getCharCountColor(manualJD.length, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max)}`}>
                           {manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && !isEnglishOnly(manualJD)
                             ? 'Manual JD must be written in English only'
                             : manualJD.length > 0 && isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) && containsCodePatterns(manualJD)
@@ -9745,6 +9757,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                             ? 'JD must contain meaningful text, not just numbers, symbols or special characters'
                             : manualJD.length > 0 && manualJDHasRepeatedText
                             ? MANUAL_JD_REPEATED_TEXT_MESSAGE
+                            : manualJDIsResume
+                            ? resumeRejection?.message
                             : manualJD.length < VALIDATION.MANUAL_JD.min && manualJD.length > 0 && `Min ${VALIDATION.MANUAL_JD.min} characters required`}
                         </p>
                         {/* Empty: grey, like the Job Title count — orange only once typing starts below the minimum. */}
@@ -9950,7 +9964,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   isJobTitlePendingValidation ||
                   (mode === 'ai'
                     ? !generatedJD || !containsMeaningfulText(generatedJD) || !isEnglishOnly(generatedJD)
-                    : !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDHasRepeatedText)
+                    : !isValidLength(manualJD, VALIDATION.MANUAL_JD.min, VALIDATION.MANUAL_JD.max) || !containsMeaningfulText(manualJD) || containsCodePatterns(manualJD) || !isEnglishOnly(manualJD) || manualJDIsResume || manualJDHasRepeatedText)
                 }
               >
                 {isStreaming ? 'Generating...' : isExtracting ? 'Extracting...' : 'Next'}
