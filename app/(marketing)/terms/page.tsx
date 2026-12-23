@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Ban, Copyright, FileCheck, KeyRound, Mail, RefreshCw, Scale, ShieldAlert, UserCog } from "lucide-react";
 import { Cta } from "@/components/marketing/Cta";
 import { LegalPage, type LegalGlance, type LegalSection } from "@/components/marketing/LegalPage";
@@ -64,6 +65,8 @@ const GLANCE: LegalGlance[] = [
     body: "We may update these Terms, so check back from time to time.",
   },
 ];
+
+export const metadata: Metadata = { title: "Terms of Service" };
 
 export default function TermsPage() {
   return (

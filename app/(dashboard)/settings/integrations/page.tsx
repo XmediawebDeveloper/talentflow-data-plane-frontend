@@ -1,6 +1,7 @@
 'use client';
 
 import { Link as LinkIcon, Plus, Settings, Trash2, Loader2, Sparkles } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { useState, useEffect } from 'react';
 import { integrationsApi, Integration } from '@/lib/services/settingsService';
 import { toast } from 'sonner';
@@ -22,6 +23,7 @@ export default function IntegrationsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   const [connectingId, setConnectingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
 
   const rootRef = useScrollRestoration<HTMLElement>('settings-integrations', !isLoading);
@@ -39,8 +41,10 @@ export default function IntegrationsPage() {
     try {
       const response = await integrationsApi.list(category === 'all' ? undefined : category);
       setIntegrations(response.integrations);
+      setLoadError(null);
     } catch (error) {
       console.error('Error loading integrations:', error);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load integrations", {
         id: 'integrations-load',
         retry: () => loadIntegrations(category),
@@ -174,7 +178,9 @@ export default function IntegrationsPage() {
         )}
 
         <div className="tf-grid-2">
-          {filteredIntegrations.length === 0 ? (
+          {loadError && noIntegrations ? (
+            <LoadErrorState what="integrations" error={loadError} onRetry={() => { void loadIntegrations(); }} className="md:col-span-2 tf-card-soft" />
+          ) : filteredIntegrations.length === 0 ? (
             <div className="md:col-span-2 tf-card-soft p-10 text-center">
               <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
                 <LinkIcon className="w-6 h-6 text-brand-blue" />

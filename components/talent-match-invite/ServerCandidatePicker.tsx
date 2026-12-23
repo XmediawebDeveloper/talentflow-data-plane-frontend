@@ -1836,6 +1836,7 @@ export default function ServerCandidatePicker({
           candidate={{ id: versionsOf.row.resume_id, name: versionsOf.row.name, resumeId: versionsOf.row.resume_id }}
           versions={versionsOf.list}
           loading={versionsOf.loading}
+          expectedCount={versionCounts[versionsOf.row.resume_id] ?? versionsOf.row.version_count ?? undefined}
           onClose={closeVersions}
           selectedVersionId={pickedOf(versionsOf.row)?.resumeId ?? versionsOf.row.resume_id}
           onSelectVersion={canTick(versionsOf.row) && selection.mode === 'ids'

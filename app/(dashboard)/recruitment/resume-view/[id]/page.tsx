@@ -2623,6 +2623,8 @@ Best regards`);
           <CandidateActivityCard
             resumeId={resumeId}
             onTotalChange={setActivityTotal}
+            resumeVersions={resume?.versions}
+            onViewResume={(id, version) => handleVersionPreview(id, `${resume?.name || 'Resume'} – Version ${version}`)}
             // This page's own trail, so a result opened from the card keeps
             // "Dashboard › Resume Database › My Resumes › <candidate>".
             trail={[

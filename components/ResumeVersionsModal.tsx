@@ -48,6 +48,9 @@ interface ResumeVersionsModalProps {
   candidate: MatchedCandidate;
   versions: ResumeVersion[];
   loading?: boolean;
+  /** How many versions the resume has, known before they load: sizes the
+   *  skeleton so the popup doesn't change height when they land. */
+  expectedCount?: number;
   onClose: () => void;
   onSelectVersion?: (version: ResumeVersion) => void;
   selectionMode?: boolean;
@@ -71,6 +74,7 @@ export default function ResumeVersionsModal({
   candidate,
   versions = [],
   loading = false,
+  expectedCount,
   onClose,
   onSelectVersion,
   selectionMode = false,
@@ -191,6 +195,21 @@ export default function ResumeVersionsModal({
     if (a && b) openComparison(a, b);
   };
 
+  /* While loading, the count the opening row already shows. */
+  const versionCount = loading ? Math.max(1, expectedCount ?? 1) : versions.length;
+
+  /* Says what the highlighted row means before anyone has to work it out from
+     the "In use" pill. */
+  const chooseTip = canChoose && (
+    <div className="flex items-start gap-2 rounded-lg bg-brand-orange/[0.08] border border-brand-orange/20 px-3 py-2">
+      <Lightbulb className="w-4 h-4 text-brand-orange flex-shrink-0 mt-0.5" />
+      <p className="tf-body">
+        <span className="font-semibold">Tip:</span> The latest version is selected by default. Choose
+        another version if needed.
+      </p>
+    </div>
+  );
+
   return (
     <ModalA11y><div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-6 max-sm:items-end max-sm:p-0" onClick={onClose}>
       <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] max-w-[95vw] sm:max-w-4xl w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-hidden flex flex-col max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none" onClick={(e) => e.stopPropagation()}>
@@ -204,9 +223,9 @@ export default function ResumeVersionsModal({
                 <h2 className="tf-section-title sm:text-lg tracking-tight">
                   {selectionMode ? 'Select Resume Version' : 'Version History'}
                 </h2>
-                {!selectionMode && versions.length > 0 && (
+                {!selectionMode && versionCount > 0 && (
                   <span className="tf-badge bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15">
-                    {versions.length} version{versions.length !== 1 ? 's' : ''}
+                    {versionCount} version{versionCount !== 1 ? 's' : ''}
                   </span>
                 )}
               </div>
@@ -215,7 +234,7 @@ export default function ResumeVersionsModal({
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Reads as an instruction until two are ticked, then as the action. */}
-            {!selectionMode && versions.length > 1 && (
+            {!selectionMode && versionCount > 1 && (
               <button
                 onClick={compareSelected}
                 disabled={compareChecked.length !== 2 || loadingCompare}
@@ -240,44 +259,38 @@ export default function ResumeVersionsModal({
 
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {loading ? (
+            /* One row per version the resume has, each built like the loaded
+               row, so the popup opens at the size it keeps. */
             <div aria-busy="true" aria-label="Loading versions" className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="tf-panel p-4"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Skeleton className="h-4 w-4 shrink-0 rounded" />
+              {chooseTip}
+              {Array.from({ length: versionCount }).map((_, i) => (
+                <div key={i} className="border rounded-lg p-4 bg-white dark:bg-slate-900 border-gray-200 dark:border-slate-700">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="flex items-start sm:items-center gap-3 min-w-0 w-full sm:w-auto">
+                      {!selectionMode && versionCount > 1 && <Skeleton className="h-4 w-4 shrink-0 rounded" />}
                       <Skeleton className="w-10 h-10 shrink-0 rounded-lg" />
-                      <div className="min-w-0 space-y-2">
-                        <Skeleton className="h-4 w-24" />
-                        <Skeleton className="h-3.5 w-44" />
-                        <Skeleton className="h-3 w-36" />
+                      <div className="min-w-0 flex-1">
+                        <div className="h-6 flex items-center"><Skeleton className="h-4 w-24" /></div>
+                        <div className="h-5 flex items-center"><Skeleton className="h-3.5 w-44" /></div>
+                        <div className="mt-1 h-5 flex items-center"><Skeleton className="h-3 w-36" /></div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <Skeleton className="h-7 w-24 rounded-lg" />
-                      <Skeleton className="h-8 w-8 rounded-lg" />
-                      <Skeleton className="h-8 w-8 rounded-lg" />
-                    </div>
+                    {selectionMode ? (
+                      <Skeleton className="h-9 w-full sm:w-20 rounded-lg" />
+                    ) : (
+                      <div className="flex items-center justify-end gap-2 flex-shrink-0 border-t border-gray-100 dark:border-slate-800 pt-3 sm:border-0 sm:pt-0">
+                        <Skeleton className="h-7 w-24 rounded-lg" />
+                        <Skeleton className="h-8 w-8 rounded-lg" />
+                        <Skeleton className="h-8 w-8 rounded-lg" />
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
           ) : versions.length > 0 ? (
             <div className="space-y-3">
-              {/* Says what the highlighted row means before anyone has to
-                  work it out from the "In use" pill. */}
-              {canChoose && (
-                <div className="flex items-start gap-2 rounded-lg bg-brand-orange/[0.08] border border-brand-orange/20 px-3 py-2">
-                  <Lightbulb className="w-4 h-4 text-brand-orange flex-shrink-0 mt-0.5" />
-                  <p className="tf-body">
-                    <span className="font-semibold">Tip:</span> The latest version is selected by default. Choose
-                    another version if needed.
-                  </p>
-                </div>
-              )}
+              {chooseTip}
               {versions.map((version, index) => (
                 <div key={version.id} {...clickableProps}
                   onClick={() => selectionMode && onSelectVersion?.(version)}
@@ -518,12 +531,12 @@ export default function ResumeVersionsModal({
             <p className="tf-body-secondary">
               {!selectionMode && versions.length > 1 && compareChecked.length > 0
                 ? `${compareChecked.length} of 2 selected to compare`
-                : `${versions.length} version${versions.length !== 1 ? 's' : ''}`}
+                : `${versionCount} version${versionCount !== 1 ? 's' : ''}`}
             </p>
             <div className="flex items-center gap-2">
               {/* The header's compare button is desktop-only, so the footer
                   carries it where the header runs out of room. */}
-              {!selectionMode && versions.length > 1 && (
+              {!selectionMode && versionCount > 1 && (
                 <button
                   onClick={compareSelected}
                   disabled={compareChecked.length !== 2 || loadingCompare}

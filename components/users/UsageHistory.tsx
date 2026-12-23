@@ -29,6 +29,7 @@ import {
   ExternalLink,
   X,
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/lib/hooks/useAuth';
@@ -1644,6 +1645,8 @@ export default function UsageHistory() {
   /* `reuseRecent` (arrival only): the dashboard and seat limits were very likely
      read moments ago on the Dashboard / User Management, so reuse an answer from
      the last 30 s. Refresh passes nothing and asks the server. */
+  /* Why each tab's last read failed; the tab shows it instead of "no usage found". */
+  const [loadErrors, setLoadErrors] = useState<Partial<Record<'consumption' | 'users' | 'teams' | 'adjustments', unknown>>>({});
   const loadPoolData = useCallback(async (opts?: { reuseRecent?: boolean }) => {
     const seq = ++poolSeqRef.current;
     const isStale = () => seq !== poolSeqRef.current;
@@ -1683,10 +1686,12 @@ export default function UsageHistory() {
       });
       if (isStale()) return;
       setConsumptionItems(res.items);
+      setLoadErrors((prev) => ({ ...prev, consumption: null }));
       setExistingUsers(res.users || []);
       setConsumptionTotal(mode === 'user' ? (res.users?.length ?? res.items.length) : res.total);
     } catch (err: any) {
       if (isStale()) return;
+      setLoadErrors((prev) => ({ ...prev, consumption: err }));
       showErrorToast(err, "Couldn't load consumption history", { id: 'usage-consumption' });
     } finally {
       if (!isStale()) setIsLoadingConsumption(false);
@@ -1708,9 +1713,11 @@ export default function UsageHistory() {
       );
       if (isStale()) return;
       setUsersUsage(res);
+      setLoadErrors((prev) => ({ ...prev, users: null }));
       if (res.billing_period) setBillingPeriod(res.billing_period);
     } catch (err) {
       if (isStale()) return;
+      setLoadErrors((prev) => ({ ...prev, users: err }));
       showErrorToast(err, "Couldn't load user usage", { id: 'usage-users' });
     } finally {
       if (!isStale()) setIsLoadingUsers(false);
@@ -1727,7 +1734,9 @@ export default function UsageHistory() {
         ? await teamService.getAllTeamsUsage(undefined, undefined, 'billing')
         : await teamService.getAllTeamsUsage(teamRangeStart, teamRangeEnd);
       setTeamsData(res);
+      setLoadErrors((prev) => ({ ...prev, teams: null }));
     } catch (err: any) {
+      setLoadErrors((prev) => ({ ...prev, teams: err }));
       showErrorToast(err, "Couldn't load team usage", { id: 'usage-teams' });
     } finally {
       setIsLoadingTeams(false);
@@ -1750,6 +1759,7 @@ export default function UsageHistory() {
         offset: (page - 1) * pageSize,
       });
       setAdjustmentItems(res.items);
+      setLoadErrors((prev) => ({ ...prev, adjustments: null }));
       setAdjustmentTotal(res.total);
       setAdjustmentsUnavailable(false);
     } catch (err: any) {
@@ -1759,7 +1769,8 @@ export default function UsageHistory() {
       if (detail.includes('unit_adjustment_logs') || detail.includes('does not exist') || detail.includes('undefinedtable')) {
         setAdjustmentsUnavailable(true);
       } else {
-        showErrorToast(err, "Couldn't load adjustments", { id: 'usage-adjustments' });
+        setLoadErrors((prev) => ({ ...prev, adjustments: err }));
+      showErrorToast(err, "Couldn't load adjustments", { id: 'usage-adjustments' });
       }
     } finally {
       setIsLoadingAdjustments(false);
@@ -2297,7 +2308,9 @@ export default function UsageHistory() {
         </div>
 
         <div>
-          {activeTab === 'feature' && (
+          {activeTab === 'feature' && (loadErrors.consumption && !consumptionItems.length && !isLoadingConsumption ? (
+            <LoadErrorState what="usage records" error={loadErrors.consumption} onRetry={() => { void loadConsumption(featurePage); }} />
+          ) : (
             <FeatureWiseTab
               items={consumptionItems}
               total={consumptionTotal}
@@ -2307,8 +2320,10 @@ export default function UsageHistory() {
               onPageSizeChange={setPageSize}
               isLoading={isLoadingConsumption}
             />
-          )}
-          {activeTab === 'user' && (
+          ))}
+          {activeTab === 'user' && (loadErrors.users && !usersUsage && !isLoadingUsers ? (
+            <LoadErrorState what="user usage" error={loadErrors.users} onRetry={() => { void loadUsersUsage(); }} />
+          ) : (
             <UserWiseTab
               data={shownUsersUsage}
               page={userPage}
@@ -2322,8 +2337,10 @@ export default function UsageHistory() {
                 usageTableRef.current?.scrollIntoView({ block: 'start' });
               }}
             />
-          )}
-          {activeTab === 'team' && (
+          ))}
+          {activeTab === 'team' && (loadErrors.teams && !teamsData && !isLoadingTeams ? (
+            <LoadErrorState what="team usage" error={loadErrors.teams} onRetry={() => { void loadTeams(); }} />
+          ) : (
             <TeamWiseTab
               teamsData={shownTeamsData}
               page={teamPage}
@@ -2336,8 +2353,10 @@ export default function UsageHistory() {
               isLoading={isLoadingTeams}
               searchQuery={listSearch.trim() || undefined}
             />
-          )}
-          {activeTab === 'refunds' && (
+          ))}
+          {activeTab === 'refunds' && (loadErrors.adjustments && !adjustmentItems.length && !isLoadingAdjustments ? (
+            <LoadErrorState what="balance changes" error={loadErrors.adjustments} onRetry={() => { void loadAdjustments(refundsPage); }} />
+          ) : (
             <RefundsTab
               items={adjustmentItems}
               total={adjustmentTotal}
@@ -2348,7 +2367,7 @@ export default function UsageHistory() {
               isLoading={isLoadingAdjustments}
               unavailable={adjustmentsUnavailable}
             />
-          )}
+          ))}
         </div>
       </div>
 

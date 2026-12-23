@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Cookie, Mail, SlidersHorizontal, Settings2 } from "lucide-react";
 import { Cta } from "@/components/marketing/Cta";
 import { LegalPage, type LegalSection } from "@/components/marketing/LegalPage";
@@ -25,6 +26,8 @@ const SECTIONS: LegalSection[] = [
     body: "If you have any questions about this Cookies Policy, please contact us at privacy@talent72.ai.",
   },
 ];
+
+export const metadata: Metadata = { title: "Cookies Policy" };
 
 export default function CookiesPage() {
   return (
