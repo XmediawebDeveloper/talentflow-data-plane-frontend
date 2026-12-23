@@ -1971,7 +1971,9 @@ export default function AuditTrailPage() {
         const hasUnits = !!(log.units_consumed && log.units_consumed > 0);
         const hasBalance = balanceBefore != null;
         const hasRecord = !!log.record || (!!log.entity_id && log.display_details === undefined);
-        const hasSession = !!(log.session_start_time || log.error_origin || log.module_type);
+        const hasErrorOrigin = !!log.error_origin && log.error_origin !== 'NONE';
+        const hasSession = !!(log.session_start_time || log.interruption_time || log.session_end_time
+          || log.total_session_duration != null || hasErrorOrigin || log.error_code || log.refund_flag === 'YES');
         const fallbackDetails = log.display_details === undefined && log.details
           ? Object.entries(log.details).filter(([k, v]) => {
               const HIDDEN_KEYS = ['units_consumed_actual', 'balance_before', 'balance_after', 'units_deducted', 'pii_compliant'];
@@ -1982,7 +1984,6 @@ export default function AuditTrailPage() {
             })
           : [];
         const eventCount = (log.display_details?.length ?? 0) || fallbackDetails.length;
-        const hasTechnical = (log.technical_details?.length ?? 0) > 0 || !!log.user_agent;
         const hasAi = isLoadingAiAudit || !!aiAuditData;
         const logKey = relatedKey(log);
         const relatedLoading = !!logKey && related?.key !== logKey;
@@ -2002,7 +2003,6 @@ export default function AuditTrailPage() {
           eventCount > 0 && 'event',
           hasSession && 'session',
           hasAi && 'ai',
-          hasTechnical && 'technical',
           hasRelated && 'related',
         ].filter(Boolean) as string[];
 
@@ -2194,9 +2194,6 @@ export default function AuditTrailPage() {
             {hasSession && (
               <PanelSection id="session" title="Session Details" icon={Clock} tone={log.error_origin && log.error_origin !== 'NONE' ? 'danger' : 'default'}>
                 <PanelRows>
-                  {log.module_type && (
-                    <PanelRow label="Module">{MODULE_TYPE_LABELS[log.module_type] || log.module_type}</PanelRow>
-                  )}
                   {log.session_start_time && <PanelRow label="Session Start">{formatDate(log.session_start_time)}</PanelRow>}
                   {log.interruption_time && (
                     <PanelRow label="Interruption"><span className="text-destructive">{formatDate(log.interruption_time)}</span></PanelRow>
@@ -2205,11 +2202,13 @@ export default function AuditTrailPage() {
                   {log.total_session_duration != null && (
                     <PanelRow label="Duration">{formatSessionDuration(log.total_session_duration)}</PanelRow>
                   )}
-                  <PanelRow label="Error Origin">
-                    <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${ERROR_ORIGIN_COLORS[log.error_origin]}`}>
-                      {ERROR_ORIGIN_LABELS[log.error_origin]}
-                    </span>
-                  </PanelRow>
+                  {hasErrorOrigin && (
+                    <PanelRow label="Error Origin">
+                      <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${ERROR_ORIGIN_COLORS[log.error_origin]}`}>
+                        {ERROR_ORIGIN_LABELS[log.error_origin]}
+                      </span>
+                    </PanelRow>
+                  )}
                   {log.error_code && (
                     <PanelRow label="Error Code">
                       <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${ERROR_CODE_COLORS[log.error_code] || 'bg-gray-50 text-gray-600'}`}>
@@ -2217,11 +2216,11 @@ export default function AuditTrailPage() {
                       </span>
                     </PanelRow>
                   )}
-                  <PanelRow label="Refund">
-                    {log.refund_flag === 'YES' ? (
+                  {log.refund_flag === 'YES' && (
+                    <PanelRow label="Refund">
                       <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-semibold ${REFUND_FLAG_COLORS.YES}`}>Refunded</span>
-                    ) : '—'}
-                  </PanelRow>
+                    </PanelRow>
+                  )}
                   {log.error_origin !== 'NONE' && (log.units_consumed ?? 0) > 0 && (
                     <PanelRow label="Billing Impact">{getBillingImpact(log.error_origin).description}</PanelRow>
                   )}
@@ -2274,17 +2273,6 @@ export default function AuditTrailPage() {
               </PanelSection>
             )}
 
-            {/* Raw IDs and the browser string, for support */}
-            {hasTechnical && (
-              <PanelSection id="technical" title="Technical Details" icon={Cpu}>
-                <PanelRows>
-                  {(log.technical_details || []).map((row, i) => (
-                    <PanelRow key={`${row.label}-${i}`} label={row.label} mono copy={String(row.value ?? '')}>{row.value}</PanelRow>
-                  ))}
-                  {log.user_agent && <PanelRow label="User Agent" mono copy={log.user_agent}>{log.user_agent}</PanelRow>}
-                </PanelRows>
-              </PanelSection>
-            )}
             {/* Same attempt / session / record: the story around this event */}
             {hasRelated && (
               <PanelSection

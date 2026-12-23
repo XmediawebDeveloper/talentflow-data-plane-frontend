@@ -79,7 +79,7 @@ import { useIsMobile } from '@/components/ui/use-mobile';
 import { IllustratedEmptyState, IconTileIllustration } from '@/components/ui/illustrated-empty-state';
 import { getPermissionLabel } from '@/lib/constants/permissionCategories';
 import RoleEditorModal, { roleCodes } from '@/components/roles/access/RoleEditorModal';
-import { AccessInline, AccessLegend } from '@/components/roles/access/AccessDots';
+import { AccessByLevel } from '@/components/roles/access/AccessDots';
 import { copyBlockedReason } from '@/lib/permissions/moduleLevels';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
@@ -923,7 +923,7 @@ export default function UserManagement() {
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="min-w-0">
         <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">Access (from role)</div>
-        {renderUserAccess(user, 99)}
+        {renderUserAccess(user)}
       </div>
       <div className="min-w-0">
         <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">Created</div>
@@ -1914,10 +1914,10 @@ export default function UserManagement() {
     }
   };
 
-  // Read-only access line for a user's role (users table + phone cards).
-  const renderUserAccess = (user: ApiUser, max = 3) => {
+  // Read-only access by level for a user's role (opened table row + phone cards).
+  const renderUserAccess = (user: ApiUser) => {
     const role = roleOfUser(user);
-    if (role) return <AccessInline codes={codesOfRole(role)} max={max} />;
+    if (role) return <AccessByLevel codes={codesOfRole(role)} />;
     if ((user.role || '').toLowerCase() === 'tenant_admin') {
       return <span className="text-xs text-gray-500 dark:text-slate-400">Access to everything (account owner)</span>;
     }
@@ -2474,10 +2474,6 @@ export default function UserManagement() {
               >
                 <span className="hidden sm:inline">Export</span>
               </Button>
-              {/* Key for the Access (from role) dots — below lg it sits on its own line. */}
-              <div className="hidden lg:block">
-                <AccessLegend />
-              </div>
               {/* Visible only while a column is sorted; restores the server order. Hidden on
                   phones, where the table headings (and so the sort) aren't shown. */}
               <ClearSortChip
@@ -2526,11 +2522,6 @@ export default function UserManagement() {
             <button type="button" onClick={clearUserFilters} className="text-xs font-semibold text-brand-blue hover:underline">
               Clear all
             </button>
-          </div>
-        )}
-        {pageView === 'list' && (
-          <div className="mt-2 lg:hidden">
-            <AccessLegend />
           </div>
         )}
       </div>
