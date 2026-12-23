@@ -3,6 +3,7 @@
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { InviteSourceValue, assessmentInviteSource, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import { Plus, Clock, Calendar, Users, CheckCircle, FileText, ArrowDown, ArrowRight, FileCheck, MoreVertical, Play, Eye, Edit2, BarChart, Mail, Trash2, Copy, Archive, ArchiveRestore, Download, Link2, Share2, PauseCircle, Monitor, Brain, Code, ClipboardList, Globe, Pencil, Shield, Video, X, Info, CheckCircle2, Check, MonitorOff, Clipboard, Lock, TrendingUp, Loader2, ClipboardCheck, ChevronRight, ListFilter, FilterX, FileDown, FileSpreadsheet, CheckSquare, Square, FileSearch } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { Fragment, useState, useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
@@ -940,6 +941,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   // of components that need to re-evaluate based on the ref.
   const [revokedTick, setRevokedTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  /* Why the last list read failed; the list shows it instead of "no assessments". */
+  const [assessmentsLoadError, setAssessmentsLoadError] = useState<unknown>(null);
   /* Bumped by every `loadAssessmentsPage` run, so a slower earlier run (the
      tab the recruiter just left, say) is dropped when it lands instead of
      replacing the newer list, and only the latest run clears `isLoading`. */
@@ -3226,6 +3229,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
     if (cached) {
       setApiAssessments(cached.rows);
+      setAssessmentsLoadError(null);
       setIsLoading(false);
       if (Date.now() - cached.at < ASSESSMENTS_FRESH_MS) return;
     } else {
@@ -3259,6 +3263,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         assessmentsCacheRef.current.set(cacheKey, { rows: collected, at: Date.now() });
         writeListSnapshot('assessments:page-cache', Array.from(assessmentsCacheRef.current.entries()));
         setApiAssessments(collected);
+        setAssessmentsLoadError(null);
         /* The count of everything that matched, before the browser-side
            filters and the version collapse narrow it further. What the footer
            actually counts is `assessmentResultCount`, derived below from the
@@ -3279,6 +3284,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         retry: () => loadAssessmentsPage(page, 'reload'),
       });
       setApiAssessments([]);
+      setAssessmentsLoadError(error);
     } finally {
       if (!isStale()) setIsLoading(false);
     }
@@ -11153,6 +11159,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   </div>
                 ))}
               </div>
+            ) : (serverTotalJobs ? totalJobsPaged.error && totalJobsPaged.items.length === 0 : assessmentsLoadError && filteredAssessments.length === 0) ? (
+              <LoadErrorState
+                what="assessments"
+                error={serverTotalJobs ? totalJobsPaged.error : assessmentsLoadError}
+                onRetry={serverTotalJobs ? totalJobsPaged.refresh : () => { void loadAssessmentsPage(assessmentCurrentPage, 'reload'); }}
+                retrying={serverTotalJobs && totalJobsPaged.refreshing}
+              />
             ) : (serverTotalJobs ? totalJobsPaged.total === 0 : filteredAssessments.length === 0) ? (() => {
               /* One shared ListEmptyState for both zeros this list can reach.
                  It picks the flavour itself from `isNarrowed`: a search or

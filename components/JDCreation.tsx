@@ -4275,6 +4275,8 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   // JD06: Autosave state
   const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [, setLastAutosaveTime] = useState<Date | null>(null);
+  // The text the last autosave stored: "Saved" shows only while it is what's on screen.
+  const [autosavedKey, setAutosavedKey] = useState<string | null>(null);
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   // What the BROWSER's "Leave site? Changes you made may not be saved" prompt
@@ -5279,6 +5281,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         }
 
         setAutosaveStatus('saved');
+        setAutosavedKey(jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD));
         setLastAutosaveTime(new Date());
         // The text this autosave sent is now the saved state (typing during
         // the request leaves the current key different → still prompts).
@@ -5289,17 +5292,12 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         // it did, dismissing the "Unsaved Changes" dialog with X and then
         // trying to leave again a couple of seconds later would silently skip
         // the dialog instead of asking again.
-
-        // Reset status after 3 seconds
-        setTimeout(() => {
-          setAutosaveStatus('idle');
-        }, 3000);
       } catch (error) {
         console.error('[JD06] Autosave failed:', error);
         setAutosaveStatus('error');
         // Reset error status after 5 seconds
         setTimeout(() => {
-          setAutosaveStatus('idle');
+          setAutosaveStatus((s) => (s === 'error' ? 'idle' : s));
         }, 5000);
       }
     }, 2000); // 2 second debounce
@@ -5315,7 +5313,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
   const step2ArmBaselineRef = useRef(false);
   const step2UnsavedRef = useRef(false);
   const step2FlushRef = useRef<(() => Promise<void>) | null>(null);
-  const [step2AutosaveStatus, setStep2AutosaveStatus] = useState<'idle' | 'saving' | 'error'>('idle');
+  const [step2AutosaveStatus, setStep2AutosaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   useEffect(() => {
     if (step !== 'extract') return;
     const exp = resolvePersistedExperiencePayload(extractedData.experience);
@@ -5362,6 +5360,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
       return;
     }
     step2UnsavedRef.current = true;
+    setStep2AutosaveStatus((s) => (s === 'saved' ? 'idle' : s));
     const expInvalid = exp.experienceMin != null && exp.experienceMax != null && exp.experienceMin > exp.experienceMax;
     if (!editingId || isPublished || discardedRef.current || showUnsavedDialog || isRegenerating
       || expInvalid || validateSalaryRange(extractedData.salaryFrom || '', extractedData.salaryTo || '')) {
@@ -5377,7 +5376,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
         await jdService.update(jdId, payload);
         step2BaselineKeyRef.current = key;
         step2UnsavedRef.current = false;
-        setStep2AutosaveStatus('idle');
+        setStep2AutosaveStatus('saved');
       } catch (error) {
         console.error('[JD] Step 2 autosave failed:', error);
         setStep2AutosaveStatus('error');
@@ -9507,11 +9506,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <div className="flex items-center justify-between mb-4 sm:mb-6">
                     <h2 className="tf-row-title sm:text-base">Job Details</h2>
                     {/* JD06: Autosave status indicator for AI mode */}
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex items-center gap-2 text-sm" role="status">
                       {autosaveStatus === 'saving' && (
                         <span className="flex items-center gap-1.5 text-gray-500 dark:text-slate-500">
                           <Loader2 className="w-4 h-4 animate-spin" />
                           Saving...
+                        </span>
+                      )}
+                      {autosaveStatus === 'saved' && autosavedKey === jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD) && (
+                        <span className="flex items-center gap-1.5 text-success-strong">
+                          <CheckCircle className="w-4 h-4" aria-hidden="true" />
+                          Saved
                         </span>
                       )}
                       {autosaveStatus === 'error' && (
@@ -9677,11 +9682,17 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
                   <div className="flex items-center justify-between mb-4 sm:mb-6">
                     <h2 className="tf-row-title sm:text-base">Job Details</h2>
                     {/* JD06: Autosave status indicator */}
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex items-center gap-2 text-sm" role="status">
                       {autosaveStatus === 'saving' && (
                         <span className="flex items-center gap-1.5 text-gray-500 dark:text-slate-500">
                           <Loader2 className="w-4 h-4 animate-spin" />
                           Saving...
+                        </span>
+                      )}
+                      {autosaveStatus === 'saved' && autosavedKey === jdContentKey(jobTitle, aiPrompt, manualJD, generatedJD) && (
+                        <span className="flex items-center gap-1.5 text-success-strong">
+                          <CheckCircle className="w-4 h-4" aria-hidden="true" />
+                          Saved
                         </span>
                       )}
                       {autosaveStatus === 'error' && (
@@ -11755,9 +11766,11 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
               </div>
               <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
               {step2AutosaveStatus !== 'idle' && (
-                <span className={`flex items-center justify-center gap-1.5 text-sm ${step2AutosaveStatus === 'error' ? 'text-destructive' : 'text-gray-500 dark:text-slate-500'}`} role="status">
+                <span className={`flex items-center justify-center gap-1.5 text-sm ${step2AutosaveStatus === 'error' ? 'text-destructive' : step2AutosaveStatus === 'saved' ? 'text-success-strong' : 'text-gray-500 dark:text-slate-500'}`} role="status">
                   {step2AutosaveStatus === 'saving'
                     ? <><Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />Saving...</>
+                    : step2AutosaveStatus === 'saved'
+                    ? <><CheckCircle className="w-4 h-4" aria-hidden="true" />Saved</>
                     : <><CloudOff className="w-4 h-4" aria-hidden="true" />Save failed</>}
                 </span>
               )}

@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { Cta } from "@/components/marketing/Cta";
 import { DISPLAY } from "@/components/marketing/fonts";
 import { FaqCategories } from "@/components/marketing/faq/FaqCategories";
 import { FaqHeroStage } from "@/components/marketing/faq/FaqHeroStage";
 import { SECTION, SHELL } from "@/components/marketing/layout";
 import { MarketingPage, PageHero } from "@/components/marketing/PageShell";
+
+export const metadata: Metadata = { title: "FAQ" };
 
 export default function FAQPage() {
   return (

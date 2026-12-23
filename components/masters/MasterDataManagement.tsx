@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Download, Plus, Edit2, Trash2, X, Check, Power, PowerOff, Info, Clock, GraduationCap, Factory, Sparkles, ArrowUpRight, Loader2, MoreVertical, ArrowUpDown } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -258,6 +259,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   );
   const itemLabel = type === 'industry' ? 'types' : 'levels';
 
+  const [loadError, setLoadError] = useState<unknown>(null);
   const fetchData = async () => {
     setLoading(true);
     masterDataService.getUsage(type).then(setUsageCounts).catch(() => setUsageCounts(null));
@@ -272,7 +274,9 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
         const response = await masterDataService.listIndustryTypes(true);
         setItems(response.items);
       }
+      setLoadError(null);
     } catch (error) {
+      setLoadError(error);
       console.error('Failed to fetch data:', error);
       toast.error({ title: 'Failed to load data', description: 'Please try again.' });
     } finally {
@@ -775,6 +779,8 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
             <h3 className="tf-section-title">No matching {config.title.toLowerCase()}</h3>
             <p className="mt-1 tf-body-muted">Try a different search or clear the filters.</p>
           </div>
+        ) : loadError && items.length === 0 ? (
+          <LoadErrorState what={config.title.toLowerCase()} error={loadError} onRetry={() => { void fetchData(); }} />
         ) : items.length === 0 ? (
           <div className="p-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-blue/10 ring-1 ring-brand-blue/15">

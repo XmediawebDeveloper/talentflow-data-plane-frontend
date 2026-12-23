@@ -1,6 +1,7 @@
 'use client';
 
 import { X, Database, FolderOpen, Search, Loader2, ClipboardList, Upload, ChevronDown, ChevronRight, FolderInput, Download, Archive, ArchiveRestore, Trash2 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { SelectAllMenu } from '@/components/ui/select-all-menu';
 import { RESUME_TAB_LABEL } from '@/lib/constants/resumePools';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
@@ -232,6 +233,7 @@ export default function SelectSourceModal({
     unitsBack?.tab ?? (hasMyResumesScoreAccess ? 'my-resumes' : (hasInternalDBAccess ? 'internal-db' : 'my-resumes'))
   );
   const [resumes, setResumes] = useState<Resume[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
   /* Every row either tab has loaded, by id. The selection is kept across the
      My Resumes / Shared Database tabs, so ticked resumes are read from here
      rather than from the list currently on screen. A stable Map (never
@@ -437,6 +439,7 @@ export default function SelectSourceModal({
       const items = [resumeResponse, ...rest].flatMap(r => r.items || []);
       items.forEach(r => rowTabs.set(r.id, tab));
       setResumes(items);
+      setLoadError(null);
 
       /* The list we just loaded is the freshest count this tab has. */
       const loadedTotal = resumeResponse.total ?? (resumeResponse.items || []).length;
@@ -462,6 +465,7 @@ export default function SelectSourceModal({
     } catch (error) {
       if (stale()) return;
       console.error('Failed to fetch resumes:', error);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load resumes", { id: 'select-source-load', retry: fetchData });
       setResumes([]);
       setFoldersLoaded(true);
@@ -1942,7 +1946,9 @@ export default function SelectSourceModal({
                   containerClassName="flex flex-col md:flex-1 md:min-h-0"
                   tableShellClassName="tf-table-shell--fill flex-1 min-h-0"
                   emptyState={
-                    activeTab === 'my-resumes'
+                    loadError ? (
+                      <LoadErrorState what="resumes" error={loadError} onRetry={() => { void fetchData(); }} />
+                    ) : activeTab === 'my-resumes'
                       /* Same call the My Resumes page makes: its illustrated
                          empty state for a genuinely empty folder, and the
                          table's own "no matches" copy while a search is

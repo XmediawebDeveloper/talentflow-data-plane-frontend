@@ -1,6 +1,7 @@
 'use client';
 
 import { Users, Mail, Play, Check, CheckCircle, Clock, Eye, TrendingUp, RefreshCw, Loader2, Ban, Send, FileText, Undo2 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -207,6 +208,8 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
   };
   const [isLoading, setIsLoading] = useState(true);
   const [invitations, setInvitations] = useState<any[]>([]);
+  // Why the last read failed; shown when there are no rows to keep.
+  const [loadError, setLoadError] = useState<unknown>(null);
   /* Every assessment the tracker loaded (the opened scope + its job's other versions). */
   const [loadedAssessments, setLoadedAssessments] = useState<{ version?: number; jd_version?: number }[]>([]);
   const [, setStats] = useState({
@@ -446,10 +449,12 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
       };
 
       setInvitations(allInvitations);
+      setLoadError(null);
       setStats(newStats);
       setLoadedAt(Date.now());
     } catch (error) {
       console.error('Failed to load invitations:', error);
+      setLoadError(error);
       if (!silent) {
         showErrorToast(error, "Couldn't load invitations", {
           id: 'track-invites-load',
@@ -1072,6 +1077,10 @@ export default function TrackInvitesModal({ isOpen, onClose, jdId, jdTitle, jdSh
                reserves the space; this occupies it, so the swap to the table
                happens inside a box that does not change size. */
             <TrackerTableSkeleton />
+          ) : loadError && invitations.length === 0 ? (
+            <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>
+              <LoadErrorState what="invitations" error={loadError} onRetry={() => { void loadInvitations(); }} />
+            </div>
           ) : visibleInvitations.length === 0 ? (
             <div className={`${TRACKER_DIALOG_PLACEHOLDER_CLASS} text-gray-500 dark:text-slate-500`}>
               <Users className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-3 text-gray-300" />

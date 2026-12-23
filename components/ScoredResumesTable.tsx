@@ -38,7 +38,7 @@ import { MobileRecordCard, MobileStatChip, type MobileStatTone } from '@/compone
 import SkillsList from '@/components/ui/SkillsList';
 import VersionEyeBadge from '@/components/ui/version-eye-badge';
 import FilterSelect from '@/components/ui/filter-select';
-import { ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
+import { ArchivedResumesNote, ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
@@ -1512,6 +1512,9 @@ Best regards`);
   // ticked rows minus any "Resume deleted" one — its score was erased, so
   // there is no scorecard, export row or candidate left to invite.
   const bulkRows = useMemo(() => effectiveSelectedRows.filter((r) => !r.resumeDeleted), [effectiveSelectedRows]);
+  /** `bulkRows` minus archived resumes — the ones an invite can go to. */
+  const activeBulkRows = useMemo(() => bulkRows.filter((r) => !r.isArchived), [bulkRows]);
+  const archivedBulkCount = bulkRows.length - activeBulkRows.length;
 
   /** A row's JD status: the host's lookup when it has one (rows spanning several
    *  versions), else `jobStatus` — which only speaks for this table's own host
@@ -2635,20 +2638,20 @@ Best regards`);
         // permission reason with why — same as Job Details' JobActionLock,
         // for the one host job this table itself knows the status of.
         const selectionJobLock = resolveSelectionJobLock(selectionJobs);
-        // Same rule as a single row's Invite — an archived resume anywhere in
-        // the selection blocks the whole batch rather than silently dropping it.
-        const selectionArchivedCount = bulkRows.filter((r) => r.isArchived).length;
+        // Archived resumes are left out of both invites (the menu's header says
+        // how many); those lock only when every selected resume is archived.
+        const onlyArchived = bulkRows.length > 0 && activeBulkRows.length === 0;
         // Only deleted resumes ticked: nobody left to invite.
         const onlyDeleted = bulkRows.length === 0;
         // Candidates from two or more jobs (e.g. Select all on the cross-job
         // list): both invites go to one job, so they stay greyed with why.
         const multiJob = selectionJobs.length > 1;
-        const baseAssessmentAllowed = canCreateAssessments && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const baseAssessmentAllowed = canCreateAssessments && !selectionJobLock && !onlyArchived && !onlyDeleted;
         const assessmentAllowed = baseAssessmentAllowed && !multiJob;
-        const assessmentReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseAssessmentAllowed ? MULTI_JOB_INVITE_MESSAGE.assessment : assessmentDeniedReason));
-        const baseInterviewAllowed = mayInviteAIInterview && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const assessmentReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : onlyArchived ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseAssessmentAllowed ? MULTI_JOB_INVITE_MESSAGE.assessment : assessmentDeniedReason));
+        const baseInterviewAllowed = mayInviteAIInterview && !selectionJobLock && !onlyArchived && !onlyDeleted;
         const interviewAllowed = baseInterviewAllowed && !multiJob;
-        const interviewReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseInterviewAllowed ? MULTI_JOB_INVITE_MESSAGE.interview : aiInterviewDeniedReason));
+        const interviewReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : onlyArchived ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseInterviewAllowed ? MULTI_JOB_INVITE_MESSAGE.interview : aiInterviewDeniedReason));
         return (
           <>
             {/* Always offered (permission aside): THE invite popup with the ticked
@@ -2667,7 +2670,7 @@ Best regards`);
                   e.preventDefault();
                   return;
                 }
-                openRowsInvite('assessment', bulkRows, true);
+                openRowsInvite('assessment', activeBulkRows, true);
               },
             })}
             {renderInviteTargetItems({
@@ -2682,7 +2685,7 @@ Best regards`);
                   e.preventDefault();
                   return;
                 }
-                openRowsInvite('interview', bulkRows, true);
+                openRowsInvite('interview', activeBulkRows, true);
               },
             })}
           </>
@@ -2720,6 +2723,7 @@ Best regards`);
           {isGrouped
             ? `${new Set(effectiveSelectedRows.map(candidateGroupKey)).size.toLocaleString()} candidates (${effectiveSelectedRows.length.toLocaleString()} scores) selected`
             : `${effectiveSelectedRows.length.toLocaleString()} selected`}
+          <ArchivedResumesNote count={archivedBulkCount} cannot="invited" />
         </div>
         {/* Job Details (embedded): Create / Send Assessment, Create / Send AI
             Interview, Download All Scorecards, Export. Elsewhere Export and

@@ -4,6 +4,7 @@ import {
   Users, BarChart3, ChevronDown, ChevronRight,
   Download, FileText, Loader2, Search, Crown, Info, Clock, X,
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { createContext, useContext, useMemo, useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import teamService, {
   TeamUsageSummary,
@@ -568,6 +569,29 @@ function useTeamMembers(teamId: string, expanded: boolean, fromDate: string, toD
 type MemberSort = 'usage' | 'name' | 'recent';
 
 /** Search + sort over a team's members, and which one used the most. */
+/** One page of `rows`, and the props for its `<ListPagination>`. A new
+ *  `resetKey` (search, sort, range) starts again from page 1. */
+function usePagedRows<T>(rows: T[], resetKey: string) {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [pagedKey, setPagedKey] = useState(resetKey);
+  if (pagedKey !== resetKey) {
+    setPagedKey(resetKey);
+    setPage(1);
+  }
+  const current = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
+  return {
+    pageRows: rows.slice((current - 1) * pageSize, current * pageSize),
+    paging: {
+      currentPage: current,
+      itemsPerPage: pageSize,
+      totalItems: rows.length,
+      onPageChange: setPage,
+      onItemsPerPageChange: setPageSize,
+    },
+  };
+}
+
 function useMemberView(members: TeamMemberUsage[] | null) {
   const measure = useContext(MeasureContext);
   const [query, setQuery] = useState('');
@@ -592,7 +616,8 @@ function useMemberView(members: TeamMemberUsage[] | null) {
       return memberTotalBy(b, measure) - memberTotalBy(a, measure) || byName;
     });
   }, [list, query, sort, measure]);
-  return { query, setQuery, sort, setSort, rows, topId, count: list.length };
+  const { pageRows, paging } = usePagedRows(rows, `${query}|${sort}`);
+  return { query, setQuery, sort, setSort, rows, pageRows, paging, topId, count: list.length };
 }
 type MemberView = ReturnType<typeof useMemberView>;
 
@@ -960,7 +985,7 @@ function TeamRow({
                       </tr>
                     </thead>
                     <tbody className="bg-white dark:bg-slate-900 divide-y divide-gray-50 dark:divide-slate-700/60">
-                      {view.rows.map(m => (
+                      {view.pageRows.map(m => (
                         <MemberRow key={m.user_id} member={m} teamId={team.team_id} fromDate={fromDate} toDate={toDate} isTop={m.user_id === view.topId} />
                       ))}
                       {view.rows.length === 0 && (
@@ -970,6 +995,7 @@ function TeamRow({
                       )}
                     </tbody>
                   </table>
+                  <ListPagination attached compact {...view.paging} itemLabel="members" />
                 </div>
               ) : (
                 <p className="px-6 py-4 tf-body-muted italic">
@@ -1180,11 +1206,12 @@ function MobileTeamCard({
             <>
               <MemberListControls view={view} className="mb-2" />
               <ul className="space-y-2">
-                {view.rows.map(m => (
+                {view.pageRows.map(m => (
                   <MobileMemberCard key={m.user_id} member={m} teamId={team.team_id} fromDate={fromDate} toDate={toDate} isTop={m.user_id === view.topId} />
                 ))}
               </ul>
               {view.rows.length === 0 && <p className="px-2 py-2 tf-hint italic">No members match “{view.query}”.</p>}
+              <ListPagination compact minimalOnMobile {...view.paging} itemLabel="members" />
             </>
           ) : (
             <p className="px-2 py-2 tf-hint italic">No members with usage in this period.</p>
@@ -1308,6 +1335,8 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
       })
     : [...visible].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
+  const { pageRows, paging } = usePagedRows(sorted, `${q}|${sort.sortKey}|${sort.sortDir}|${fromDate}|${toDate}`);
+
   const shell = 'tf-card overflow-hidden';
   const TH = 'px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-slate-300';
   const teamsText = (r: MemberUsageRow) => r.teams.join(', ');
@@ -1340,7 +1369,7 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
             </ul>
           ) : sorted.length === 0 ? empty : (
             <div className="tf-record-list p-3 max-lg:p-0">
-              {sorted.map((r) => (
+              {pageRows.map((r) => (
                 <MobileRecordCard
                   key={r.id}
                   title={
@@ -1368,7 +1397,8 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
           )}
         </div>
       ) : (
-        <div className={`${shell} tf-table-shell overflow-x-auto`}>
+        <div className={shell}>
+          <div className="tf-table-shell overflow-x-auto">
           <table className="w-full min-w-[900px]">
             <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
               <tr>
@@ -1400,7 +1430,7 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
               ) : sorted.length === 0 ? (
                 <tr><td colSpan={8} className="p-0">{empty}</td></tr>
               ) : (
-                sorted.map((r) => (
+                pageRows.map((r) => (
                   <tr key={r.id} className="hover:bg-brand-blue/[0.03]">
                     <td className="tf-td">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -1428,8 +1458,11 @@ function MembersUsageView({ teams, fromDate, toDate, isBilling, query, isMobile,
               )}
             </tbody>
           </table>
+          </div>
+          {!loading && <ListPagination attached {...paging} itemLabel="members" />}
         </div>
       )}
+      {isMobile && !loading && <ListPagination minimalOnMobile {...paging} itemLabel="members" />}
       {!loading && rows.length > 0 && (
         <p className="mt-2 tf-meta">
           {q ? `${visible.length} of ${rows.length}` : rows.length} {rows.length === 1 ? 'member' : 'members'}
@@ -1564,6 +1597,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Why the last read failed; shown instead of "No team usage data".
+  const [loadError, setLoadError] = useState<unknown>(null);
   const fetchTeams = useCallback(async () => {
     const seq = ++fetchSeq.current;
     setLoading(true);
@@ -1576,32 +1611,18 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
         : await teamService.getMyTeamsUsage(fromDate, toDate, period);
       if (seq !== fetchSeq.current) return;
       setTeams(res.teams ?? []);
-    } catch {
+      setLoadError(null);
+    } catch (error) {
       if (seq !== fetchSeq.current) return;
       toast.error({ title: 'Failed to load team usage', description: 'Please refresh and try again.' });
       setTeams([]);
+      setLoadError(error);
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
   }, [fromDate, toDate, isTenantAdmin, isBilling]);
 
   useEffect(() => { fetchTeams(); }, [fetchTeams]);
-
-  // Opened from Analytics with a team: clear this tab's filters, expand that
-  // team once the list has loaded, and bring it into view.
-  useEffect(() => {
-    if (!focusTeamId || loading) return;
-    if (teams.some((t) => t.team_id === focusTeamId)) {
-      setTeamQuery('');
-      setUsageView('teams');
-      if (isTenantAdmin) setExpandedTeamId(focusTeamId);
-      requestAnimationFrame(() =>
-        document.getElementById(`team-usage-${focusTeamId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
-      );
-    }
-    onFocusHandled?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusTeamId, loading, teams]);
 
   const teamSort = useTableSort<'name' | 'RS' | 'AS' | 'AIU' | 'RU' | 'total'>({
     descFirst: ['RS', 'AS', 'AIU', 'RU', 'total'],
@@ -1620,6 +1641,29 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
     RU: (t) => teamValue(t, 'RU', measure),
     total: (t) => teamTotalBy(t, measure),
   });
+
+  const { pageRows: pageTeams, paging: teamPaging } = usePagedRows(
+    sortedTeams,
+    `${teamQuery}|${teamSort.sortKey}|${teamSort.sortDir}|${fromDate}|${toDate}`,
+  );
+
+  // Opened from Analytics with a team: clear this tab's filters, expand that
+  // team once the list has loaded, and bring it into view.
+  useEffect(() => {
+    if (!focusTeamId || loading) return;
+    if (teams.some((t) => t.team_id === focusTeamId)) {
+      setTeamQuery('');
+      setUsageView('teams');
+      // The page that team is on (this tab opens unsorted, in the order loaded).
+      teamPaging.onPageChange(Math.floor(teams.findIndex((t) => t.team_id === focusTeamId) / teamPaging.itemsPerPage) + 1);
+      if (isTenantAdmin) setExpandedTeamId(focusTeamId);
+      requestAnimationFrame(() =>
+        document.getElementById(`team-usage-${focusTeamId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+      );
+    }
+    onFocusHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusTeamId, loading, teams]);
 
   const sumBy = (list: TeamUsageSummary[], k: UnitKey | 'total') =>
     list.reduce((sum, t) => sum + (k === 'total' ? teamTotalBy(t, measure) : teamValue(t, k, measure)), 0);
@@ -1774,11 +1818,12 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
           />
         </div>
         </div>
-        {/* Quick ranges, and next to them: totals come from team membership, so usage by users in no team is left out. */}
-        <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
-          <RangePresets activeId={activePresetId} onPick={applyPreset} presets={rangePresets} />
+        {/* Quick ranges on one line; the note (totals come from team membership, so usage by users in no
+            team is left out) fills the rest of it, or takes a full line of its own when it doesn't fit. */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          <RangePresets activeId={activePresetId} onPick={applyPreset} presets={rangePresets} className="max-w-full p-px" />
           {/* Same info note style as the Usage page. */}
-          <div className="flex items-start gap-2 self-start rounded-lg bg-brand-blue/[0.04] px-3 py-2 tf-meta ring-1 ring-brand-blue/10 dark:bg-slate-800/50 dark:ring-slate-700 lg:self-auto">
+          <div className="flex items-start gap-2 rounded-lg bg-brand-blue/[0.04] px-3 py-2 tf-meta ring-1 ring-inset ring-brand-blue/10 dark:bg-slate-800/50 dark:ring-slate-700 sm:flex-[1_1_37rem]">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-blue" />
             <span>
               Totals include <strong className="font-semibold text-gray-900 dark:text-slate-100">team members only</strong> — usage by users who aren’t in a team isn’t counted here.
@@ -1878,7 +1923,9 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
       {/* Phones: one card per team, members and their history open inline.
           Rendered instead of the table (not alongside it) so an expanded team
           fetches its members once. */}
-      {showMembers ? (
+      {showMembers && loadError ? (
+        <LoadErrorState what="team usage" error={loadError} onRetry={() => { void fetchTeams(); }} className="tf-card-soft" />
+      ) : showMembers ? (
         <MembersUsageView teams={teams} fromDate={fromDate} toDate={toDate} isBilling={isBilling} query={teamQuery} isMobile={isMobile} sort={memberSort} />
       ) : isMobile ? (
         // Once the cards show, no frame around them (the cards keep their own border).
@@ -1895,6 +1942,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                 </li>
               ))}
             </ul>
+          ) : loadError ? (
+            <LoadErrorState what="team usage" error={loadError} onRetry={() => { void fetchTeams(); }} />
           ) : teams.length === 0 ? (
             <div className={TABLE_EMPTY_PANEL_CLASS}>
               <IllustratedEmptyState
@@ -1909,7 +1958,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
             noMatchPanel
           ) : (
             <ul className="tf-record-list p-3 max-lg:p-0">
-              {sortedTeams.map(team => (
+              {pageTeams.map(team => (
                 <MobileTeamCard
                   key={team.team_id}
                   team={team}
@@ -1926,10 +1975,12 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
               ))}
             </ul>
           )}
+          {!loading && <ListPagination minimalOnMobile {...teamPaging} itemLabel="teams" />}
         </div>
       ) : (
       /* Outer team table — 7 cols (Team, 4 unit types, Total, % of total) */
-      <div className="tf-card overflow-hidden tf-table-shell">
+      <div className="tf-card overflow-hidden">
+        <div className="tf-table-shell">
         <table className="w-full">
           <thead className="bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-700">
             <tr>
@@ -1980,6 +2031,12 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                   </td>
                 </tr>
               ))
+            ) : loadError ? (
+              <tr>
+                <td colSpan={7} className="p-0">
+                  <LoadErrorState what="team usage" error={loadError} onRetry={() => { void fetchTeams(); }} />
+                </td>
+              </tr>
             ) : teams.length === 0 ? (
               <tr>
                 <td colSpan={7} className="p-0">
@@ -2001,7 +2058,7 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
                 <td colSpan={7} className="p-0">{noMatchPanel}</td>
               </tr>
             ) : (
-              sortedTeams.map(team => (
+              pageTeams.map(team => (
                 <TeamRow
                   key={team.team_id}
                   team={team}
@@ -2019,6 +2076,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
             )}
           </tbody>
         </table>
+        </div>
+        {!loading && <ListPagination attached {...teamPaging} itemLabel="teams" />}
       </div>
       )}
 

@@ -22,7 +22,8 @@ import {
 import AuthBrandPanel from './AuthBrandPanel';
 import { IconButton } from '@/components/ui/icon-button';
 import { safeReturnUrl } from '@/lib/utils/safeReturnUrl';
-import { isWellFormedEmail, EMAIL_FORMAT_ERROR } from '@/lib/utils/email';
+import { INVALID_CREDENTIALS_MESSAGE } from '@/lib/services/authService';
+import { isWellFormedEmail } from '@/lib/utils/email';
 
 interface LoginProps {
   onBackToPublic?: () => void;
@@ -232,10 +233,10 @@ export default function Login({ onBackToPublic }: LoginProps) {
       setError('Please enter your email and password.');
       return;
     }
-    // Check the email's format here, so a typo gets a plain message and no
+    // Check the email's format here, so a typo gets the same message and no
     // login request is sent.
     if (!isWellFormedEmail(emailValue)) {
-      setError(EMAIL_FORMAT_ERROR);
+      setError(INVALID_CREDENTIALS_MESSAGE);
       return;
     }
 
@@ -294,7 +295,7 @@ export default function Login({ onBackToPublic }: LoginProps) {
         setError('');
         setRestricted(true);
       } else {
-        setError(getAuthErrorMessage(err, 'Invalid email or password. Please check your credentials.'));
+        setError(getAuthErrorMessage(err, INVALID_CREDENTIALS_MESSAGE));
       }
     } finally {
       setIsLoading(false);

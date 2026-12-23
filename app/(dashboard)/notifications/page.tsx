@@ -19,6 +19,7 @@ import {
   X,
   ArrowUp,
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import notificationService, { Notification, NotificationListResponse } from '@/lib/services/notificationService';
 import { canOpenActionUrl } from '@/lib/navigation/routeAccess';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -100,6 +101,7 @@ export default function NotificationsPage() {
   const canOpen = (n: Notification) => canOpenActionUrl(n.action_url, { isTenantAdmin, hasPermission });
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
   /** Rows matching the current tab + category + search (drives pagination). */
   const [total, setTotal] = useState(0);
   /** Every notification (All tab, no filter) — null until such a response lands. */
@@ -203,6 +205,7 @@ export default function NotificationsPage() {
         return;
       }
       setNotifications(response.notifications);
+      setLoadError(null);
       setRangeStart(offset);
       setTotal(response.total);
       applyCounts(response);
@@ -218,6 +221,7 @@ export default function NotificationsPage() {
         console.warn('Could not refresh notifications:', error);
       } else {
         console.error('Error fetching notifications:', error);
+        setLoadError(error);
         showErrorToast(error, "Couldn't load notifications", {
           id: 'notifications-load',
           retry: () => setReloadKey((k) => k + 1),
@@ -674,6 +678,8 @@ export default function NotificationsPage() {
               </div>
             ))}
           </div>
+        ) : loadError && notifications.length === 0 ? (
+          <LoadErrorState what="notifications" error={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 sm:py-16 text-center px-4">
             <div className="w-14 h-14 sm:w-16 sm:h-16 mb-3 sm:mb-4 rounded-full bg-muted/50 border border-border flex items-center justify-center">

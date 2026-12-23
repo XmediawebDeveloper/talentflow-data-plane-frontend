@@ -7,6 +7,8 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useEffect, useState, Suspense, useRef } from 'react';
 import Header from '@/components/Header';
 import FeatureTour from '@/components/FeatureTour';
+import OfflineBanner from '@/components/OfflineBanner';
+import PageTitle from '@/components/PageTitle';
 import { SessionTimeoutProvider } from '@/components/SessionTimeoutProvider';
 import { toast } from 'sonner';
 import { scoringService } from '@/lib/services/scoringService';
@@ -461,7 +463,9 @@ export default function DashboardLayout({
             {/* First thing Tab reaches: jump past the header and banners
                 (a11y §14). Hidden until focused; out of the flex flow. */}
             <SkipLink />
+            <PageTitle />
             <div className="flex-1 flex flex-col overflow-hidden">
+              <OfflineBanner />
               <Header
                 user={user}
                 tenant={tenant}
