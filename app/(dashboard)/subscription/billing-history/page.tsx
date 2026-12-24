@@ -1,5 +1,7 @@
 'use client';
 
+import { InfoHint } from '@/components/help/InfoHint';
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Receipt, Download, AlertCircle, CheckCircle2, Clock, XCircle, CreditCard, RefreshCw, ExternalLink, FileText, Calendar, Sparkles, HelpCircle, RotateCcw } from 'lucide-react';
 import { CopyIcon } from '@/components/ui/copy-icon';
@@ -16,6 +18,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import ListPagination from '@/components/ListPagination';
 import { RowActions } from '@/components/subscription/RowActionsMenu';
 import BillingReports from '@/components/subscription/BillingReports';
+import PurchaseStatusPanel from '@/components/subscription/PurchaseStatusPanel';
 import BillingFilterBar, {
   BillingExportButton, BillingSortHeader, billingAriaSort, nextBillingSort, restoreBillingSort, sortBillingRows, sortTime, type BillingSort,
 } from '@/components/subscription/BillingFilterBar';
@@ -72,7 +75,9 @@ const isDateValue = (v: unknown): v is string => typeof v === 'string' && (v ===
 const isPositiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
 
 export default function BillingHistoryPage() {
-  const { user, tenant, isTenantAdmin, hasPermissionCode } = useAuth();
+  const { user, tenant, isTenantAdmin, hasPermission, hasPermissionCode } = useAuth();
+  // Retrying a paid purchase is a purchase (Upgrade Plan), as the server checks.
+  const canRetryPurchase = isTenantAdmin || hasPermission('canUpgradePlan');
   // Billing actions need Subscription & Billing Access (2026-11-10): the CSV is
   // an export (usage:export). View-only roles (Viewer) see it greyed.
   // (Add-on purchases and their Retry moved to the Add-on Purchases page.)
@@ -318,6 +323,7 @@ export default function BillingHistoryPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Billing History' }]} />
+        <PageHelp id="subscription-billing-history" summary="All your payments for plans and add-ons, with invoices to download." tips={["Status: Paid = done. Waiting to apply = payment received, units/plan are being added. Failed = contact support with your payment ID; our team will add the units or refund you. Refunded = money sent back.", "Retry applies a stuck purchase again. You are charged only once per purchase, so a retry never charges you twice.", "Invoices show GST split as CGST + SGST (same state) or IGST (other state)."]} guideArticle="subscription-billing" />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -390,6 +396,9 @@ export default function BillingHistoryPage() {
           </div>
         )}
 
+        {/* Purchases paid but not applied yet, failed, or refunded — with plain reasons and Retry where allowed */}
+        <PurchaseStatusPanel canRetry={canRetryPurchase} />
+
         {/* Stats Cards — clicking a card drills into the invoice list with the matching filter applied */}
         {stats && (
           <div className="tf-grid-4 mb-5">
@@ -403,7 +412,7 @@ export default function BillingHistoryPage() {
                   row wraps and the icon drops below instead. */}
               <div className="flex flex-wrap-reverse items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Total Paid</p>
+                  <p className="tf-eyebrow tracking-wider inline-flex items-center gap-1">Total Paid <InfoHint text="Sum of all invoices you have paid in the selected dates." /></p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums whitespace-nowrap text-gray-900 dark:text-slate-50">{formatAmount(stats.paid_amount)}</p>
                   <p className="mt-1 tf-meta">{stats.paid_count} paid of {stats.total_invoices} invoices</p>
                 </div>
@@ -435,7 +444,7 @@ export default function BillingHistoryPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Open / Pending</p>
+                  <p className="tf-eyebrow tracking-wider inline-flex items-center gap-1">Open / Pending <InfoHint text="Invoices not paid yet. Pay them on time: while one is past due, new plan and add-on purchases are blocked." /></p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-orange-deep">{stats.open_count}</p>
                   <p className="mt-1 tf-meta">{stats.open_amount > 0 ? `${formatAmount(stats.open_amount)} awaiting payment` : 'Awaiting payment'}</p>
                 </div>

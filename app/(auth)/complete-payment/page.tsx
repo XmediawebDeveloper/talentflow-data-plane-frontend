@@ -251,6 +251,7 @@ function CompletePaymentContent() {
           orderId: orderData.order_id,
           amount: orderData.amount,
           currency: orderData.currency,
+          breakdown: orderData.breakdown,
           planName: orderData.plan_name || planDetails.plan_name,
           userName: userInfo.user_email?.split('@')[0],
           userEmail: userInfo.user_email,

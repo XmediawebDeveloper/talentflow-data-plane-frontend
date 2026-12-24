@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import SettingsPageHeader, { SettingsIconTile } from '@/components/settings/SettingsPageHeader';
 import { Lock, Shield, Smartphone, Tablet, Monitor, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Info, AlertCircle, ArrowLeft, ArrowRight, RefreshCw, Mail } from 'lucide-react';
@@ -517,6 +518,7 @@ export default function SecurityPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Security Settings' }]} />
+        <PageHelp id="settings-security" summary="Protect your account: password, two-factor login, session timeout and signed-in devices." tips={["Turn on two-factor authentication: you will need a code from your phone app as well as your password.", "Sign out devices you don't recognise from Active Sessions, then change your password."]} guideArticle="security-settings" />
 
         <SettingsPageHeader
           className="mb-4 sm:mb-6"

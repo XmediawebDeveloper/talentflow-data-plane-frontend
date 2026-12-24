@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback } from 'react';
+import { confirmPriceBreakdown, type PriceBreakdownData } from '@/components/billing/PriceBreakdown';
 
 const RAZORPAY_KEY_ID = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || '';
 const RAZORPAY_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -23,6 +24,10 @@ interface CheckoutParams {
   userName?: string;
   userEmail?: string;
   userPhone?: string;
+  /** Server breakdown from create-order. When given, a confirm summary is shown
+   *  before Razorpay opens; Cancel rejects like closing the popup. */
+  breakdown?: PriceBreakdownData | null;
+  breakdownTitle?: string;
 }
 
 interface UseRazorpayReturn {
@@ -67,6 +72,19 @@ export function useRazorpay(): UseRazorpayReturn {
 
   const openCheckout = useCallback(
     async (params: CheckoutParams): Promise<RazorpayResponse> => {
+      // ─── PRICE SUMMARY (enhancement #8) ───
+      // Show the server's breakdown before the popup. Its total must be the
+      // amount Razorpay charges; if they disagree, show the charged amount.
+      if (params.breakdown) {
+        const bd = params.breakdown;
+        const charged = params.amount / 100;
+        const summary = Math.abs(Math.round(bd.total * 100) - params.amount) > 1
+          ? { ...bd, total: charged }
+          : bd;
+        const ok = await confirmPriceBreakdown(summary, params.breakdownTitle);
+        if (!ok) throw new Error('Payment cancelled by user');
+      }
+
       // ─── BYPASS MODE ───
       // Skip the Razorpay modal entirely and resolve with a synthetic
       // success response. Backend verify_payment_signature returns true

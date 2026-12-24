@@ -56,6 +56,8 @@ import JDDownloadFormatDialog from '@/components/jobs/JDDownloadFormatDialog';
 import { useBillingHref } from '@/lib/navigation/billingOrigin';
 import { LinkifiedText, NewTabLink } from '@/components/ui/linkified-text';
 import { LinkifiedTextarea } from '@/components/ui/linkified-textarea';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 type CreationMode = 'ai' | 'manual';
 type Step = 'create' | 'extract' | 'review';
@@ -9433,6 +9435,7 @@ export default function JDCreation({ onBack, selectedJob, onPublish, editingJD, 
           {breadcrumbItems && breadcrumbItems.length > 0 && (
             <PageBreadcrumb className="mb-4 sm:mb-5" items={breadcrumbItems} />
           )}
+          <PageHelp id="jdCreation" title={PAGE_HELP.jdCreation.title} tips={PAGE_HELP.jdCreation.tips} guideHref="/help?article=create-job-description" className="mb-4" />
 
           <div className="mb-4 sm:mb-6 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gradient-to-br from-slate-50 to-white dark:from-slate-900 dark:to-slate-900 px-3 py-3 sm:px-5 sm:py-4">
             {renderStepIndicator()}

@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { Link as LinkIcon, Plus, Settings, Trash2, Loader2, Sparkles } from 'lucide-react';
 import LoadErrorState from '@/components/ui/load-error-state';
 import { useState, useEffect } from 'react';
@@ -142,6 +143,7 @@ export default function IntegrationsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Integrations' }]} />
+        <PageHelp id="settings-integrations" summary="Connect Talent72 with other tools you use." />
 
         <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex items-start gap-3">

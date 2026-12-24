@@ -1,5 +1,7 @@
 'use client';
 
+import { InfoHint } from '@/components/help/InfoHint';
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AlertTriangle, Clock, CheckCircle2, XCircle, Loader2, AlertCircle, Download, ExternalLink, MessageSquare, RefreshCw, Shield, X, HelpCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -344,6 +346,7 @@ export default function DisputeHistoryPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Payment Disputes' }]} />
+        <PageHelp id="subscription-payment-disputes" summary="A read-only record of chargebacks and payment disputes raised against your account, and their status." tips={["Nothing is filed from this page. If you have a concern about a payment, contact support.", "For units used by a failed interview or assessment, use Unit Disputes instead."]} guideArticle="subscription-billing" />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -447,7 +450,7 @@ export default function DisputeHistoryPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Open Disputes</p>
+                  <p className="tf-eyebrow tracking-wider inline-flex items-center gap-1">Open Disputes <InfoHint text="Chargebacks still being decided by the bank or payment provider." /></p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-orange-deep">{stats.open_count}</p>
                   <p className="mt-1 tf-meta">Under review</p>
                 </div>

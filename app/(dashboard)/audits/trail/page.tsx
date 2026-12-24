@@ -78,6 +78,8 @@ import { IconButton } from '@/components/ui/icon-button';
 import { AuditLogSidePanel, PanelGrid, PanelSection, PanelRow, PanelRows } from '@/components/audit/AuditLogSidePanel';
 import { parseUserAgent } from '@/lib/utils/userAgent';
 import Link from 'next/link';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 
@@ -1314,6 +1316,7 @@ export default function AuditTrailPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Audit Trail' }]} />
+        <PageHelp id="auditTrail" title={PAGE_HELP.auditTrail.title} tips={PAGE_HELP.auditTrail.tips} className="mb-4" />
         <PageHeader
           className="tf-audit-trail-header"
           icon={<ScrollText className="h-5 w-5" />}

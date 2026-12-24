@@ -101,6 +101,9 @@ import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { UnitsNotice } from '@/components/ui/units';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 
 /* Shared row for both candidate tables' ⋮ Actions menu (Preview Resume /
    Score Resume / Invite Assessment / Invite AI Interview). */
@@ -4331,11 +4334,12 @@ export default function AITalentMatchPage({
         {/* The candidate roll-up is an in-page view on this same route, so the
             trail stays at the module level — no extra step is added. */}
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Talent Match' }]} />
+        <PageHelp id="talentMatch" title={PAGE_HELP.talentMatch.title} tips={PAGE_HELP.talentMatch.tips} guideHref="/help?article=ai-talent-match" className="mb-4" />
         <PageHeader
           // Same icon as the dashboard's AI Talent Match card.
           icon={<TalentMatchIcon className="h-5 w-5" />}
           title="AI Talent Match"
-          description="Review jobs with AI-matched candidates and their results"
+          description={<>Review jobs with AI-matched candidates and their results <InfoHint text={`${HELP_TEXT.talentMatchLabel} ${HELP_TEXT.talentMatchUnits}`} label="How AI Talent Match works" /></>}
           actions={
             <div className="flex w-full items-center gap-2 flex-wrap sm:w-auto sm:justify-end">
               {onBack && (

@@ -58,6 +58,8 @@ import ExportFormatModal, { type ExportFileFormat } from '@/components/ExportFor
 import { ISSUE_PILL_HINTS } from '@/components/audit/issueHints';
 import { exportRows } from '@/lib/utils/exportUtils';
 import { readActivityLogFilters } from '@/lib/utils/activityLogLinks';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 // The Live tab loads the latest FETCH_LIMIT events of the last 24 hours from
 // /audits (page 1) once, and pages them on the client.
@@ -451,6 +453,7 @@ export default function ActivityLogsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: activeTab === 'audit' ? 'Audit Logs' : 'Activity Logs' }]} />
+        <PageHelp id="auditLogs" title={PAGE_HELP.auditLogs.title} tips={PAGE_HELP.auditLogs.tips} className="mb-4" />
         <div className="mb-5 flex flex-col gap-4 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-4 shadow-sm shadow-brand-blue/5 ring-1 ring-black/[0.02] dark:ring-white/[0.02] sm:p-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 ring-1 ring-brand-blue/15 shadow-sm shadow-brand-blue/10">

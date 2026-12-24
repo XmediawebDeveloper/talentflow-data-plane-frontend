@@ -12,6 +12,7 @@ import api from '@/lib/services/api';
 import { useRazorpay } from '@/lib/hooks/useRazorpay';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { showErrorToast } from '@/lib/utils/errorToast';
+import type { PriceBreakdownData } from '@/components/billing/PriceBreakdown';
 
 export const BILLING_STATUS_CHANGED_EVENT = 'tf:billing-status-changed';
 
@@ -21,6 +22,7 @@ interface CreateOrderData {
   order_id: string;
   amount: number;
   currency: string;
+  breakdown?: PriceBreakdownData;
   invoice?: { invoice_number?: string };
 }
 
@@ -56,6 +58,7 @@ export function usePayInvoice() {
           orderId: order.order_id,
           amount: order.amount,
           currency: order.currency || 'INR',
+          breakdown: order.breakdown,
           planName: label,
           description: `Invoice ${label}`,
           userName: (user as { name?: string } | null)?.name,

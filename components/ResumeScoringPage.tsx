@@ -86,6 +86,9 @@ import { isAllowedVersion } from '@/lib/utils/versionLimit';
 import { clickableLinkProps, clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 
 /** Search/Scored By/Version/Status for the Scoring History modal's filter
  *  row — same shape as AITalentMatchPage's MatchHistoryModalFilters, so the
@@ -3987,10 +3990,11 @@ export default function ResumeScoringPage({
         <div className="mx-auto w-full max-w-[1400px]">
         <div className={`tf-page-sheet ${pageView === 'list' ? 'min-h-[calc(100dvh-7rem)]' : ''}`}>
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Resume Scoring' }]} />
+        <PageHelp id="resumeScoring" title={PAGE_HELP.resumeScoring.title} tips={PAGE_HELP.resumeScoring.tips} guideHref="/help?article=resume-scoring" className="mb-4" />
         <PageHeader
           icon={<ResumeScoringIcon className="h-5 w-5" />}
           title="Resume Scoring"
-          description="View and manage previously scored resumes"
+          description={<>View and manage previously scored resumes <InfoHint text={HELP_TEXT.matchVerdict} label="How match results work" /></>}
           actions={
             <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
               {/* Phones / tablets: units left and Score Resumes on ONE line — the badge at its
@@ -6682,7 +6686,7 @@ export default function ResumeScoringPage({
       <PageHeader
         icon={<ClipboardList className="h-5 w-5" />}
         title="Score Resumes"
-        description="Select a job and let AI score candidates."
+        description={<>Select a job and let AI score candidates. <InfoHint text={HELP_TEXT.scoringUnits} label="How scoring units are used" /></>}
         actions={
           /* Units left, as on the scoring list's header — the badge at its own
              width, Create New Job taking the rest of the line on phones. */

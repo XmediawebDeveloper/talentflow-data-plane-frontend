@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { useState, useEffect, useCallback, useRef, Fragment, type ReactNode, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -485,6 +486,7 @@ export default function NotificationsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" barRef={crumbRef} items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Notifications' }]} />
+      <PageHelp id="notifications" summary="All your alerts in one place: billing, units, invites, results and messages." tips={["Click a notification to open the related page. Mark items read to clear the bell count.", "You get alerts when units are running low or used up, so you can top up in time.", "Choose which alerts you get in Profile Settings."]} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-9 w-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">

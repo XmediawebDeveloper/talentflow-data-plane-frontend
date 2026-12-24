@@ -62,6 +62,8 @@ import {
   type UnitAvailability,
 } from '@/lib/services/dashboardService';
 import { aiInterviewService, type AIInterviewStatsResponse } from '@/lib/services/aiInterviewService';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 const ROLE_LABELS: Record<string, string> = {
   tenant_admin: 'Owner',
@@ -731,6 +733,8 @@ export default function DashboardPage() {
             {error}
           </div>
         )}
+
+        <PageHelp id="dashboard" title={PAGE_HELP.dashboard.title} tips={PAGE_HELP.dashboard.tips} guideHref="/help?article=getting-started" />
 
         <div className="space-y-4 md:space-y-6">
         <section className="relative overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.10)] md:px-8 md:py-6">
