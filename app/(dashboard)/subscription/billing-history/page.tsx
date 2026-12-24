@@ -7,6 +7,7 @@ import { useState, useEffect } from 'react';
 import { exportRows, pickExportColumns, type ExportFileFormat } from '@/lib/utils/exportUtils';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import api from '@/lib/services/api';
+import { BILLING_STATUS_CHANGED_EVENT, usePayInvoice } from '@/lib/hooks/usePayInvoice';
 import { billToFromAuth, generateBillingInvoicePDF } from '@/lib/utils/pdfInvoice';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { formatIST, formatISTDate, toISODateIST } from '@/lib/utils/dateUtils';
@@ -86,6 +87,30 @@ export default function BillingHistoryPage() {
   /** An invoice opens on its own page (was a popup). */
   const openInvoice = (inv: BillingInvoice) => router.push(invoicePageUrl(inv.invoice_number));
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  // "Pay now" for unpaid invoices (overdue / open): ids CP says are payable, and only
+  // for users who can pay (Upgrade Plan). /billing/status is 403 for others -> no button.
+  const { payInvoice, payingId } = usePayInvoice();
+  const [payableIds, setPayableIds] = useState<Set<number>>(new Set());
+  const loadPayable = async () => {
+    try {
+      const res = await api.get('/billing/status?fresh=true');
+      const d = res.data?.data || {};
+      setPayableIds(d.can_pay ? new Set(((d.payable_invoices || []) as { id: number }[]).map(i => i.id)) : new Set());
+    } catch {
+      setPayableIds(new Set());
+    }
+  };
+  useEffect(() => {
+    loadPayable();
+    const onChanged = () => { loadPayable(); fetchBillingData(); };
+    window.addEventListener(BILLING_STATUS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(BILLING_STATUS_CHANGED_EVENT, onChanged);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const payAction = (inv: BillingInvoice) => (payableIds.has(inv.id)
+    ? [{ key: 'pay', label: 'Pay now', icon: CreditCard, variant: 'primary' as const,
+         loading: payingId === inv.id, onClick: () => { void payInvoice(inv.id, inv.invoice_number); } }]
+    : []);
   const [showExportModal, setShowExportModal] = useState(false);
 
   const [invoicePage, setInvoicePage] = useState(1);
@@ -605,7 +630,8 @@ export default function BillingHistoryPage() {
                     <RowActions
                       menuLabel="Invoice actions"
                       actions={[
-                        { key: 'view', label: 'View', icon: ExternalLink, variant: 'primary', onClick: () => openInvoice(inv) },
+                        ...payAction(inv),
+                        { key: 'view', label: 'View', icon: ExternalLink, variant: payableIds.has(inv.id) ? 'default' : 'primary', onClick: () => openInvoice(inv) },
                         { key: 'download', label: 'Download Invoice', icon: Download, loading: downloadingId === inv.id, onClick: () => handleDownloadInvoice(inv) },
                       ]}
                     />
@@ -694,7 +720,8 @@ export default function BillingHistoryPage() {
                         <RowActions
                           menuLabel="Invoice actions"
                           actions={[
-                            { key: 'view', label: 'View', icon: ExternalLink, variant: 'primary', onClick: () => openInvoice(inv) },
+                            ...payAction(inv),
+                            { key: 'view', label: 'View', icon: ExternalLink, variant: payableIds.has(inv.id) ? 'default' : 'primary', onClick: () => openInvoice(inv) },
                             { key: 'download', label: 'Download Invoice', icon: Download, loading: downloadingId === inv.id, onClick: () => handleDownloadInvoice(inv) },
                           ]}
                         />

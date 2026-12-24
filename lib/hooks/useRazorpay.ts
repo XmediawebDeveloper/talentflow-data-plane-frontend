@@ -18,6 +18,8 @@ interface CheckoutParams {
   amount: number; // in paise
   currency: string;
   planName: string;
+  /** Checkout line under the brand; defaults to "<planName> Plan". */
+  description?: string;
   userName?: string;
   userEmail?: string;
   userPhone?: string;
@@ -109,7 +111,7 @@ export function useRazorpay(): UseRazorpayReturn {
           amount: params.amount,
           currency: params.currency,
           name: 'Talent72',
-          description: `${params.planName} Plan`,
+          description: params.description ?? `${params.planName} Plan`,
           order_id: params.orderId,
           prefill: {
             name: params.userName || '',
