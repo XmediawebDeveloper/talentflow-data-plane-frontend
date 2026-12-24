@@ -115,6 +115,7 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
+import { useRescoreReview } from '@/components/scoring/RescoreReview';
 
 // Legacy aliases — both now use the centralized IST formatter
 const formatToIST = formatIST;
@@ -916,6 +917,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     setShowSelectSourceModal(true);
   });
   const aiMatchScoringStartingRef = useRef(false);
+  const rescoreReview = useRescoreReview();
   /* Starts true, not false: the mount effect below always fetches this (when
      the plan has the feature) before the first paint settles, so a `false`
      default let the tab badge and empty state read "0 / No AI Talent Match
@@ -2437,12 +2439,23 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     // One start request at a time — a repeated confirm while the first is
     // still in flight would otherwise queue the same resumes twice.
     if (aiMatchScoringStartingRef.current) return;
-    const resumeIds = candidates.map((c) => c.resumeId);
     const returnUrl = `/recruitment/job-details?id=${job.id}&tab=scored-resumes`;
     try {
       aiMatchScoringStartingRef.current = true;
       let response;
+      let resumeIds: string[];
       try {
+        const reviewed = await rescoreReview.review(
+          { id: job.id, title: job.title, jobCode: job.job_id, version: job.versionNumber && job.versionNumber > 0 ? job.versionNumber : undefined },
+          candidates.map((c) => c.resumeId),
+        );
+        if (!reviewed || reviewed.length === 0) {
+          if (reviewed) toast.info('Nothing to score — every candidate was set to Skip');
+          return;
+        }
+        const keep = new Set(reviewed);
+        candidates = candidates.filter((c) => keep.has(c.resumeId));
+        resumeIds = reviewed;
         response = await scoringService.startBulkScoringAsync(job.id, resumeIds);
       } finally {
         aiMatchScoringStartingRef.current = false;
@@ -2973,6 +2986,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
     // container at all, so the app's single real scroller is what sticky
     // resolves against, matching the working list pages (JobsListing, etc).
     <main className="tf-page">
+      {rescoreReview.dialog}
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       {/* Breadcrumb — must be a DIRECT child of the card so `sticky` has the

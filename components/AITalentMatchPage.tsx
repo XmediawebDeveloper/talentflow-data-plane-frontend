@@ -70,6 +70,8 @@ import { ArchivedResumesNote, ResumeArchivedBadge } from '@/components/ui/resume
 import { TeamMemberEmailBadge } from '@/components/ui/team-member-badge';
 import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
+import AITalentMatchSkeleton from '@/components/AITalentMatchSkeleton';
+import { useRescoreReview } from '@/components/scoring/RescoreReview';
 import { useResumeActivityTrail } from '@/lib/utils/resumeActivityTrail';
 import { formatISTDate, formatISTTime, toISODateIST } from '@/lib/utils/dateUtils';
 import { Cell, Pie, PieChart as RechartsPieChart } from 'recharts';
@@ -1248,6 +1250,16 @@ export default function AITalentMatchPage({
   const matchStats = jobsList.stats;
   const facets = matchStats?.facets;
 
+  // First paint of the landing, as Resume Scoring: one full-page skeleton
+  // until the cards and the first page of jobs are in, then the whole page.
+  const [firstPaintCapped, setFirstPaintCapped] = useState(false);
+  const [firstPaintDone, setFirstPaintDone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFirstPaintCapped(true), 10000);
+    return () => clearTimeout(t);
+  }, []);
+  const landingReady = firstPaintCapped || !(jobsList.loading || (jobsList.stats === null && jobsList.refreshing));
+
   /* The four stat cards stay standard: always the unfiltered totals. Search,
      the filters and More Filters narrow the list and the rating pills (they
      read `matchStats`, which carries the same filters), never the cards.
@@ -1751,6 +1763,7 @@ export default function AITalentMatchPage({
   // title and status. Older versions aren't in `jobs` (it only holds each
   // job's current row), so the results page reads their title/version here.
   const [lineageByJob, setLineageByJob] = useState<Record<string, JDLineageVersion[]>>({});
+  const rescoreReview = useRescoreReview();
   const [loadingHistoryJobId, setLoadingHistoryJobId] = useState<string | null>(null);
   const [failedHistoryJobId, setFailedHistoryJobId] = useState<string | null>(null);
 
@@ -2115,7 +2128,7 @@ export default function AITalentMatchPage({
   // (two-step view, filters, search, pagination) so returning from a detail
   // page lands the user where they left off instead of a reset list. Scroll is
   // only tracked while the history list is mounted (viewMode === 'history').
-  const rootRef = useScrollRestoration<HTMLElement>('ai-talent-match', viewMode === 'history', [historyPageView]);
+  const rootRef = useScrollRestoration<HTMLElement>('ai-talent-match', viewMode === 'history' && landingReady, [historyPageView]);
   /* The job whose results are on screen (null off the results view), saved with
      `currentPage`. The restore parks the saved one here until the results view
      settles; then a different job starts on page 1 instead of the old page. */
@@ -2741,6 +2754,21 @@ export default function AITalentMatchPage({
         }
       } catch (checkError) {
         console.warn('[AITalentMatch] checkExistingScores failed, scoring all:', checkError);
+      }
+
+      if (newResumeIds.length > 0) {
+        const jobRecord = jobs.find(j => j.id === jobId);
+        const lineageEntry = Object.values(lineageByJob).flat().find(v => v.id === jobId);
+        const reviewed = await rescoreReview.review(
+          { id: jobId, title: jobTitle, jobCode: jobRecord?.jobId || lineageEntry?.job_id, version: lineageEntry?.version_number ?? jobRecord?.currentVersion },
+          newResumeIds,
+        );
+        if (!reviewed) return false;
+        if (reviewed.length === 0) {
+          toast.info('Nothing to score — every resume was set to Skip');
+          return false;
+        }
+        newResumeIds = reviewed;
       }
 
       const newSelected = selected.filter(c => newResumeIds.includes(c.resumeId));
@@ -3419,6 +3447,11 @@ export default function AITalentMatchPage({
         </div>
       </main>
     );
+  }
+
+  if (viewMode === 'history' && !firstPaintDone) {
+    if (!landingReady) return <AITalentMatchSkeleton />;
+    setFirstPaintDone(true);
   }
 
   if (viewMode === 'history') {
@@ -8440,6 +8473,7 @@ export default function AITalentMatchPage({
 
       {createSendDialogEl}
       {scoringReviewDialog}
+      {rescoreReview.dialog}
       {/* Preview Resume from a row's ⋮ menu (View by Job / View by Candidates) —
           this view returns early, so the results view's copy below never rendered here. */}
       {previewResume && (
@@ -8727,6 +8761,7 @@ export default function AITalentMatchPage({
       <>
       {createSendDialogEl}
       {scoringReviewDialog}
+      {rescoreReview.dialog}
       <ExportFormatModal
         open={showCandidateExportModal}
         onClose={() => setShowCandidateExportModal(false)}
@@ -10100,6 +10135,7 @@ export default function AITalentMatchPage({
 
       {createSendDialogEl}
       {scoringReviewDialog}
+      {rescoreReview.dialog}
 
 
       {showVersionSelectForScoring && scoringCandidate && (
@@ -10119,6 +10155,16 @@ export default function AITalentMatchPage({
             if (!jobId || !scoringCandidate) return;
 
             try {
+              const jobRecord = jobs.find(j => j.id === jobId);
+              const lineageEntry = Object.values(lineageByJob).flat().find(v => v.id === jobId);
+              const reviewed = await rescoreReview.review(
+                { id: jobId, title: jobRecord?.title || lineageEntry?.title || 'Selected Job', jobCode: jobRecord?.jobId || lineageEntry?.job_id, version: lineageEntry?.version_number ?? jobRecord?.currentVersion },
+                [version.id],
+              );
+              if (!reviewed || reviewed.length === 0) {
+                if (reviewed) toast.info('Not scored — the resume was set to Skip');
+                return;
+              }
               const response = await scoringService.startBulkScoringAsync(jobId, [version.id]);
               const scoringData = {
                 batchId: response.batch_id,

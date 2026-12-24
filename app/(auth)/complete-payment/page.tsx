@@ -19,7 +19,8 @@ import { useRazorpay } from '@/lib/hooks/useRazorpay';
 import { useTheme } from 'next-themes';
 import { Skeleton } from '@/components/ui/skeleton';
 // Auto-login support after paid signup payment — see post-payment redirect.
-import { setTokens } from '@/lib/services/api';
+import { setTokens, clearTokens, getAccessToken } from '@/lib/services/api';
+import { getLoginUrl } from '@/lib/services/authService';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
@@ -655,7 +656,29 @@ function CompletePaymentContent() {
         <div className="mt-5 pt-4 border-t border-gray-200 dark:border-slate-700 text-center">
           <a
             href="/login"
-            onClick={() => {
+            onClick={async (e) => {
+              /* A real sign-out: the session lives in an httpOnly cookie, so
+                 only clearing storage left the browser signed in, and /login
+                 sent it back to the dashboard behind the inactive popup. */
+              e.preventDefault();
+              // This workspace's login (a bare /login falls through to the home page).
+              const loginUrl = getLoginUrl();
+              /* Plain fetch, not the api client: its global 401/402/403 handlers
+                 navigate on their own (payment page, session-expired reload)
+                 before the session cookie below is dropped. */
+              // Cookie first: a background call failing once the server session
+              // ends then lands on login, not back here via the dashboard.
+              const token = getAccessToken();
+              await clearTokens();
+              try {
+                await fetch(`${API_URL}/auth/logout`, {
+                  method: 'POST',
+                  headers: token ? { Authorization: `Bearer ${token}` } : {},
+                  keepalive: true,
+                });
+              } catch {
+                /* session already ended - still sign this browser out */
+              }
               localStorage.removeItem('accessToken');
               localStorage.removeItem('refreshToken');
               localStorage.removeItem('token');
@@ -665,6 +688,7 @@ function CompletePaymentContent() {
               Cookies.remove('refreshToken');
               Cookies.remove('token');
               sessionStorage.clear();
+              window.location.href = loginUrl;
             }}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-300"
           >
