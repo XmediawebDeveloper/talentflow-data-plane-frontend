@@ -1232,9 +1232,9 @@ const helpArticles: Record<string, Article> = {
           </Tip>
           <NavPath items={['Subscription & Billing', 'Current Plan']} href="/subscription/current-plan" />
           <RefTable head={['Area', 'What you see']} rows={[
-            ['Your Current Plan', 'Plan name, a status badge (for example Free Trial), tier, isolation (Dedicated Server, Dedicated Database or Schema Isolation), price, “Valid till” / “Trial ends”, Plan Start, Plan Expires, “Renews in” and a progress bar.'],
+            ['Your Current Plan', 'Plan name, a status badge (for example Free Trial), tier, isolation (Dedicated Server, Dedicated Database or Schema Isolation), price, “Ends on” / “Trial ends”, Plan Start, “Ends on” or “Expired on”, “Ends in” and a progress bar.'],
             ['Your Plan Limits', 'Team Seats, Job Postings, Resume Storage, Resume Scores, Assessments and AI Interviews — plus the Plan Features you have and those Not included.'],
-            ['Plan Expiring Soon · Plan Expired', 'A banner counts down the days. A plan can be renewed once it expires.'],
+            ['Plan Expiring Soon · Plan Expired', 'Plans are prepaid; nothing is charged automatically. From 30 days before the end, click “Renew now” to continue. When the period ends the plan expires; buy it again to continue.'],
             ['Account Locked', 'Shown when a trial ended and payment was not completed — choose a plan and pay to continue.'],
             ['Payment Pending', 'Payment was received or started but the plan is not active yet (“Plan activation needs attention” / “Your new plan is being set up”).'],
             ['Pending Plan Changes', 'A paid plan change waiting to start: it shows Scheduled / Queued, Amount Paid, Billing and “Auto-applies: On plan expiry”.'],
@@ -1259,7 +1259,7 @@ const helpArticles: Record<string, Article> = {
           </Tip>
           <Features items={[
             'While a plan change is queued, apply it or let it activate before choosing a different plan (“A plan change is already in progress”).',
-            'Choosing the same plan while it is still active is refused before any charge (“Renewal not available yet”).',
+            '“Renew now” buys the same plan early. The new period starts when the current one ends, so no days are lost. A renewal cannot be applied early.',
             'A downgrade fails if you have more active users than the new plan allows — deactivate the stated number of users in User Management, then retry.',
           ]} />
         </Section>

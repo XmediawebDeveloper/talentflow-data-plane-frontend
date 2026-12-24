@@ -8,6 +8,7 @@
  * load, on tab focus, every 5 minutes and after a payment.
  */
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import api from '@/lib/services/api';
 import { BILLING_STATUS_CHANGED_EVENT, usePayInvoice } from '@/lib/hooks/usePayInvoice';
@@ -84,6 +85,14 @@ export default function OverdueInvoiceBanner() {
             Pay now
           </button>
         </div>
+      )}
+      {st.can_pay && !inv && (
+        <Link
+          href="/subscription/billing-history"
+          className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors flex-shrink-0 whitespace-nowrap self-end sm:self-auto sm:ml-auto"
+        >
+          Open Billing History
+        </Link>
       )}
     </div>
   );
