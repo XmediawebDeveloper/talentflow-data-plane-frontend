@@ -197,6 +197,31 @@ export interface BulkScoringPrecheck {
   validateUnits?: boolean;
 }
 
+/** An earlier score of the same candidate for some version of the job. */
+export interface RescoreEarlierScore {
+  /** Null while the run is still queued / scoring (`in_progress`). */
+  score_id: string | null;
+  resume_id: string;
+  resume_version?: number | null;
+  jd_id: string;
+  jd_version?: number | null;
+  overall_rating_10?: number | null;
+  match_status: string | null;
+  /** A run for it is still queued / scoring - no score yet. */
+  in_progress?: boolean;
+  scored_by_name?: string | null;
+  scored_at: string | null;
+}
+
+/** POST /scoring/check-existing's re-score review (exact repeats are in
+ *  existing_scores and are skipped; these ask the recruiter). */
+export interface RescoreReviewData {
+  /** A resume to score whose candidate already has a score for this job (any version). */
+  prior_scores: Array<{ resume_id: string; candidate_name: string; resume_version?: number | null; earlier: RescoreEarlierScore[] }>;
+  /** Several resumes of one candidate chosen in this run, newest version first. */
+  same_candidate_groups: Array<{ candidate_id: string; candidate_name: string; resumes: Array<{ resume_id: string; resume_version?: number | null }> }>;
+}
+
 export interface BatchScoringItem {
   resume_id: string;
   candidate_name?: string;
@@ -209,6 +234,8 @@ export interface BatchScoringItem {
   overall_rating_10?: number;
   match_status?: string;
   error_message?: string;
+  /** Who scored it (completed items only). */
+  scored_by?: { user_id: string; name?: string | null } | null;
 }
 
 export interface BatchScoringStatus {
@@ -225,6 +252,8 @@ export interface BatchScoringStatus {
   cancelled?: number;
   /** This user may cancel / retry it (who started it, or the admin). */
   can_manage?: boolean;
+  /** Who started the run. */
+  started_by?: { user_id: string; name?: string | null } | null;
   created_at?: string;
   started_at?: string;
   completed_at?: string;
@@ -403,7 +432,7 @@ export const scoringService = {
       scored_at: string | null;
     }>;
     new_count: number;
-  }> {
+  } & Partial<RescoreReviewData>> {
     try {
       const response = await api.post('/scoring/check-existing', {
         jd_id: jdId,

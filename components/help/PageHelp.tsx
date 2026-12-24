@@ -32,14 +32,18 @@ export function PageHelp({
   summary,
   tips = [],
   guideArticle,
+  guideHref,
   guideLabel = 'Read the full guide',
   className = '',
 }: {
   id: string;
   title?: string;
-  summary: ReactNode;
+  /** optional: older pages pass only title + tips */
+  summary?: ReactNode;
   tips?: ReactNode[];
   guideArticle?: string;
+  /** older pages link a full href instead of an article id */
+  guideHref?: string;
   guideLabel?: string;
   className?: string;
 }) {
@@ -82,15 +86,15 @@ export function PageHelp({
         <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-brand-blue" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{title}</p>
-          <p className="mt-0.5 text-sm text-gray-700 dark:text-slate-300">{summary}</p>
+          {summary && <p className="mt-0.5 text-sm text-gray-700 dark:text-slate-300">{summary}</p>}
           {tips.length > 0 && (
             <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-gray-600 dark:text-slate-400">
               {tips.slice(0, 3).map((t, i) => <li key={i}>{t}</li>)}
             </ul>
           )}
-          {guideArticle && (
+          {(guideArticle || guideHref) && (
             <Link
-              href={`/help?article=${guideArticle}`}
+              href={guideArticle ? `/help?article=${guideArticle}` : guideHref!}
               className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-brand-blue hover:underline"
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden /> {guideLabel}

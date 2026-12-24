@@ -202,7 +202,7 @@ import { trackScoringBatch, applyBatchStatusToRun } from '@/lib/utils/trackScori
 import AITalentMatchSelectJobModal from '@/components/AITalentMatchSelectJobModal';
 import AITalentMatchProgressPanel from '@/components/AITalentMatchProgressPanel';
 import BulkScoringProgressModal, { type ScoringProgressItem as ModalProgressItem } from '@/components/BulkScoringProgressModal';
-import { scorecardUrl } from '@/components/GlobalScoringProgressIndicator';
+import { rememberResumeActivityTrail, resumeViewFromQuery } from '@/lib/utils/resumeActivityTrail';
 import ScoreTableModal from '@/components/ScoreTableModal';
 import SkillLogo from '@/components/resumes/SkillLogo';
 import { Button } from '@/components/ui/button';
@@ -247,6 +247,7 @@ import { useUrlTab } from '@/lib/hooks/useUrlTab';
 import PageHelp from '@/components/help/PageHelp';
 import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
 import InfoHint from '@/components/help/InfoHint';
+import { startScoringNewOnly, useRescoreReview } from '@/components/scoring/RescoreReview';
 
 /** Create / Send button when the user lacks the permission: shown, greyed, hover explains. */
 const PERMISSION_LOCKED_BUTTON_CLASS =
@@ -414,6 +415,26 @@ export default function ResumeViewPage() {
   const sourceQuery = crumbPool ? `?${RESUME_VIEW_SOURCE_PARAM}=${crumbPool}`
     : uploadHistoryCrumbs ? `?${RESUME_VIEW_SOURCE_PARAM}=${RESUME_VIEW_FROM_UPLOAD_HISTORY}` : '';
 
+  /* A score opened from this page (Score Resume's popup View, an already
+     scored match) keeps this page's trail - "Dashboard › Resume Database ›
+     My Resumes › <candidate> › …" - and its Back returns here, exactly like
+     Candidate Activity's View Score (lib/utils/resumeActivityTrail). */
+  const openScoreFromResume = async (jobId: string, scoredResumeId: string, scoreId?: string) => {
+    let id = scoreId;
+    if (!id) {
+      try {
+        const found = await scoringService.checkExistingScores(jobId, [scoredResumeId]);
+        id = found.existing_scores.find(s => s.resume_id === scoredResumeId)?.score_id;
+      } catch { /* the job's scored list instead */ }
+    }
+    rememberResumeActivityTrail([
+      ...sourceCrumbs.filter((c): c is { label: string; href: string } => !!c.href),
+      { label: resume?.name || 'Resume Details', href: `${window.location.pathname}${window.location.search}` },
+    ]);
+    const url = `/recruitment/resume-scoring?jd_id=${encodeURIComponent(jobId)}${id ? `&score_id=${encodeURIComponent(id)}` : ''}`;
+    router.push(`${url}${resumeViewFromQuery}`);
+  };
+
   const [isApplyToJobModalOpen, setIsApplyToJobModalOpen] = useState(false);
   const [publishedJobs, setPublishedJobs] = useState<Job[]>([]);
   const [showAITalentMatchModal, setShowAITalentMatchModal] = useState(false);
@@ -422,6 +443,7 @@ export default function ResumeViewPage() {
      (BulkScoringProgressModal) from the app-wide scoring context — the same
      run the corner widget carries once minimised. */
   const [scoringBatchId, setScoringBatchId] = useState<string | null>(null);
+  const rescoreReview = useRescoreReview();
 
   const [showVersionSelectModal, setShowVersionSelectModal] = useState(false);
   const [selectedVersionForApply, setSelectedVersionForApply] = useState<string | null>(null);
@@ -1437,7 +1459,8 @@ Best regards`);
           const existing = await scoringService.checkExistingScores(jobId, [resumeIdToScore]);
           if (existing.existing_count > 0) {
             toast.info(`This resume is already scored for "${fallbackJobTitle}".`);
-            router.push(scorecardUrl(jobId, resumeIdToScore));
+            const scoreId = existing.existing_scores.find(s => s.resume_id === resumeIdToScore)?.score_id;
+            void openScoreFromResume(jobId, resumeIdToScore, scoreId);
             return;
           }
         } catch (checkError) {
@@ -1445,7 +1468,21 @@ Best regards`);
         }
       }
 
-      const response = await scoringService.startBulkScoringAsync(jobId, [resumeIdToScore]);
+      const reviewed = await rescoreReview.review(
+        { id: jobId, title: fallbackJobTitle, jobCode: selectedJob?.job_id, version: selectedJob?.versionNumber },
+        [resumeIdToScore],
+      );
+      if (!reviewed || reviewed.length === 0) {
+        if (reviewed) toast.info('Not scored — the resume was set to Skip');
+        return;
+      }
+
+      const { response, started, existing } = await startScoringNewOnly(jobId, fallbackJobTitle, [resumeIdToScore]);
+      if (started.length === 0) {
+        // Already scored for this job version: open that score instead.
+        if (existing[0]) void openScoreFromResume(jobId, resumeIdToScore, existing[0].score_id);
+        return;
+      }
       const responseJobId = response.jd_id || jobId;
       trackScoringBatch(scoringProgress, {
         batchId: response.batch_id,
@@ -3079,6 +3116,8 @@ Best regards`);
         />
       )}
 
+      {rescoreReview.dialog}
+
       {scoringBatchId && scoringRun && (
         <BulkScoringProgressModal
           progressData={scoringModalItems}
@@ -3092,7 +3131,7 @@ Best regards`);
           onViewResult={(item) => {
             if (!item.jobId || !item.resumeId) return;
             setScoringBatchId(null);
-            router.push(scorecardUrl(item.jobId, item.resumeId));
+            void openScoreFromResume(item.jobId, item.resumeId, item.scoreId);
           }}
           onOpenResume={(id) => { setScoringBatchId(null); router.push(`/recruitment/resume-view/${id}`); }}
           onMinimize={() => {

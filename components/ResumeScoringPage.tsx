@@ -1059,7 +1059,12 @@ export default function ResumeScoringPage({
      only while the popup shows that batch's own job. A history-only popup
      (View by Job's whole-job View Progress, another job's progress) gets
      none, so it never takes on the controls of an unrelated `?batch_id` run. */
-  const progressBatchId = batchProgress && batchProgress.jobId === filterByJobId ? batchProgress.batchId : undefined;
+  /* A run reopened from the corner widget brings its own batch, so the popup
+     reads its live status (rows, Scored By) instead of the widget's snapshot. */
+  const [restoredRun, setRestoredRun] = useState<{ jobId: string; batchId?: string } | null>(null);
+  const progressBatchId = batchProgress && batchProgress.jobId === filterByJobId
+    ? batchProgress.batchId
+    : restoredRun && restoredRun.jobId === filterByJobId ? restoredRun.batchId : undefined;
   const [showJobTitleColumn, setShowJobTitleColumn] = useState(false);
   /* The "View Progress" popup on a job row in View by Job spans the job's
      WHOLE lineage, so its rows need Job ID / Job Title / Score columns of
@@ -1105,6 +1110,7 @@ export default function ResumeScoringPage({
         ? 'Scoring in progress' as const
         : 'Queued' as const,
       errorReason: item.errorMessage,
+      scoredBy: item.scoredBy,
       score: item.score,
       overallRating10: item.overallRating10,
       resumeDeleted: item.resumeDeleted,
@@ -1195,6 +1201,7 @@ export default function ResumeScoringPage({
         score: i.score,
       }));
       const source = job.items[0]?.source === 'My Resumes' ? 'My Resumes' : 'Internal DB';
+      setRestoredRun({ jobId: job.jobId, batchId: job.batchId });
       showBulkProgressFromJob(job.jobId, job.jobTitle, items, source);
       setContextMinimized(false);
       return true;
@@ -2144,6 +2151,7 @@ export default function ResumeScoringPage({
               status: 'completed' as const,
               score: r.overallScore ?? r.overall_score ?? 0,
               matchStatus: r.matchStatus,
+              scoredBy: r.scoredBy || r.scored_by_name,
             }));
             shownJobsRef.current.add(historyItem.jobId);
             showBulkProgressFromJob(historyItem.jobId, historyItem.jobTitle, progressItems);

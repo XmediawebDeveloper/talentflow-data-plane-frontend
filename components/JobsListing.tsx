@@ -44,6 +44,7 @@ import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
 import { useJobCandidateCountsFor, seedJobCandidateCounts } from '@/lib/hooks/useJobCandidateCounts';
 import { useAuth } from '@/components/providers/AuthProvider';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
+import JobsListingSkeleton from '@/components/JobsListingSkeleton';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
@@ -793,6 +794,15 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
   });
   refreshListRef.current = paged.refresh;
   const serverStats = paged.stats;
+
+  // First paint, as Resume Scoring: one full-page skeleton until the cards and
+  // the first page of jobs are in, then the whole page.
+  const [firstPaintCapped, setFirstPaintCapped] = useState(false);
+  const [firstPaintDone, setFirstPaintDone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFirstPaintCapped(true), 10000);
+    return () => clearTimeout(t);
+  }, []);
   const [industryLabels, setIndustryLabels] = useState<Record<string, string>>({});
   useEffect(() => {
     masterDataService.listIndustryTypes(true)
@@ -1626,6 +1636,12 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       setGoToPage(String(currentPage));
     }
   };
+
+  if (!firstPaintDone) {
+    const ready = firstPaintCapped || (listStateRestored && !(paged.loading || (paged.stats === null && paged.refreshing)));
+    if (!ready) return <JobsListingSkeleton />;
+    setFirstPaintDone(true);
+  }
 
   return (
     <main className="tf-page">
