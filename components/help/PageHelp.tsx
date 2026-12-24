@@ -6,6 +6,7 @@ import { Lightbulb, X, BookOpen } from 'lucide-react';
 
 const KEY = (id: string) => `tf-page-help-dismissed:${id}`;
 const EVENT = 'tf-page-help-change';
+const PAGE_TIPS_ENABLED = false;
 
 function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb);
@@ -52,6 +53,10 @@ export function PageHelp({
     try { return window.localStorage.getItem(KEY(id)) === '1' ? 'closed' : 'open'; } catch { return 'open'; }
   }, [id]);
   const state = useSyncExternalStore(subscribe, getSnapshot, () => 'loading' as const);
+
+  // Page tip banners are switched off on every page (user decided 2026-12-24).
+  // Pages keep their <PageHelp> calls; set PAGE_TIPS_ENABLED to true to bring them back.
+  if (!PAGE_TIPS_ENABLED) return null;
 
   const set = (open: boolean) => {
     try {
