@@ -22,7 +22,7 @@ export default function OfflineBanner() {
   return (
     <div role="status" className="sticky top-0 z-50 shrink-0">
       {!online && (
-        <p className="flex items-center justify-center gap-2 px-3 py-1.5 text-center text-sm font-medium bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900">
+        <p className="flex items-center justify-center gap-2 px-3 py-1.5 text-center text-sm font-medium bg-slate-900 text-white dark:!bg-slate-100 dark:text-slate-900">
           <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>You are offline. Check your internet connection.</span>
         </p>

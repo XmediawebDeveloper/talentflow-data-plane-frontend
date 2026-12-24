@@ -83,7 +83,7 @@ const loadJobScored = async (jdId: string): Promise<ServerInviteCandidate[]> => 
   const status = (m?: string): ServerMatchStatus =>
     m === 'exact_match' || m === 'excellent' ? 'exact_match' : m === 'partial_match' || m === 'partial' ? 'partial_match' : 'no_match';
   /* A scored resume as `/jd/{id}/scored-resumes` returns it (the fields read here). */
-  type ScoredItem = { resume_id?: string; candidate_name?: string; candidate_email?: string; phone?: string; overall_score?: number; match_status?: string; created_at?: string; resume_version?: number; is_archived?: boolean; resume_deleted?: boolean };
+  type ScoredItem = { resume_id?: string; candidate_name?: string; candidate_email?: string; phone?: string; overall_score?: number; overall_rating_10?: number | null; match_status?: string; created_at?: string; resume_version?: number; is_archived?: boolean; resume_deleted?: boolean };
   return [first, ...rest].flatMap((r: { items?: ScoredItem[] }) => r?.items ?? [])
     // A deleted resume's emptied score (2026-11-19) can't be invited.
     .filter((it) => it?.resume_id && !it.resume_deleted)
@@ -95,7 +95,7 @@ const loadJobScored = async (jdId: string): Promise<ServerInviteCandidate[]> => 
       source: 'score-resume' as const,
       rating: null,
       match_score: null,
-      score: { percent: Number(Number(it.overall_score || 0).toFixed(1)), match_status: status(it.match_status), scored_at: it.created_at ?? null },
+      score: { percent: it.overall_rating_10 != null ? Math.round(it.overall_rating_10 * 10) : Number(Number(it.overall_score || 0).toFixed(1)), match_status: status(it.match_status), scored_at: it.created_at ?? null },
       // Not known from this list; the Review step checks it and skips them.
       already_invited: false,
       // This list — unlike the job's other sources — still lists a resume
@@ -1004,6 +1004,28 @@ export default function ServerCandidatePicker({
     delete picked[had.resumeId];
     onSelectionChange({ mode: 'ids', picked });
   };
+  /* Only some versions archived: the candidate is still listed, so they stay
+     ticked. An archived pick moves to the version that is the latest now, and
+     so does the listed row's id when the latest itself was archived. */
+  const keepPicked = async (id: string, archivedIds: string[]) => {
+    if (selection.mode !== 'ids') return;
+    const had = pickedByBase[id];
+    if (!had || (!archivedIds.includes(id) && !archivedIds.includes(had.resumeId))) return;
+    let latestId: string | undefined;
+    try {
+      const list = (await resumeService.getVersions(id)) as { id: string; is_latest_version?: boolean; is_archived?: boolean }[];
+      latestId = list.find((v) => v.is_latest_version && !v.is_archived)?.id;
+    } catch { /* unknown: unticked below */ }
+    if (!latestId) { unpick(id); return; }
+    const picked = { ...selection.picked };
+    delete picked[had.resumeId];
+    if (archivedIds.includes(had.resumeId) || had.resumeId === latestId) {
+      picked[latestId] = { resumeId: latestId, name: had.name, email: had.email, source: had.source };
+    } else {
+      picked[had.resumeId] = { ...had, baseResumeId: latestId };
+    }
+    onSelectionChange({ mode: 'ids', picked });
+  };
   const downloadResume = async (id: string, name: string) => {
     const ext: Record<string, string> = {
       'application/pdf': 'pdf',
@@ -1041,7 +1063,7 @@ export default function ServerCandidatePicker({
       if (!from) { try { from = (await resumeService.get(id)).folder_id; } catch { /* unknown: unarchive goes to root */ } }
       if (versions?.length) await archiveResumeVersions(versions, from, archivedFolderId ?? undefined);
       else await archiveResumeToArchivedFolder(id, from, archivedFolderId ?? undefined, { onlyThisVersion: false });
-      unpick(id);
+      if (versions?.length) await keepPicked(id, versions.map((v) => v.id)); else unpick(id);
       toast.success(versions?.length ? `${versionsLabel(versions)} archived` : 'Resume archived successfully');
     } catch (err) {
       showErrorToast(err, versions?.length ? `Couldn't archive ${versionsLabel(versions).toLowerCase()}` : "Couldn't archive resume");

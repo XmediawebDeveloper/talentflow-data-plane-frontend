@@ -844,7 +844,7 @@ export default function CoverageTab({
               onClick={() => setCoverageView('overview')}
               className={`px-5 py-2 rounded-md flex items-center gap-2 text-sm font-medium transition-all ${
                 coverageView === 'overview'
-                  ? 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 shadow-sm'
+                  ? 'bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 shadow-sm'
                   : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700'
               }`}
             >
@@ -855,7 +855,7 @@ export default function CoverageTab({
               onClick={() => setCoverageView('table')}
               className={`px-5 py-2 rounded-md flex items-center gap-2 text-sm font-medium transition-all ${
                 coverageView === 'table'
-                  ? 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 shadow-sm'
+                  ? 'bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 shadow-sm'
                   : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700'
               }`}
             >

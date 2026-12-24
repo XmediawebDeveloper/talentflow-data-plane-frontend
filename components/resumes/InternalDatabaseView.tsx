@@ -1252,6 +1252,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             })()}
             /* Versions dropdown right after the search box; its choice is a
                filter tag, so the badge counts it and Reset clears it. */
+            locationScope={{ source: 'internal-db' }}
             afterSearch={
               <ResumeVersionFilterSelect compact value={versionFilter} onChange={(v) => { setVersionFilter(v); setCurrentPage(1); }} />
             }

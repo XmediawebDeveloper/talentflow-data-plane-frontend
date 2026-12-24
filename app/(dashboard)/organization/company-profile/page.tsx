@@ -1327,8 +1327,8 @@ function MobileRow({
         >
           {body}
           {!trailing && (external
-            ? <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
-            : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground dark:text-slate-600" />)}
+            ? <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-400" />
+            : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground dark:text-slate-400" />)}
         </a>
       ) : (
         <div className={`${rowClass} min-w-0 flex-1`}>{body}</div>

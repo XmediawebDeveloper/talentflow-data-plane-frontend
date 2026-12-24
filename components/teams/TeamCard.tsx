@@ -253,7 +253,7 @@ export function TeamCard({ team, onViewDetails, onManageTeam, canManage = false,
         </div>
         <ChevronRight
           aria-hidden
-          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-brand-blue motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 dark:text-slate-600"
+          className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-brand-blue motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 dark:text-slate-400"
         />
       </div>
 

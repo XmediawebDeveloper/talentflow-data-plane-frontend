@@ -1651,7 +1651,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                     title="View interview versions"
                   >
                     Interview Version
-                    <span aria-hidden className="text-white/50">&middot;</span>
+                    <span aria-hidden className="text-white/50 dark:text-white/80">&middot;</span>
                     V{interviewVersionOrdinal}
                     <ChevronDown className={`w-3 h-3 transition-transform ${showInterviewVersionMenu ? 'rotate-180' : ''}`} />
                   </button>
@@ -1868,7 +1868,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
       {/* A DRAFT: no tabs — just a short, greyed-out note in their place. */}
       {draftLocked && (
         <div className="rounded-xl border border-dashed border-gray-200 dark:border-slate-700 bg-gray-50/60 dark:bg-slate-800/30 px-6 py-12 text-center opacity-70 select-none">
-          <FileText className="w-8 h-8 text-muted-foreground dark:text-slate-600 mx-auto mb-3" aria-hidden="true" />
+          <FileText className="w-8 h-8 text-muted-foreground dark:text-slate-400 mx-auto mb-3" aria-hidden="true" />
           <p className="tf-label">This AI interview is still a draft</p>
           <p className="tf-hint mt-1">Details, invitations and results appear here once it&apos;s published.</p>
         </div>

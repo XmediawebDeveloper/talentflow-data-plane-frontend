@@ -56,7 +56,7 @@ const TONES = {
       'bg-[radial-gradient(circle_at_right,var(--raw-rgba-139-92-246-0p12),transparent_70%)] dark:bg-[radial-gradient(circle_at_right,var(--raw-rgba-139-92-246-0p25),transparent_70%)]',
     icon:
       'bg-violet-50 text-violet-600 ring-violet-100 dark:bg-violet-500/15 dark:ring-violet-400/30 dark:text-violet-300',
-    sparkText: 'text-violet-500/85',
+    sparkText: 'text-violet-500/85 dark:text-violet-400',
     sparkId: 'spark-violet',
   },
   amber: {

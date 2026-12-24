@@ -547,7 +547,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
         <AlertCircle className="w-12 h-12 text-destructive mx-auto mb-4" />
         <h3 className="text-base max-sm:text-sm font-semibold text-destructive-strong mb-2">Error Loading Analytics</h3>
         <p className="text-sm text-destructive">{error}</p>
-        <p className="mt-1 text-xs text-destructive/80">Retry, or pick a different date range above.</p>
+        <p className="mt-1 text-xs text-destructive/80 dark:text-destructive">Retry, or pick a different date range above.</p>
         <Button variant="primary" onClick={fetchAnalyticsData} className="mt-4">
           Retry
         </Button>
@@ -750,7 +750,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
             </div>
             {trend.status === 'error' ? (
               <div className="flex flex-col items-center gap-2 py-8 text-center">
-                <ChartLine className="h-8 w-8 text-muted-foreground dark:text-slate-600" />
+                <ChartLine className="h-8 w-8 text-muted-foreground dark:text-slate-400" />
                 <p className="tf-body-muted">Could not load the daily trend.</p>
                 <Button variant="secondary" size="sm" onClick={loadTrend}>Try again</Button>
               </div>

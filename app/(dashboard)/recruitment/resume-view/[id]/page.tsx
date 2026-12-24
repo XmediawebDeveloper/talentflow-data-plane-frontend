@@ -2211,30 +2211,28 @@ Best regards`);
             {detailedResume.certifications.length > 0 && (
               <div className="tf-card-soft p-4 sm:p-5">
                 <div className="flex items-center gap-2 mb-4">
-                  <div className="w-9 h-9 rounded-lg bg-brand-orange/10 ring-1 ring-brand-orange/15 flex items-center justify-center">
-                    <Award className="w-4 h-4 text-brand-orange" />
+                  <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
+                    <Award className="w-4 h-4 text-brand-blue" />
                   </div>
                   <h3 className="tf-section-title sm:text-lg tracking-tight">Certifications</h3>
                 </div>
-                <div className={`space-y-2.5 ${detailedResume.certifications.length > 3 ? 'max-h-[15rem] overflow-y-auto pr-1' : ''}`}>
+                {/* Small tiles, as Languages beside it: a short name doesn't take a whole line. */}
+                <div className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-2.5 ${detailedResume.certifications.length > 6 ? 'max-h-[15rem] overflow-y-auto pr-1' : ''}`}>
                   {detailedResume.certifications.map((cert, index) => (
-                    <div key={index} className="px-3 py-2.5 bg-slate-50 border border-gray-100 ring-1 ring-black/[0.02] rounded-lg">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 [overflow-wrap:anywhere]">
-                          <h4 className="tf-row-title sm:text-base mb-0.5">{cert.name}</h4>
-                          {cert.issuer && <div className="tf-body mb-0.5">{cert.issuer}</div>}
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tf-meta">
-                            {cert.date && (
-                              <span className="flex items-center gap-1">
-                                <Calendar className="w-3 h-3" />
-                                Issued {cert.date}
-                              </span>
-                            )}
-                            {cert.credentialId && <span>ID: {cert.credentialId}</span>}
-                          </div>
+                    <div key={index} className="px-3 py-2 bg-slate-50 border border-gray-100 ring-1 ring-black/[0.02] rounded-lg min-w-0 [overflow-wrap:anywhere]">
+                      <h4 className="tf-row-name">{cert.name}</h4>
+                      {cert.issuer && <div className="tf-meta">{cert.issuer}</div>}
+                      {(cert.date || cert.credentialId) && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tf-meta">
+                          {cert.date && (
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-3 h-3" />
+                              Issued {cert.date}
+                            </span>
+                          )}
+                          {cert.credentialId && <span>ID: {cert.credentialId}</span>}
                         </div>
-                        <Award className="w-4 h-4 text-brand-orange flex-shrink-0 mt-0.5" />
-                      </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -2248,8 +2246,8 @@ Best regards`);
                 {detailedResume.languages.length > 0 ? (
                   <>
                     <div className="flex items-center gap-2 mb-4">
-                      <div className="w-9 h-9 rounded-lg bg-brand-cyan/10 ring-1 ring-brand-cyan/15 flex items-center justify-center">
-                        <Languages className="w-4 h-4 text-brand-cyan" />
+                      <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
+                        <Languages className="w-4 h-4 text-brand-blue" />
                       </div>
                       <h3 className="tf-section-title sm:text-lg tracking-tight">Languages</h3>
                     </div>
@@ -2354,8 +2352,8 @@ Best regards`);
           {resume.awards && resume.awards.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
-                <div className="w-9 h-9 rounded-lg bg-brand-orange/10 ring-1 ring-brand-orange/15 flex items-center justify-center">
-                  <Award className="w-4 h-4 text-brand-orange" />
+                <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
+                  <Award className="w-4 h-4 text-brand-blue" />
                 </div>
                 <h3 className="tf-section-title sm:text-lg tracking-tight">Awards & Honors</h3>
               </div>
@@ -2376,7 +2374,7 @@ Best regards`);
                           <p className="tf-body-secondary mt-2">{award.description}</p>
                         )}
                       </div>
-                      <Award className="w-6 h-6 text-brand-orange" />
+                      <Award className="w-6 h-6 text-brand-blue" />
                     </div>
                   </div>
                 ))}
@@ -2409,8 +2407,8 @@ Best regards`);
           {resume.volunteerExperience && resume.volunteerExperience.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
-                <div className="w-9 h-9 rounded-lg bg-brand-cyan/10 ring-1 ring-brand-cyan/15 flex items-center justify-center">
-                  <User className="w-4 h-4 text-brand-cyan" />
+                <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
+                  <User className="w-4 h-4 text-brand-blue" />
                 </div>
                 <h3 className="tf-section-title sm:text-lg tracking-tight">Volunteer Experience</h3>
               </div>
@@ -2435,8 +2433,8 @@ Best regards`);
           {resume.hobbies && resume.hobbies.length > 0 && (
             <div className="tf-card-soft p-4 sm:p-6">
               <div className="flex items-center gap-2 mb-4 sm:mb-6">
-                <div className="w-9 h-9 rounded-lg bg-brand-orange/10 ring-1 ring-brand-orange/15 flex items-center justify-center">
-                  <Star className="w-4 h-4 text-brand-orange" />
+                <div className="w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center">
+                  <Star className="w-4 h-4 text-brand-blue" />
                 </div>
                 <h3 className="tf-section-title sm:text-lg tracking-tight">Hobbies & Interests</h3>
               </div>
@@ -2489,6 +2487,15 @@ Best regards`);
                 <span className="tf-badge bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20 shrink-0">
                   {resume.versions.length} version{resume.versions.length !== 1 ? 's' : ''}
                 </span>
+                <IconButton bare label="File Properties"
+                  type="button"
+                  onClick={() => setShowFileProperties(true)}
+                  aria-haspopup="dialog"
+                  aria-expanded={showFileProperties}
+                  className="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 dark:hover:bg-blue-500/15 transition-colors motion-reduce:transition-none"
+                >
+                  <File className="w-4 h-4" aria-hidden="true" />
+                </IconButton>
                 {resume.versions.length > 1 && (
                   <button
                     /* Wrapped: as a bare handler React passes the MouseEvent as `leftId`.
@@ -2664,16 +2671,6 @@ Best regards`);
               ...sourceCrumbs.filter((c): c is { label: string; href: string } => !!c.href),
               { label: resume?.name || 'Resume Details', href: `/recruitment/resume-view/${resumeId}${sourceQuery}` },
             ]}
-            headerAction={
-              <IconButton bare label="File Properties"
-                type="button"
-                onClick={() => setShowFileProperties(true)}
-                aria-expanded={showFileProperties}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15 hover:bg-brand-blue/20 hover:ring-brand-blue/30 transition-colors"
-              >
-                <File className="w-4 h-4" />
-              </IconButton>
-            }
           />
           </div>
           </div>

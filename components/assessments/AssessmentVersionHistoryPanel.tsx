@@ -1249,7 +1249,7 @@ export default function AssessmentVersionHistoryPanel({
               <Layers className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <h5 className="tf-row-title !text-brand-blue">
+              <h5 className="tf-row-title !text-brand-blue dark:!text-[var(--raw-93c5fd)]">
                 {vocabulary.childVersionsHeading}{' '}
                 <span className="font-normal text-gray-500 dark:text-slate-400">({count})</span>
               </h5>

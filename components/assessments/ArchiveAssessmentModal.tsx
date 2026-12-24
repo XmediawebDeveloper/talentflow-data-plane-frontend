@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 
-/**
+/**ca
  * What archiving an assessment actually does, spelled out before it happens.
  * The AI Interviews archive confirm's list (`ArchiveAIInterviewModal`), said
  * of an assessment. Kept as data, not markup, so a fifth consequence is one

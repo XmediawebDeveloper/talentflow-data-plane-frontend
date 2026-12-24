@@ -66,7 +66,7 @@ export function EvaluationBreakdown({
       <div className="space-y-6">
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
-            <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">1</span>
+            <span className="w-6 h-6 rounded bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">1</span>
             Skill Scoring (0–10 Scale)
           </h3>
           <p className="tf-body-secondary pl-8">
@@ -76,7 +76,7 @@ export function EvaluationBreakdown({
 
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
-            <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">2</span>
+            <span className="w-6 h-6 rounded bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">2</span>
             Cluster Score Calculation
           </h3>
           <p className="tf-body-secondary pl-8 mb-3">
@@ -91,7 +91,7 @@ export function EvaluationBreakdown({
 
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
-            <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">3</span>
+            <span className="w-6 h-6 rounded bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">3</span>
             Category Score Calculation
           </h3>
           <p className="tf-body-secondary pl-8 mb-3">
@@ -146,7 +146,7 @@ export function EvaluationBreakdown({
 
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
-            <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">4</span>
+            <span className="w-6 h-6 rounded bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">4</span>
             Final Score Weight Distribution
           </h3>
           <p className="tf-body-secondary pl-8 mb-2">
@@ -189,7 +189,7 @@ export function EvaluationBreakdown({
 
         <div>
           <h3 className="text-base font-semibold mb-3 flex items-center gap-2">
-            <span className="w-6 h-6 rounded bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">5</span>
+            <span className="w-6 h-6 rounded bg-gray-900 dark:!bg-gray-100 text-white dark:text-gray-900 flex items-center justify-center text-xs">5</span>
             Final Score Calculation
           </h3>
           <div className="pl-8 space-y-3">
