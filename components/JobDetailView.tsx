@@ -115,7 +115,7 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
-import { useRescoreReview } from '@/components/scoring/RescoreReview';
+import { startScoringNewOnly, useRescoreReview } from '@/components/scoring/RescoreReview';
 
 // Legacy aliases — both now use the centralized IST formatter
 const formatToIST = formatIST;
@@ -2453,10 +2453,12 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           if (reviewed) toast.info('Nothing to score — every candidate was set to Skip');
           return;
         }
-        const keep = new Set(reviewed);
+        const run = await startScoringNewOnly(job.id, job.title, reviewed);
+        if (run.started.length === 0) return;
+        const keep = new Set(run.started);
         candidates = candidates.filter((c) => keep.has(c.resumeId));
-        resumeIds = reviewed;
-        response = await scoringService.startBulkScoringAsync(job.id, resumeIds);
+        resumeIds = run.started;
+        response = run.response;
       } finally {
         aiMatchScoringStartingRef.current = false;
       }

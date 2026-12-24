@@ -199,13 +199,16 @@ export interface BulkScoringPrecheck {
 
 /** An earlier score of the same candidate for some version of the job. */
 export interface RescoreEarlierScore {
-  score_id: string;
+  /** Null while the run is still queued / scoring (`in_progress`). */
+  score_id: string | null;
   resume_id: string;
   resume_version?: number | null;
   jd_id: string;
   jd_version?: number | null;
   overall_rating_10?: number | null;
-  match_status: string;
+  match_status: string | null;
+  /** A run for it is still queued / scoring - no score yet. */
+  in_progress?: boolean;
   scored_by_name?: string | null;
   scored_at: string | null;
 }

@@ -6,6 +6,8 @@ import AppModal from '@/components/ui/app-modal';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { scoringService, type RescoreEarlierScore, type RescoreReviewData } from '@/lib/services/scoringService';
 import { formatDateTimeIST } from '@/lib/utils/timezone';
+import { formatOverallScore } from '@/lib/utils/matchStatus';
+import { toast } from 'sonner';
 
 /*
  * Asked before a scoring run (user rules, 2026-12-24). The server's
@@ -114,8 +116,8 @@ function EarlierLine({ score }: { score: RescoreEarlierScore }) {
     <li className="tf-meta [overflow-wrap:anywhere]">
       Resume {versionLabel(score.resume_version)} · Job {versionLabel(score.jd_version)}
       {when && <> · {when}</>}
-      {score.scored_by_name && <> · by {score.scored_by_name}</>}
-      {rating && <> · {rating} {score.match_status}</>}
+      {score.scored_by_name && <> · {score.in_progress ? 'started by' : 'by'} {score.scored_by_name}</>}
+      {score.in_progress ? <> · <b className="font-semibold">Scoring in progress</b></> : rating && <> · {rating} {score.match_status}</>}
     </li>
   );
 }
@@ -167,10 +169,10 @@ export function RescoreReviewList({ choices }: { choices: ReturnType<typeof useR
                 <div className="mt-1">
                   <p className="flex items-center gap-1.5 tf-meta font-medium text-amber-700 dark:text-amber-400">
                     <History className="w-3.5 h-3.5 shrink-0" aria-hidden />
-                    Already scored for this job
+                    {c.earlier.every(s => s.in_progress) ? 'Being scored for this job right now' : 'Already scored for this job'}
                   </p>
                   <ul className="mt-0.5 ml-5 space-y-0.5">
-                    {c.earlier.slice(0, 3).map(s => <EarlierLine key={s.score_id} score={s} />)}
+                    {c.earlier.slice(0, 3).map(s => <EarlierLine key={s.score_id ?? `${s.resume_id}-${s.jd_id}`} score={s} />)}
                     {c.earlier.length > 3 && <li className="tf-meta">and {c.earlier.length - 3} more</li>}
                   </ul>
                 </div>
@@ -249,7 +251,7 @@ export function useRescoreReview() {
     try {
       data = await scoringService.checkExistingScores(job.id, resumeIds);
     } catch (error) {
-      // The check is advice: scoring still skips exact repeats on its own.
+      // The check is advice: startScoringNewOnly still skips exact repeats.
       console.warn('[RescoreReview] check failed, scoring without review', error);
     }
     if (!needsRescoreReview(data)) return resumeIds;
@@ -276,4 +278,41 @@ export function useRescoreReview() {
   ) : null;
 
   return { review, dialog };
+}
+
+/**
+ * Starts a run the way Resume Scoring's Score Resumes does: the server leaves
+ * out the resumes already scored for this job version (an exact repeat) and
+ * checks units for the rest, and the recruiter is told which were left out.
+ * The other entry points used to send them all and score a repeat again.
+ * `started` is the resume ids queued - empty means no run was started.
+ */
+export async function startScoringNewOnly(jobId: string, jobTitle: string, resumeIds: string[]) {
+  const response = await scoringService.startBulkScoringAsync(jobId, resumeIds, { skipExisting: true, validateUnits: true });
+  const existing = response.existing_scores ?? [];
+  const scoredIds = new Set(existing.map(s => s.resume_id));
+  const started = resumeIds.filter(id => !scoredIds.has(id));
+  if (existing.length > 0) {
+    const names = existing.length <= 3
+      ? existing.map(s => `${s.candidate_name} (${formatOverallScore(s.overall_rating_10, s.overall_score)})`).join(', ')
+      : undefined;
+    if (started.length === 0) {
+      toast.error(
+        existing.length === 1
+          ? `This resume was already scored for "${response.jd_title || jobTitle}"`
+          : `All ${existing.length} resumes were already scored for "${response.jd_title || jobTitle}"`,
+        { duration: 6000, description: names },
+      );
+    } else {
+      toast.warning(
+        `${existing.length} ${existing.length === 1 ? 'resume was' : 'resumes were'} already scored for this job and will be skipped`,
+        { duration: 5000, description: names },
+      );
+    }
+  }
+  if (started.length > 0) {
+    const unitRefusal = scoringService.bulkUnitRefusal(response);
+    if (unitRefusal) throw unitRefusal;
+  }
+  return { response, started, existing };
 }

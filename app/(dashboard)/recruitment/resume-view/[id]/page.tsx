@@ -244,7 +244,7 @@ import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { IconButton } from '@/components/ui/icon-button';
 import { ResumeScoringIcon } from '@/components/icons/nav-icons';
 import { useUrlTab } from '@/lib/hooks/useUrlTab';
-import { useRescoreReview } from '@/components/scoring/RescoreReview';
+import { startScoringNewOnly, useRescoreReview } from '@/components/scoring/RescoreReview';
 
 /** Create / Send button when the user lacks the permission: shown, greyed, hover explains. */
 const PERMISSION_LOCKED_BUTTON_CLASS =
@@ -1474,7 +1474,12 @@ Best regards`);
         return;
       }
 
-      const response = await scoringService.startBulkScoringAsync(jobId, [resumeIdToScore]);
+      const { response, started, existing } = await startScoringNewOnly(jobId, fallbackJobTitle, [resumeIdToScore]);
+      if (started.length === 0) {
+        // Already scored for this job version: open that score instead.
+        if (existing[0]) void openScoreFromResume(jobId, resumeIdToScore, existing[0].score_id);
+        return;
+      }
       const responseJobId = response.jd_id || jobId;
       trackScoringBatch(scoringProgress, {
         batchId: response.batch_id,

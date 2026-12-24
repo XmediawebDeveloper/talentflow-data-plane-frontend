@@ -71,7 +71,7 @@ import { TeamMemberEmailBadge } from '@/components/ui/team-member-badge';
 import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import AITalentMatchSkeleton from '@/components/AITalentMatchSkeleton';
-import { useRescoreReview } from '@/components/scoring/RescoreReview';
+import { startScoringNewOnly, useRescoreReview } from '@/components/scoring/RescoreReview';
 import { useResumeActivityTrail } from '@/lib/utils/resumeActivityTrail';
 import { formatISTDate, formatISTTime, toISODateIST } from '@/lib/utils/dateUtils';
 import { Cell, Pie, PieChart as RechartsPieChart } from 'recharts';
@@ -10165,7 +10165,8 @@ export default function AITalentMatchPage({
                 if (reviewed) toast.info('Not scored — the resume was set to Skip');
                 return;
               }
-              const response = await scoringService.startBulkScoringAsync(jobId, [version.id]);
+              const { response, started } = await startScoringNewOnly(jobId, jobRecord?.title || lineageEntry?.title || 'Selected Job', [version.id]);
+              if (started.length === 0) return;
               const scoringData = {
                 batchId: response.batch_id,
                 jobId: response.jd_id,
