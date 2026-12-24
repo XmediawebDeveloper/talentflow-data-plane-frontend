@@ -1917,8 +1917,8 @@ Best regards`);
                     {/* Not offered when the resume was opened FROM an AI Talent Match
                         result — the AI Talent Match page's or a job's AI Talent Match
                         Result tab — the candidate is already a match there. */}
-                    {/* Not offered from My Resumes (System Folders / My Folders) either. */}
-                    {viewSource !== 'ai-talent-match' && viewSource !== 'my-resumes' && !fromJobAIMatch && (
+                    {/* Not offered from the Resume Database either — My Resumes or Shared Database. */}
+                    {viewSource !== 'ai-talent-match' && viewSource !== 'my-resumes' && !crumbPool && !fromJobAIMatch && (
                       <button
                         onClick={() => { if (!canRunAITalentMatch) return; handleAITalentMatch(); }}
                         disabled={aiMatchPlanLocked}

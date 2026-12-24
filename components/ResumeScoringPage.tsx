@@ -2907,6 +2907,9 @@ export default function ResumeScoringPage({
         allowCreateInviteTarget
         /* View Resume as an eye on the resume version badge. */
         viewResumeOnVersionBadge
+        /* Create / Send Assessment | AI Interview as their own buttons (no
+           Invite ▾), as in Job Details. */
+        inlineHeaderActions
         onOpenInviteDialog={(kind, candidates) => { inviteClearsScoredSelectionRef.current = false; setInviteRequest({ kind, job: inviteJobOf(selectedHistoryItem), candidates: asScoreCandidates(candidates) }); }}
         // Version dropdown: that version's score for this job, in place.
         onSelectScore={(scoreId, resumeVersion) => {
@@ -3026,7 +3029,10 @@ export default function ResumeScoringPage({
         allowCreateInviteTarget
         /* View Resume as an eye on the resume version badge. */
         viewResumeOnVersionBadge
-        /* Invite ▾ → Create / Send for this score's own job. A row with no
+        /* Create / Send Assessment | AI Interview as their own buttons (no
+           Invite ▾), as in Job Details. */
+        inlineHeaderActions
+        /* Create / Send for this score's own job. A row with no
            job ('global'): the detail page opens THE popup itself, on its
            picker of every published one. */
         onOpenInviteDialog={candidateJdId !== 'global' ? (kind, candidates) => { inviteClearsScoredSelectionRef.current = false; setInviteRequest({

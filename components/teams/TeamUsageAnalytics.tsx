@@ -2,7 +2,7 @@
 
 import {
   Users, BarChart3, ChevronDown, ChevronRight,
-  Download, FileText, Loader2, Search, Crown, Info, Clock, X,
+  Download, FileText, Loader2, Search, Crown, Info, Clock, X, RefreshCw,
 } from 'lucide-react';
 import LoadErrorState from '@/components/ui/load-error-state';
 import { createContext, useContext, useMemo, useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
@@ -148,32 +148,8 @@ const ENTRY_UNIT_BADGE_EXTENDED: Record<string, string> = {
 };
 
 
-interface LogPaging {
-  /** Entries in the range on the server — more than `entries.length` means more to load. */
-  total: number;
-  onLoadMore: () => void;
-  loadingMore: boolean;
-}
-
-/** "Showing 200 of 340" — or just the count when everything is loaded. */
-const historyCountLabel = (shown: number, total: number) =>
-  total > shown ? `showing ${shown} of ${total}` : `${shown} ${shown === 1 ? 'entry' : 'entries'}`;
-
-function LoadMoreHistory({ shown, total, onLoadMore, loadingMore, className = '' }: LogPaging & { shown: number; className?: string }) {
-  if (total <= shown) return null;
-  const next = Math.min(LOG_PAGE_SIZE, total - shown);
-  return (
-    <button
-      type="button"
-      onClick={onLoadMore}
-      disabled={loadingMore}
-      className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-medium text-brand-blue transition-colors hover:bg-brand-blue/[0.04] disabled:cursor-wait disabled:opacity-70 dark:border-slate-700 dark:bg-slate-900 ${className}`}
-    >
-      {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-      {loadingMore ? 'Loading…' : `Load ${next} more`}
-    </button>
-  );
-}
+/** "340 entries" — the pager below says which of them are on screen. */
+const historyCountLabel = (total: number) => `${total} ${total === 1 ? 'entry' : 'entries'}`;
 
 /** The four unit modules only — seat-licence entries (max_seats) aren't team usage.
  *  `total` is the server count less the seat entries already loaded. */
@@ -262,42 +238,80 @@ function HistoryToolbar({ f, onDownload, downloadDisabled, className = '' }: { f
   );
 }
 
-interface MemberHistoryProps extends LogPaging {
-  entries: ConsumptionLogEntry[];
-  f: HistoryFilters;
-  /** A filter change is refetching page 1. */
+/** Pages over a member's loaded history. Lives with the log itself, so the page
+ *  is kept while the Unit activity tab is open, and the table and the phone
+ *  cards page the same way. `resetKey` (filters, range) starts from page 1. */
+function useHistoryPages({ allEntries, serverTotal, resetKey, refreshing, loadingMore, onLoadMore }: {
+  allEntries: ConsumptionLogEntry[];
+  serverTotal: number;
+  resetKey: string;
   refreshing: boolean;
-  exporting: boolean;
-  onDownload: () => void;
-}
-
-function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore, loadingMore, f, refreshing, exporting, onDownload }: MemberHistoryProps) {
+  loadingMore: boolean;
+  onLoadMore: () => void;
+}) {
   const { shown: entries, total } = unitHistory(allEntries, serverTotal);
   const sorted = [...entries].sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at));
   // Pages over the server total — with a filter on, the server's matching total.
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  // A new Unit / Status filter starts again from page 1.
-  const filterKey = `${f.unit}|${f.status}`;
-  const [pagedFilterKey, setPagedFilterKey] = useState(filterKey);
-  if (pagedFilterKey !== filterKey) {
-    setPagedFilterKey(filterKey);
+  const [pagedKey, setPagedKey] = useState(resetKey);
+  if (pagedKey !== resetKey) {
+    setPagedKey(resetKey);
     setPage(1);
   }
-  const totalItems = total;
-  const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
-  const current = Math.min(page, pageCount);
+  const current = Math.min(page, Math.max(1, Math.ceil(total / pageSize)));
   const pageRows = sorted.slice((current - 1) * pageSize, current * pageSize);
   // A page past what's loaded: fetch the next batch (200) until it's covered.
   const needMore = !refreshing && current * pageSize > entries.length && allEntries.length < serverTotal;
   // Once per batch (and filter): a failed load shows a Retry instead of looping.
-  const batchKey = `${filterKey}|${allEntries.length}`;
+  const batchKey = `${resetKey}|${allEntries.length}`;
   const requestedAt = useRef('');
   useEffect(() => {
     if (!needMore || loadingMore || requestedAt.current === batchKey) return;
     requestedAt.current = batchKey;
     onLoadMore();
   }, [needMore, loadingMore, onLoadMore, batchKey]);
+  return {
+    pageRows,
+    total,
+    /** The page isn't covered by the loaded batches yet. */
+    pagePending: needMore && pageRows.length < pageSize,
+    paging: {
+      currentPage: current,
+      itemsPerPage: pageSize,
+      totalItems: total,
+      onPageChange: setPage,
+      onItemsPerPageChange: setPageSize,
+    },
+  };
+}
+
+interface MemberHistoryProps {
+  pages: ReturnType<typeof useHistoryPages>;
+  onLoadMore: () => void;
+  loadingMore: boolean;
+  f: HistoryFilters;
+  /** A filter change is refetching page 1. */
+  refreshing: boolean;
+  /** The last read failed: say so instead of "no entries". */
+  failed: boolean;
+  onRetry: () => void;
+  exporting: boolean;
+  onDownload: () => void;
+}
+
+function HistoryLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive-line bg-destructive-subtle px-3 py-2 tf-error">
+      Could not load consumption history
+      <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 font-medium hover:underline">
+        <RefreshCw className="h-3 w-3" /> Retry
+      </button>
+    </div>
+  );
+}
+
+function MemberLogEntries({ pages: { pageRows, total, pagePending, paging }, onLoadMore, loadingMore, f, refreshing, failed, onRetry, exporting, onDownload }: MemberHistoryProps) {
   const TH = 'bg-white px-3 py-2 text-left text-xs font-semibold text-gray-600 dark:bg-slate-900 dark:text-slate-300';
   return (
     <tr>
@@ -306,7 +320,7 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
           <p className="tf-caption">
             Consumption history
             <span className="ml-1.5 font-normal text-gray-500 dark:text-slate-500">
-              {historyCountLabel(entries.length, total)}{f.active && ' · filtered'}
+              {!failed && historyCountLabel(total)}{f.active && ' · filtered'}
             </span>
           </p>
           <HistoryToolbar f={f} onDownload={onDownload} downloadDisabled={refreshing || exporting || total === 0} className="ml-auto" />
@@ -329,7 +343,11 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
                     <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Loading entries…
                   </td>
                 </tr>
-              ) : needMore && pageRows.length < pageSize ? (
+              ) : failed ? (
+                <tr>
+                  <td colSpan={4} className="tf-td"><HistoryLoadError onRetry={onRetry} /></td>
+                </tr>
+              ) : pagePending ? (
                 <tr>
                   <td colSpan={4} className="tf-td text-center tf-hint">
                     {loadingMore ? (
@@ -342,7 +360,7 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
                     )}
                   </td>
                 </tr>
-              ) : sorted.length === 0 ? (
+              ) : total === 0 ? (
                 <tr>
                   <td colSpan={4} className="tf-td text-center tf-hint">
                     {f.active ? 'No entries match these filters.' : 'No unit usage in this range.'}
@@ -387,16 +405,7 @@ function MemberLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
             </tbody>
           </table>
           </div>
-          <ListPagination
-            attached
-            compact
-            currentPage={current}
-            itemsPerPage={pageSize}
-            totalItems={totalItems}
-            onPageChange={setPage}
-            onItemsPerPageChange={(size) => { setPageSize(size); setPage(1); }}
-            itemLabel="entries"
-          />
+          <ListPagination attached compact {...paging} itemLabel="entries" />
         </div>
       </td>
     </tr>
@@ -413,6 +422,7 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [unit, setUnit] = useState('');
   const [status, setStatus] = useState('');
@@ -460,11 +470,13 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
       if (seq !== requestSeq.current) return;
       setEntries(items);
       setTotal(serverTotal);
+      setFailed(false);
       noteStatuses(items);
     } catch {
       if (seq !== requestSeq.current) return;
       setEntries([]);
       setTotal(0);
+      setFailed(true);
       if (mode === 'refreshing') toast.error({ title: 'Could not load history', description: 'Please try again.' });
     } finally {
       if (seq === requestSeq.current) { setLoading(false); setRefreshing(false); }
@@ -517,7 +529,7 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
     }
   };
 
-  useEffect(() => { requestSeq.current++; setEntries(null); setTotal(0); setExpanded(false); }, [fromDate, toDate]);
+  useEffect(() => { requestSeq.current++; setEntries(null); setTotal(0); setFailed(false); setExpanded(false); }, [fromDate, toDate]);
 
   const f: HistoryFilters = {
     unit,
@@ -530,7 +542,17 @@ function useMemberLog(member: TeamMemberUsage, fromDate: string, toDate: string)
     active: !!unit || !!status,
   };
 
-  return { expanded, toggle, entries, loading, total, loadMore, loadingMore, refreshing, exporting, download, f };
+  const pages = useHistoryPages({
+    allEntries: entries ?? [],
+    serverTotal: total,
+    resetKey: `${unit}|${status}|${fromDate}|${toDate}`,
+    refreshing,
+    loadingMore,
+    onLoadMore: loadMore,
+  });
+  const retry = () => { void loadFirst({ unit, status }, 'loading'); };
+
+  return { expanded, toggle, entries, loading, pages, loadMore, loadingMore, refreshing, failed, retry, exporting, download, f };
 }
 
 /** A team's member usage, fetched while the team is expanded. */
@@ -697,7 +719,7 @@ function MemberLogTabs({ value, onChange }: { value: MemberLogView; onChange: (v
 }
 
 function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member: TeamMemberUsage; teamId: string; fromDate: string; toDate: string; isTop?: boolean }) {
-  const { expanded, toggle, entries, loading, total, loadMore, loadingMore, refreshing, exporting, download, f } = useMemberLog(member, fromDate, toDate);
+  const { expanded, toggle, entries, loading, pages, loadMore, loadingMore, refreshing, failed, retry, exporting, download, f } = useMemberLog(member, fromDate, toDate);
   const [logView, setLogView] = useState<MemberLogView>('activity');
   const measure = useContext(MeasureContext);
 
@@ -777,7 +799,8 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
         <tr>
           <td colSpan={6} className={`bg-gray-50 dark:bg-slate-800/50 px-4 ${logView === 'activity' ? 'py-4 border-b border-gray-100 dark:border-slate-700/60' : 'pt-4 pb-0'}`}>
             <MemberLogTabs value={logView} onChange={setLogView} />
-            {logView === 'activity' && (
+            {/* Hidden, not unmounted: its page and filter are kept while the other log shows. */}
+            <div hidden={logView !== 'activity'}>
               <UnitActivityLog
                 teamId={teamId}
                 userId={member.user_id}
@@ -785,7 +808,7 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
                 fromDate={fromDate}
                 toDate={toDate}
               />
-            )}
+            </div>
           </td>
         </tr>
       )}
@@ -816,11 +839,11 @@ function MemberRow({ member, teamId, fromDate, toDate, isTop = false }: { member
       )}
 
       {/* A filter with no matches keeps the table (and its filters) on screen. */}
-      {expanded && logView === 'history' && !loading && entries !== null && (entries.length > 0 || f.active) && (
-        <MemberLogEntries entries={entries} total={total} onLoadMore={loadMore} loadingMore={loadingMore} f={f} refreshing={refreshing} exporting={exporting} onDownload={download} />
+      {expanded && logView === 'history' && !loading && entries !== null && (entries.length > 0 || f.active || failed) && (
+        <MemberLogEntries pages={pages} onLoadMore={loadMore} loadingMore={loadingMore} f={f} refreshing={refreshing} failed={failed} onRetry={retry} exporting={exporting} onDownload={download} />
       )}
 
-      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && !f.active && (
+      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && !f.active && !failed && (
         <tr>
           <td colSpan={6} className="tf-td bg-gray-50 dark:bg-slate-800/50 tf-body-muted italic border-b border-gray-100 dark:border-slate-700/60">
             No consumption entries for this member in the selected period.
@@ -1011,20 +1034,28 @@ function TeamRow({
 }
 
 
-function MobileLogEntries({ entries: allEntries, total: serverTotal, onLoadMore, loadingMore, f, refreshing, exporting, onDownload }: MemberHistoryProps) {
-  const { shown: entries, total } = unitHistory(allEntries, serverTotal);
-  const sorted = [...entries].sort((a, b) => timeOf(b.created_at) - timeOf(a.created_at));
+function MobileLogEntries({ pages: { pageRows, total, pagePending, paging }, onLoadMore, loadingMore, f, refreshing, failed, onRetry, exporting, onDownload }: MemberHistoryProps) {
   return (
     <div className="border-t border-gray-100 px-2.5 py-2.5 dark:border-slate-700/60">
       <p className="mb-2 text-2xs font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">
-        History · {historyCountLabel(entries.length, total)}{f.active && ' · filtered'}
+        History{!failed && ` · ${historyCountLabel(total)}`}{f.active && ' · filtered'}
       </p>
       <HistoryToolbar f={f} onDownload={onDownload} downloadDisabled={refreshing || exporting || total === 0} className="mb-2" />
       {refreshing ? (
         <p className="tf-hint"><Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Loading entries…</p>
-      ) : sorted.length === 0 && <p className="tf-hint italic">No entries match these filters.</p>}
-      <div className="tf-record-list max-h-72 overflow-y-auto pr-0.5">
-        {sorted.map(e => (
+      ) : failed ? (
+        <HistoryLoadError onRetry={onRetry} />
+      ) : pagePending ? (
+        loadingMore ? (
+          <p className="tf-hint"><Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />Loading entries…</p>
+        ) : (
+          <button type="button" onClick={onLoadMore} className="text-xs font-semibold text-brand-blue hover:underline">
+            Load these entries
+          </button>
+        )
+      ) : total === 0 && <p className="tf-hint italic">{f.active ? 'No entries match these filters.' : 'No unit usage in this range.'}</p>}
+      <div className="tf-record-list">
+        {!refreshing && !pagePending && pageRows.map(e => (
           <MobileRecordCard
             key={e.id}
             title={entryItem(e)}
@@ -1048,13 +1079,13 @@ function MobileLogEntries({ entries: allEntries, total: serverTotal, onLoadMore,
           />
         ))}
       </div>
-      {!refreshing && <LoadMoreHistory shown={allEntries.length} total={serverTotal} onLoadMore={onLoadMore} loadingMore={loadingMore} className="mt-2" />}
+      <ListPagination compact minimalOnMobile {...paging} itemLabel="entries" />
     </div>
   );
 }
 
 function MobileMemberCard({ member, teamId, fromDate, toDate, isTop = false }: { member: TeamMemberUsage; teamId: string; fromDate: string; toDate: string; isTop?: boolean }) {
-  const { expanded, toggle, entries, loading, total, loadMore, loadingMore, refreshing, exporting, download, f } = useMemberLog(member, fromDate, toDate);
+  const { expanded, toggle, entries, loading, pages, loadMore, loadingMore, refreshing, failed, retry, exporting, download, f } = useMemberLog(member, fromDate, toDate);
   const [logView, setLogView] = useState<MemberLogView>('activity');
   const measure = useContext(MeasureContext);
   const stats: [string, string | number, boolean][] = [
@@ -1100,18 +1131,16 @@ function MobileMemberCard({ member, teamId, fromDate, toDate, isTop = false }: {
       {expanded && (
         <div className="px-2.5 pt-2.5">
           <MemberLogTabs value={logView} onChange={setLogView} />
-          {logView === 'activity' && (
-            <div className="pb-2.5">
-              <UnitActivityLog
-                teamId={teamId}
-                userId={member.user_id}
-                memberName={member.user_name || member.user_email}
-                fromDate={fromDate}
-                toDate={toDate}
-                compact
-              />
-            </div>
-          )}
+          <div hidden={logView !== 'activity'} className="pb-2.5">
+            <UnitActivityLog
+              teamId={teamId}
+              userId={member.user_id}
+              memberName={member.user_name || member.user_email}
+              fromDate={fromDate}
+              toDate={toDate}
+              compact
+            />
+          </div>
         </div>
       )}
       {expanded && logView === 'history' && loading && (
@@ -1121,10 +1150,10 @@ function MobileMemberCard({ member, teamId, fromDate, toDate, isTop = false }: {
           ))}
         </div>
       )}
-      {expanded && logView === 'history' && !loading && entries !== null && (entries.length > 0 || f.active) && (
-        <MobileLogEntries entries={entries} total={total} onLoadMore={loadMore} loadingMore={loadingMore} f={f} refreshing={refreshing} exporting={exporting} onDownload={download} />
+      {expanded && logView === 'history' && !loading && entries !== null && (entries.length > 0 || f.active || failed) && (
+        <MobileLogEntries pages={pages} onLoadMore={loadMore} loadingMore={loadingMore} f={f} refreshing={refreshing} failed={failed} onRetry={retry} exporting={exporting} onDownload={download} />
       )}
-      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && !f.active && (
+      {expanded && logView === 'history' && !loading && entries !== null && entries.length === 0 && !f.active && !failed && (
         <p className="border-t border-gray-100 px-2.5 py-2.5 tf-hint italic dark:border-slate-700/60">
           No consumption entries in the selected period.
         </p>
