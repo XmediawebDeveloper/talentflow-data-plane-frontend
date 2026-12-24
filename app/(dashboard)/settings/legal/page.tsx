@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { ScrollText, CheckCircle, AlertCircle, Eye, FileText, Shield, Cookie, Printer, Download, RefreshCw, Search, Clock, AlertTriangle, GitCompare, ListTree, Sparkles, X } from 'lucide-react';
@@ -473,6 +474,7 @@ ${sanitizeHtml(viewingDoc.content_html)}`;
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet space-y-4 sm:space-y-6">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Legal & Compliance' }]} />
+        <PageHelp id="settings-legal" summary="Read the Terms, Privacy Policy and other legal documents, and see which versions you accepted." tips={["When a document is updated you may be asked to accept the new version before you continue."]} guideArticle="general-settings" />
 
       <SettingsPageHeader
         icon={ScrollText}

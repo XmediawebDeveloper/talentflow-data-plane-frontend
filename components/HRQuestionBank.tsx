@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 const HR_CATEGORIES = [
   'Communication Skills',
@@ -461,6 +463,7 @@ export default function HRQuestionBank() {
               { label: 'HR Question Bank' },
             ]}
           />
+          <PageHelp id="hrQuestionBank" title={PAGE_HELP.hrQuestionBank.title} tips={PAGE_HELP.hrQuestionBank.tips} guideHref="/help?article=hr-question-bank" className="mb-4" />
           <div className="space-y-3 sm:space-y-5">
       {!canViewHRQuestionBank ? (
         <div className="rounded-xl border border-gray-200 bg-white p-8 text-center tf-body-muted shadow-sm">

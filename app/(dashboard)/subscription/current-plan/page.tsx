@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { CreditCard, Check, Loader2, Users, Building2, Zap, AlertCircle, Lock, Clock, CheckCircle, XCircle, X, Database, Layers, Package, Sparkles, ArrowRight, ArrowLeft, ArrowUpRight, Crown, FileText, Mail, ChevronDown, ChevronUp, Shield, BarChart3, Wallet, Receipt, RefreshCw, AlertTriangle, Briefcase, Gauge, ClipboardCheck, Video } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import { useModalA11y } from '@/components/ui/modal-a11y';
@@ -1798,6 +1799,7 @@ function CurrentPlanContent() {
             orderId: orderData.order_id,
             amount: orderData.amount,
             currency: orderData.currency,
+            breakdown: orderData.breakdown,
             planName: orderData.plan_name || selectedPlanForPayment.name,
             userName: user?.name || user?.email?.split('@')[0],
             userEmail: user?.email,
@@ -2040,6 +2042,7 @@ function CurrentPlanContent() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, ...(originCrumb ? [originCrumb] : []), { label: 'Upgrade Plans' }]} />
+        <PageHelp id="subscription-current-plan" summary="See your current plan, compare plans, upgrade, and buy extra units." tips={["Before every payment you see a price breakdown: price + GST (18% in total). Your invoice splits the GST into CGST + SGST, or IGST.", "If an invoice is past due, pay it first (\"Pay now\" in the red banner). New plans and add-ons can't be bought while an invoice is past due.", "On a free trial you can't buy add-on units. Choose a plan first, then add units when you need more."]} guideArticle="subscription-billing" />
 
         {/* Shared Current Plan Card (shown on every tab) — mild brand-palette gradient border (1px gradient frame around the white card) */}
         <div className="mb-4 rounded-xl bg-gradient-to-r from-brand-blue/35 via-brand-teal/35 to-brand-cyan/35 p-px shadow-md shadow-brand-blue/10 dark:from-brand-blue/50 dark:via-brand-teal/40 dark:to-brand-cyan/40 dark:shadow-black/30">

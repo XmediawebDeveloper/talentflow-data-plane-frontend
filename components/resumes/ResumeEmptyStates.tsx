@@ -196,7 +196,7 @@ export function NoMatchingResumesState({ title = 'No matching resumes', descript
 /** Nothing uploaded yet. */
 export function NoResumesYetState({
   title = 'No resumes yet',
-  description = 'Resumes you upload are saved here, ready to search and score against your jobs.',
+  description = 'Resumes you upload are saved here, ready to search and score against your jobs. Upload PDF or DOCX files (TXT and RTF are not supported).',
   ...rest
 }: StateProps) {
   return <IllustratedEmptyState illustration={<ResumeIllustration />} title={title} description={description} {...rest} />;

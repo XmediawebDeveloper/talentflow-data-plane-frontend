@@ -10,6 +10,8 @@ import { resolveJobVersionsByJdId } from '@/lib/utils/jobAssessmentHierarchy';
 import CandidateResultDetails from '@/components/CandidateResultDetails';
 import FeatureGate from '@/components/shared/FeatureGate';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 import { RESULT_RETURN_LABEL_PARAM, RESULT_RETURN_TO_PARAM, resultReturnQuery, safeResultReturnTo } from '@/lib/utils/resultReturnContext';
 import RecordPager from '@/components/RecordPager';
 import { useResumeActivityTrail } from '@/lib/utils/resumeActivityTrail';
@@ -224,6 +226,7 @@ function DetailsContent() {
           ...(resumeView.viewing ? [{ label: 'Resume' }] : []),
         ]}
       />
+      <PageHelp id="candidateResult" title={PAGE_HELP.candidateResult.title} tips={PAGE_HELP.candidateResult.tips} guideHref="/help?article=evaluation" className="mb-4" />
 
     </>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Palette, Upload, Save, Eye, Check, Loader2, X, ShieldCheck, ShieldAlert, RefreshCw, Image as ImageIcon, Globe, Layers } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
@@ -197,6 +198,7 @@ export default function BrandingPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Branding & White Label' }]} />
+        <PageHelp id="settings-branding" summary="Your logo, brand colours and custom domain, shown to candidates." tips={["Use the preview to check how candidates will see your portal before saving."]} guideArticle="branding-white-label" />
 
         <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

@@ -7,6 +7,8 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { tabPill } from '@/components/ui/filter-pills';
 import MasterDataManagement from '@/components/masters/MasterDataManagement';
 import { PageSkeleton } from '@/components/ui/skeleton';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 /**
  * The three master-data lists a job description is built from, behind one tab
@@ -71,6 +73,7 @@ function JobOpeningsConfigContent() {
               { label: 'Configuration' },
             ]}
           />
+          <PageHelp id="jobsConfig" title={PAGE_HELP.jobsConfig.title} tips={PAGE_HELP.jobsConfig.tips} className="mb-4" />
 
           {/* One header for the page, where each master-data route carries its
               own when visited standalone — the module page-header pattern

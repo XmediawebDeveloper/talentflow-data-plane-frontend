@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import {
   Users,
   UserCheck,
@@ -1048,6 +1049,7 @@ export default function TeamManagementPage() {
       {/* Card, breadcrumb, organization tabs and the tab panel come from
           app/(dashboard)/organization/layout.tsx — this renders the panel's content. */}
       <div ref={rootRef}>
+            <PageHelp id="org-teams" summary="Group users into teams, choose a team lead, and see each team's hiring activity." tips={["A user can be in one team at a time.", "Units are counted for the team a user was in when they used them.", "How many teams you can create depends on your plan."]} guideArticle="team-management" />
             <PageHeader
               icon={<UsersRound className="h-5 w-5" />}
               title="Teams"

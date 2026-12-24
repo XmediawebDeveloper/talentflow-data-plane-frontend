@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { useState, useEffect, useRef } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -454,6 +455,7 @@ export default function InternalTicketAdmin() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Internal Tickets' }]} />
+      <PageHelp id="org-team-tickets" summary="Help requests from your own team members come here first." tips={["Reply and close requests you can solve yourself.", "Use Forward to support to send a request to the Talent72 support team."]} guideArticle="support-security" />
       <div className="px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 lg:pt-8">
         <div className="mx-auto max-w-[1400px]">
           <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6 lg:p-7">

@@ -89,6 +89,8 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useBillingHref, withBillingOrigin } from '@/lib/navigation/billingOrigin';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 /** The fields the job list sorts by — one list for the Sort control and the phone Sort menu. */
 const INDUSTRY_NOT_SET = '__not_set__';
@@ -1646,6 +1648,7 @@ export default function JobsListing({ onCreateNew, onCreateNewDisabled = false, 
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb barRef={breadcrumbRef} className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Jobs' }]} />
+        <PageHelp id="jobs" title={PAGE_HELP.jobs.title} tips={PAGE_HELP.jobs.tips} guideHref="/help?article=create-job-description" className="mb-4" />
         <div className="mb-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
             <div className="flex items-start gap-3">

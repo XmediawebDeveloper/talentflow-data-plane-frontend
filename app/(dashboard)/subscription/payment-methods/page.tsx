@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Wallet, Plus, CreditCard, Trash2, Building2, X, Loader2, Sparkles, ArrowUpRight, ShieldCheck, Wifi } from 'lucide-react';
 import LoadErrorState from '@/components/ui/load-error-state';
@@ -383,6 +384,7 @@ export default function PaymentMethodsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Payment Methods' }]} />
+        <PageHelp id="subscription-payment-methods" summary="The cards and other payment methods saved for your account." tips={["Cards saved here stay in this browser only (type, last 4 digits, expiry) — never the full number or CVV.", "Plan and add-on payments are made in the secure Razorpay checkout."]} guideArticle="subscription-billing" />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

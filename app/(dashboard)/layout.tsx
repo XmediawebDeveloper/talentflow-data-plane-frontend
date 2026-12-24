@@ -48,6 +48,7 @@ const TermsAcceptanceModal = dynamic(() => import('@/components/terms/TermsAccep
 const PlanChangeReviewBanner = dynamic(() => import('@/components/plan-change/PlanChangeReviewBanner'), { ssr: false });
 const PlanChangeReviewModal = dynamic(() => import('@/components/plan-change/PlanChangeReviewModal'), { ssr: false });
 const AdminAssignedPlanBanner = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanBanner'), { ssr: false });
+const OverdueInvoiceBanner = dynamic(() => import('@/components/subscription/OverdueInvoiceBanner'), { ssr: false });
 const AdminAssignedPlanModal = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanModal'), { ssr: false });
 import { useOptionalActivityFeed } from '@/contexts/ActivityFeedContext';
 import { BackToTop } from '@/components/BackToTop';
@@ -484,6 +485,7 @@ export default function DashboardLayout({
               <FeatureTour isOpen={tourOpen} onClose={() => setTourOpen(false)} />
               <TermsReminderBanner />
               <PlanChangeReviewBanner />
+              <OverdueInvoiceBanner />
               <AdminAssignedPlanBanner />
               {/* tf-page-scroll: the page's real scroller (not <body>), so
                   globals.css locks it while a modal overlay is open. */}

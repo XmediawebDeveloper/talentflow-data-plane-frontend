@@ -56,6 +56,8 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import api from '@/lib/services/api';
 import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 import ListPagination from '@/components/ListPagination';
 import AttemptSwitcher from './AttemptSwitcher';
 import { AttemptTag, hasReshared } from './AttemptTag';
@@ -2200,6 +2202,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               />
             ) : undefined}
           />
+          <PageHelp id="aiInterviewCandidate" title={PAGE_HELP.aiInterviewCandidate.title} tips={PAGE_HELP.aiInterviewCandidate.tips} guideHref="/help?article=evaluation" className="mb-4" />
 
           <AttemptSwitcher
             sessionId={liveSession.id}
