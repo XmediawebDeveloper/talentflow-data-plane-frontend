@@ -1963,7 +1963,7 @@ export default function TeamChatPage() {
                 selection={{
                   count: selected.size,
                   onClear: clearSelection,
-                  onPin: canManageActive ? () => void handleTogglePinSelected() : undefined,
+                  onPin: (canManageActive || (active?.kind === 'direct' && !openDeleted)) ? () => void handleTogglePinSelected() : undefined,
                   onDelete: handleDeleteSelected,
                 }}
                 statusExtra={openDeleted ? (
