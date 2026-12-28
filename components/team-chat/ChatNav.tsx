@@ -4,7 +4,7 @@
    (· Archived). Four looks for four widths: `full` (labels), `rail` (icons),
    `tabs` (a row above the list) and `bottom` (a phone's bottom bar). */
 
-import { Archive, MessageSquare, Users, UsersRound, type LucideIcon } from 'lucide-react';
+import { Archive, MessageSquare, UserRound, UsersRound, type LucideIcon } from 'lucide-react';
 
 export type NavSection = 'all' | 'teams' | 'direct' | 'archived';
 
@@ -13,7 +13,7 @@ export interface NavCounts { all: number; teams: number; direct: number; archive
 const ITEMS: { key: NavSection; label: string; short: string; Icon: LucideIcon }[] = [
   { key: 'all', label: 'Messages', short: 'All', Icon: MessageSquare },
   { key: 'teams', label: 'Teams', short: 'Teams', Icon: UsersRound },
-  { key: 'direct', label: 'Direct messages', short: 'Direct', Icon: Users },
+  { key: 'direct', label: 'Direct messages', short: 'Direct', Icon: UserRound },
   { key: 'archived', label: 'Archived', short: 'Archived', Icon: Archive },
 ];
 

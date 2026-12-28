@@ -8101,6 +8101,18 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           const dateOnlySort = activeTab === 'completed-candidates' || activeTab === 'invitation-status'
             || activeTab === 'active' || activeTab === 'draft' || activeTab === 'archived';
           const showSortBy = activeTab === 'jobs' || showFlatAssessmentTable || dateOnlySort;
+          /* The open tab has no rows, so there is nothing to sort or select. False
+             while its count is still loading, so the controls don't blink. */
+          const openTabEmpty = (() => {
+            if (activeTab === 'completed-candidates') return !completedResultsPaged.loading && !completedResultsPaged.error && completedResultsPaged.total === 0;
+            if (activeTab === 'invitation-status') {
+              return !isLoadingInviteStatus && inviteStatusSettled && !inviteStatusError
+                && (inviteServerStats !== null ? inviteServerTotal : inviteStatusRows.length) === 0;
+            }
+            if (isLoadingStats || tabBadgesPending) return false;
+            const open = TABS.find((tab) => tab.key === activeTab);
+            return !!open && 'count' in open && open.count === 0;
+          })();
 
           const visibleTabs = TABS.filter((tab) => !('adminOnly' in tab && tab.adminOnly) || isTenantAdmin);
 
@@ -8119,7 +8131,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 {(
                   <ToolbarSelectAll
                     disabled
-                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : activeTab === 'settings' ? 'Nothing to select here' : 'Loading…'}
+                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : activeTab === 'settings' || openTabEmpty ? 'Nothing to select here' : 'Loading…'}
                     selectedCount={0}
                     allSelected={false}
                     pageCount={0}
@@ -8179,6 +8191,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     <Dropdown
                       id="assessment-sort"
                       ariaLabel="Sort by"
+                      disabled={openTabEmpty}
                       value={sortValue}
                       onChange={(v) => setListSortBy(v as typeof listSortBy)}
                       className="w-auto sm:w-auto data-[size=default]:h-7 sm:data-[size=default]:h-7 py-0 sm:py-0 pl-2.5 sm:pl-2.5 pr-2 sm:pr-2 bg-transparent dark:bg-transparent border-0 shadow-none rounded-md sm:rounded-md text-gray-700 dark:text-slate-300 font-medium"
@@ -8192,6 +8205,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     {sortSlotEl ? createPortal(sortControl, sortSlotEl) : sortControl}
                     {/* Phones: the Job Openings list's Sort menu beside Refresh (the inline Sort by hides). */}
                     <PhoneSortMenu
+                      disabled={openTabEmpty}
                       value={sortValue}
                       options={sortOptions}
                       onChange={(v) => setListSortBy(v as typeof listSortBy)}
@@ -8332,6 +8346,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       onSelectAll={() => { if (!selectingAllResults) void selectAllMatchingResults(); }}
                       onClear={() => setSelectedResultKeys(new Set())}
                       itemLabel="results"
+                      disabled={total === 0 && selectedResultKeys.size === 0}
+                      disabledReason={isLoadingCompletedCandidates ? 'Loading…' : 'Nothing to select here'}
                     />,
                     selectAllSlotEl,
                   )}
@@ -9506,6 +9522,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       }}
                       onClear={() => { setSelectedInviteIds(new Set<string>()); setInviteMatchingSelectable(null); }}
                       itemLabel="invitations"
+                      disabled={selectAllCount === 0 && selectedInviteIds.size === 0}
+                      disabledReason={isLoadingInviteStatus || !inviteStatusSettled ? 'Loading…' : 'Nothing to select here'}
                     />,
                     selectAllSlotEl,
                   )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { BarChart3, Users, TrendingUp, TrendingDown, Briefcase, Download, Activity, ClipboardCheck, Video, Sparkles, Zap, Upload, Info } from 'lucide-react';
+import { BarChart3, UsersRound, TrendingUp, TrendingDown, Briefcase, Download, Activity, ClipboardCheck, Video, Sparkles, Zap, Upload, Info } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -22,6 +22,7 @@ import TeamPerformance from '@/components/reports/TeamPerformance';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { activityLogsHref } from '@/lib/utils/activityLogLinks';
 import PageHelp from '@/components/help/PageHelp';
+import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 const RANGES: PerformanceRange[] = ['7days', '30days', '90days', '1year'];
@@ -63,9 +64,9 @@ const pct = (v: number | null | undefined) => (v === null || v === undefined ? '
      meta / helper  tf-meta              (12px, muted)
    Explanations live in an ⓘ tooltip, not as extra lines on the page. */
 
-/** Up / down chip vs the previous period. `lowerIsBetter` flips the colour (response time). Hidden when there is no earlier period. */
+/** Up / down chip vs the previous period. `lowerIsBetter` flips the colour (response time). Hidden when there is no earlier period, or nothing changed. */
 function Trend({ value, lowerIsBetter = false }: { value: number | null | undefined; lowerIsBetter?: boolean }) {
-  if (value === null || value === undefined) return null;
+  if (!value) return null;
   const good = lowerIsBetter ? value <= 0 : value >= 0;
   const Icon = value >= 0 ? TrendingUp : TrendingDown;
   return (
@@ -144,6 +145,13 @@ function BarRow({ label, value, width, tone }: { label: string; value: ReactNode
   );
 }
 
+/** Nothing scored, sent, added or answered in the range. Jobs and Recent Activity
+ *  don't count: a brand-new account already has its own logins there. */
+const hasNoHiringActivity = (r: PerformanceReport) =>
+  !r.timeline.total && !r.stats.candidates_scored && !r.stats.invites_sent && !r.stats.completed && !r.response_total
+  && r.top_jobs.length === 0 && r.assessment_performance.length === 0
+  && r.sources.every((x) => !x.count) && r.funnel.every((x) => !x.count) && r.stages.every((x) => !x.days);
+
 function EmptyNote({ children }: { children: ReactNode }) {
   return <p className="tf-meta py-8 text-center">{children}</p>;
 }
@@ -209,6 +217,8 @@ export default function Analytics() {
   const canExportAnalytics = isTenantAdmin || hasPermissionCode('analytics:export');
   const [timeRange, setTimeRange] = useState<PerformanceRange>('30days');
   const [report, setReport] = useState<PerformanceReport | null>(null);
+  /* Not even the longest range has anything: the range dropdown has nothing to offer. */
+  const [neverActive, setNeverActive] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   /* Which request finished last (ok or failed): loading = it isn't the current one. */
   const [settledFor, setSettledFor] = useState<string | null>(null);
@@ -246,8 +256,14 @@ export default function Analytics() {
     let cancelled = false;
     reportsService
       .getPerformance(timeRange)
-      .then((data) => {
-        if (!cancelled) setReport(data);
+      .then(async (data) => {
+        const empty = hasNoHiringActivity(data);
+        // Asked only for an empty range, before the skeleton goes, so the message doesn't change on screen.
+        const never = empty && (timeRange === '1year'
+          || await reportsService.getPerformance('1year').then(hasNoHiringActivity).catch(() => false));
+        if (cancelled) return;
+        setNeverActive(never);
+        setReport(data);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -273,7 +289,10 @@ export default function Analytics() {
   const bands = report?.response_bands ?? [];
   const assessmentPerf = report?.assessment_performance ?? [];
   const activity = report?.recent_activity ?? [];
-  const myAvg = stats?.avg_response_hours ?? null;
+  const noActivity = !!report && hasNoHiringActivity(report);
+  const funnelEmpty = funnel.every((f) => !f.count);
+  // No reply yet is "—", not an instant "0h".
+  const myAvg = report?.response_total ? stats?.avg_response_hours ?? null : null;
   const teamAvg = stats?.team_avg_response_hours ?? null;
   const slowestStage = [...stages].filter((x) => x.days != null).sort((a, b) => (b.days ?? 0) - (a.days ?? 0))[0];
   const within6h = (bands[0]?.percentage ?? 0) + (bands[1]?.percentage ?? 0);
@@ -326,14 +345,14 @@ export default function Analytics() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <FilterSelect
+          {(showTeam || !neverActive) && <FilterSelect
             value={timeRange}
             onChange={(v) => setTimeRange(v as PerformanceRange)}
             ariaLabel="Time range"
             options={RANGES.map((r) => ({ value: r, label: RANGE_LABEL[r] }))}
             className="min-w-0 flex-1 rounded-lg border-gray-300 py-2 pl-3 pr-3 sm:w-auto sm:flex-initial"
-          />
-          {!showTeam && <Button
+          />}
+          {!showTeam && !noActivity && <Button
             variant="primary"
             size="sm"
             icon={<Download className="h-4 w-4" />}
@@ -351,7 +370,7 @@ export default function Analytics() {
         <nav role="tablist" aria-label="Report views" className="tf-card-soft mb-5 flex flex-wrap items-center gap-2 p-1.5">
           {([
             { id: 'mine', label: 'My Performance', icon: BarChart3 },
-            { id: 'team', label: 'Team Performance', icon: Users },
+            { id: 'team', label: 'Team Performance', icon: UsersRound },
           ] as const).map(({ id, label, icon: TabIcon }) => (
             <button
               key={id}
@@ -395,13 +414,23 @@ export default function Analytics() {
           <Kpi label="Completed" value={stats.completed}
             trend={<Trend value={trends?.completed} />} sub={`${pct(report.assessment_pass_rate)} pass rate`} />
           <Kpi label="Avg Response" value={myAvg === null ? '—' : `${myAvg}h`}
-            trend={<Trend value={trends?.response_time} lowerIsBetter />}
+            trend={myAvg === null ? undefined : <Trend value={trends?.response_time} lowerIsBetter />}
             sub={teamAvg !== null ? `Team ${teamAvg}h` : undefined} />
         </div>
 
+        {noActivity ? (
+          <IllustratedEmptyState
+            illustration={<IconTileIllustration icon={BarChart3} />}
+            title={neverActive ? 'No reports yet' : 'No activity in this period'}
+            description={neverActive
+              ? 'Your hiring numbers will appear here once you score resumes or send assessments and AI interviews.'
+              : 'Choose a longer period to see your earlier numbers.'}
+          />
+        ) : (
+        <>
         <div className="grid gap-4 lg:grid-cols-5">
           <Section className="lg:col-span-3" title="Candidates Scored" info="Resumes you scored against your jobs in this period."
-            aside={<Aside><Strong>{report.timeline.total}</Strong> total</Aside>}>
+            aside={report.timeline.total > 0 ? <Aside><Strong>{report.timeline.total}</Strong> total</Aside> : undefined}>
             {report.timeline.total === 0 ? (
               <EmptyNote>No candidates scored in this period.</EmptyNote>
             ) : (
@@ -432,8 +461,8 @@ export default function Analytics() {
           </Section>
 
           <Section className="lg:col-span-2" title="Hiring Funnel" info="Candidates at each stage of your pipeline. The bar is the share of the first stage."
-            aside={<Aside>Pass rate <Strong>{pct(report.assessment_pass_rate)}</Strong></Aside>}>
-            {funnel.length === 0 ? (
+            aside={funnelEmpty ? undefined : <Aside>Pass rate <Strong>{pct(report.assessment_pass_rate)}</Strong></Aside>}>
+            {funnelEmpty ? (
               <EmptyNote>No candidates in your pipeline yet.</EmptyNote>
             ) : (
               <div className="space-y-4">
@@ -446,7 +475,7 @@ export default function Analytics() {
         </div>
 
         <Section title="Top Jobs" info="Your jobs ranked by candidate completions. ⚡ = 60% or more of invited candidates completed."
-          aside={viewAll('/recruitment/job-openings', 'View all jobs')}>
+          aside={topJobs.length > 0 || stats.active_jobs > 0 ? viewAll('/recruitment/job-openings', 'View all jobs') : undefined}>
           {topJobs.length === 0 ? (
             <EmptyNote>No activity on your jobs in this period.</EmptyNote>
           ) : (
@@ -529,7 +558,7 @@ export default function Analytics() {
           </Section>
 
           <Section title="Assessment Pass Rate" info="Pass rate by assessment type. Hover a row for sent / completed / passed."
-            aside={<Aside><Strong>{pct(report.assessment_completion_rate)}</Strong> completed</Aside>}>
+            aside={assessmentPerf.length > 0 ? <Aside><Strong>{pct(report.assessment_completion_rate)}</Strong> completed</Aside> : undefined}>
             {assessmentPerf.length === 0 ? (
               <EmptyNote>No assessments sent in this period.</EmptyNote>
             ) : (
@@ -571,7 +600,12 @@ export default function Analytics() {
           </Section>
         </div>
 
-        <Section title="Recent Activity" aside={isTenantAdmin && user?.id ? viewAll(activityLogsHref({ user: user.id, userName: user.name }), 'View all') : undefined}>
+        </>
+        )}
+
+        {/* Under the page's empty state, an empty activity box would only repeat it. */}
+        {!(noActivity && activity.length === 0) && (
+        <Section title="Recent Activity" aside={activity.length > 0 && isTenantAdmin && user?.id ? viewAll(activityLogsHref({ user: user.id, userName: user.name }), 'View all') : undefined}>
           {activity.length === 0 ? (
             <EmptyNote>No recent activity yet.</EmptyNote>
           ) : (
@@ -592,6 +626,7 @@ export default function Analytics() {
             </ul>
           )}
         </Section>
+        )}
       </div>
       )}
       </div>

@@ -2,7 +2,6 @@
 
 import { PageHelp } from '@/components/help/PageHelp';
 import {
-  Users,
   UserCheck,
   Plus,
   BarChart3,
@@ -810,8 +809,8 @@ export default function TeamManagementPage() {
   // Inner view tabs — single source of truth so the mobile slider and the
   // desktop underline row stay identical (labels, icons, permission gating).
   type InnerTabKey = 'teams' | 'usage' | 'analytics' | 'history';
-  const innerTabs: { key: InnerTabKey; label: string; short: string; icon: typeof Users; enabled: boolean; denyMsg?: string }[] = [
-    { key: 'teams', label: 'Teams', short: 'Teams', icon: Users, enabled: true },
+  const innerTabs: { key: InnerTabKey; label: string; short: string; icon: typeof UsersRound; enabled: boolean; denyMsg?: string }[] = [
+    { key: 'teams', label: 'Teams', short: 'Teams', icon: UsersRound, enabled: true },
     { key: 'usage', label: 'Team Usage', short: 'Usage', icon: BarChart3, enabled: canViewUsageTab, denyMsg: 'You do not have permission to view team usage' },
     { key: 'analytics', label: 'Analytics', short: 'Analytics', icon: TrendingUp, enabled: canViewAnalyticsTab, denyMsg: 'You do not have permission to view team analytics' },
     // Anyone who can view teams; the backend scopes the history to their teams.
@@ -1229,13 +1228,14 @@ export default function TeamManagementPage() {
             {shownTab === 'usage' ? (
               <>
                 <TeamNote text={TEAM_HELP.usageAttribution} />
-                <TeamUsageAnalytics focusTeamId={usageFocusTeamId} onFocusHandled={() => setUsageFocusTeamId(null)} />
+                <TeamUsageAnalytics focusTeamId={usageFocusTeamId} onFocusHandled={() => setUsageFocusTeamId(null)} noTeams={teams.length === 0 && !loadError} />
               </>
             ) : shownTab === 'analytics' ? (
               <>
                 <TeamNote text={TEAM_HELP.usageAttribution} />
                 <TeamAnalyticsDashboard
                   userRole={authUser?.role || 'viewer'}
+                  noTeams={teams.length === 0 && !loadError}
                   onOpenTeam={canViewUsageTab ? (teamId) => { setUsageFocusTeamId(teamId); setActiveTab('usage'); } : undefined}
                 />
               </>
@@ -1430,7 +1430,7 @@ export default function TeamManagementPage() {
                     />
                   ) : filteredTeams.length === 0 ? (
                     <div className="tf-panel">
-                      <ListEmptyState icon={Users} isNarrowed query={searchQuery} entityLabel="team" emptyTitle="No teams yet" />
+                      <ListEmptyState icon={UsersRound} isNarrowed query={searchQuery} entityLabel="team" emptyTitle="No teams yet" />
                     </div>
                   ) : displayMode === 'list' ? (
                     <FadeIn key={`list-${teamPage}`} duration={0.35} distance={8}>
@@ -1514,7 +1514,7 @@ export default function TeamManagementPage() {
                             }
                             meta={[
                               { label: row.email },
-                              { icon: <Users className="h-4 w-4" />, label: row.teamName },
+                              { icon: <UsersRound className="h-4 w-4" />, label: row.teamName },
                             ]}
                             fields={[
                               { label: 'Role', value: row.role ? <span className="capitalize">{formatRole(row.role)}</span> : null },

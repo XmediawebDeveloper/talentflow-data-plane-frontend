@@ -49,6 +49,8 @@ import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/ill
 import { IconButton } from '@/components/ui/icon-button';
 
 interface TeamAnalyticsDashboardProps {
+  /** No team exists: no date range or export, there is nothing to narrow. */
+  noTeams?: boolean;
   userRole: string;
   /** Opens a team in the Team Usage tab (bar / list click). Omitted = not clickable. */
   onOpenTeam?: (teamId: string) => void;
@@ -351,7 +353,7 @@ const USAGE_CARDS = [
 const CARD_CLASS =
   'tf-card-soft';
 
-export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAnalyticsDashboardProps) {
+export default function TeamAnalyticsDashboard({ userRole, onOpenTeam, noTeams = false }: TeamAnalyticsDashboardProps) {
   const { isTenantAdmin: authIsTenantAdmin, hasPermissionCode } = useAuth();
   const canExport = authIsTenantAdmin || hasPermissionCode('teams:export');
   const [isLoading, setIsLoading] = useState(true);
@@ -917,7 +919,9 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
           <IllustratedEmptyState
             illustration={<IconTileIllustration icon={BarChart3} />}
             title="No Usage Data"
-            description="No team usage data available for the selected period."
+            description={noTeams
+              ? 'Usage appears here once you create a team and its members start using units.'
+              : 'No team usage data available for the selected period.'}
           />
         )}
       </>
@@ -937,7 +941,9 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
       {cards}
 
       {/* Controls — always shown, so the range stays editable while loading or after an
-          error: quick ranges on the left, custom dates + Export on the right. */}
+          error: quick ranges on the left, custom dates + Export on the right. Only
+          when no team exists (and none has past usage) are they left out. */}
+      {!(noTeams && !error && !teamsUsage?.teams?.length) && (
       <div className="flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02] lg:flex-row lg:items-center lg:justify-between">
         <RangePresets activeId={activePresetId} onPick={applyPreset} presets={rangePresets} />
         <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center">
@@ -986,6 +992,7 @@ export default function TeamAnalyticsDashboard({ userRole, onOpenTeam }: TeamAna
           />
         </div>
       </div>
+      )}
 
       {content}
     </div>

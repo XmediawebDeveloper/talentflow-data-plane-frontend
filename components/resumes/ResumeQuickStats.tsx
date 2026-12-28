@@ -38,6 +38,17 @@ interface ResumeQuickStatsProps {
   className?: string;
 }
 
+/** The strip's placeholder, sized to the chips so the page below doesn't move. */
+export function ResumeQuickStatsSkeleton({ count, className = '' }: { count: number; className?: string }) {
+  return (
+    <div className={`flex flex-wrap items-center gap-2 max-sm:justify-center ${className}`} aria-hidden="true">
+      {Array.from({ length: count }).map((_, i) => (
+        <Skeleton key={i} className="h-7 w-29.5 rounded-full max-sm:w-24" />
+      ))}
+    </div>
+  );
+}
+
 export default function ResumeQuickStats({
   source,
   filters,
@@ -73,13 +84,7 @@ export default function ResumeQuickStats({
   if (failed || total === 0) return null;
 
   if (!quick || total === null) {
-    return (
-      <div className={`flex flex-wrap items-center gap-2 max-sm:justify-center ${className}`} aria-hidden="true">
-        {Array.from({ length: onToggleArchived ? 4 : 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-7 w-28 rounded-full" />
-        ))}
-      </div>
-    );
+    return <ResumeQuickStatsSkeleton count={onToggleArchived ? 4 : 3} className={className} />;
   }
 
   const range = filters.uploadDateRange;

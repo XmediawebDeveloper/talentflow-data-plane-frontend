@@ -29,6 +29,7 @@ import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import MyResumesView from '@/components/resumes/MyResumesView';
 import InternalDatabaseView from '@/components/resumes/InternalDatabaseView';
+import type { ResumeStage } from '@/components/resumes/ResumeDatabaseSkeleton';
 import { ResumeSelectionProvider } from '@/components/resumes/ResumeSelectionContext';
 import { resumeService, RESUMES_CHANGED_EVENT } from '@/lib/services/resumeService';
 import type { Permission } from '@/lib/types/tenant';
@@ -52,7 +53,7 @@ const CRUMBS = [
 
 export default function ResumeDatabasePage() {
   const searchParams = useSearchParams();
-  const { user, isTenantAdmin, isLoading: authLoading } = useAuth();
+  const { user, isTenantAdmin, hasPermissionCode, isLoading: authLoading } = useAuth();
 
   /* The tab lives in React state, not in the router.
      `router.replace('?tab=…')` is a real App Router navigation: it refetches
@@ -96,6 +97,7 @@ export default function ResumeDatabasePage() {
 
   const canSeeMyResumes = hasAnyPerm(MY_RESUMES_PERMISSIONS);
   const canSeeInternalDb = hasAnyPerm(INTERNAL_DB_PERMISSIONS);
+  const canUpload = isTenantAdmin || hasPermissionCode('my_resumes:upload') || hasPermissionCode('my_resumes:create');
 
   /* Entitlement is applied on top of the request every render rather than
      corrected into state by an effect, so there is no frame where the two
@@ -176,7 +178,18 @@ export default function ResumeDatabasePage() {
 
   /* Breadcrumb › the view's own title row (title, count, actions) › tab strip.
      Each view hands its title row in, so it sits above the tabs. */
-  const header = (titleRow: ReactNode) => (
+  /* `stage` is null while a first visit loads and it isn't known: no tip yet. */
+  const header = (titleRow: ReactNode, stage: ResumeStage | null) => {
+    const emptyTip = stage === null || stage === 'has-resumes' ? null
+      : activeTab === 'internal-db' ? (
+        <>
+          Resumes uploaded by your team appear here.
+          {canUpload && bothPools && <> Upload your first one in <b className="font-semibold">My Resumes</b>.</>}
+        </>
+      ) : !canUpload ? null
+      : stage === 'new' ? 'Upload your first resume to get started. PDF, DOC and DOCX files are supported.'
+      : <>Your folder is ready. Now add resumes to it, then <b className="font-semibold">Score</b> them against a job.</>;
+    return (
     <>
       <PageBreadcrumb className="mb-4 md:mb-6" items={CRUMBS} barRef={crumbRef} />
       {titleRow}
@@ -243,16 +256,23 @@ export default function ResumeDatabasePage() {
           </TabsList>
         </Tabs>
       )}
-      {/* First visit only: what selecting resumes is for, and that scoring
-          runs in the background. Gone once dismissed or a score is started. */}
       <PageHelp id="resumeDatabase" title={PAGE_HELP.resumeDatabase.title} tips={PAGE_HELP.resumeDatabase.tips} guideHref="/help?article=upload-parse-resumes" className="mb-4" />
-      <FirstTimeHint hintKey={RESUME_DB_ACTIONS_HINT} className="mb-4">
-        <b className="font-semibold">Tip:</b> Tick resumes to <b className="font-semibold">Score</b> them against a job, or
-        invite them to an <b className="font-semibold">Assessment</b> or <b className="font-semibold">AI Interview</b>.
-        Scoring runs in the background, so you can keep working here.
-      </FirstTimeHint>
+      {/* One tip per stage, each replacing the last. Until the first resume is in, it
+          has no close button: doing the step is what moves it on. Those steps need
+          the upload permission, so they are left out without it. */}
+      {emptyTip && <FirstTimeHint className="mb-4"><b className="font-semibold">Tip:</b> {emptyTip}</FirstTimeHint>}
+      {/* What selecting resumes is for, and that scoring runs in the background. Gone
+          once dismissed or a score is started. */}
+      {stage === 'has-resumes' && (
+        <FirstTimeHint key="actions" hintKey={RESUME_DB_ACTIONS_HINT} className="mb-4">
+          <b className="font-semibold">Tip:</b> Tick resumes to <b className="font-semibold">Score</b> them against a job, or
+          invite them to an <b className="font-semibold">Assessment</b> or <b className="font-semibold">AI Interview</b>.
+          Scoring runs in the background, so you can keep working here.
+        </FirstTimeHint>
+      )}
     </>
-  );
+    );
+  };
 
   // Neither pool is readable. The nav hides the entry in this case, so this is
   // only reachable by typed/shared URL — say so plainly instead of rendering an

@@ -31,7 +31,6 @@ import { ArrowLeft,
   X,
   MoreVertical,
   Download,
-  Users,
   ChevronDown,
   Activity,
 } from 'lucide-react';
@@ -2212,7 +2211,7 @@ export default function UserManagement() {
     <div ref={rootRef}>
       <PageHelp id="org-users" summary="Add people to your account, give each one a role, and deactivate people who leave." tips={["Click Invite User, enter their email and pick a role. They get an email with a temporary password and set their own on first login.", "How many users you can add depends on your plan.", "Deactivated users can't log in, but their past work stays."]} guideArticle="team-management" />
       <PageHeader
-        icon={<Users className="h-5 w-5" />}
+        icon={<UserCog className="h-5 w-5" />}
         title="User Management"
         // Hidden on phones — the title is enough there and the line costs a row.
         description={<span className="hidden sm:inline">Add people and give each one a role. What a person can do comes only from their role.</span>}

@@ -1517,6 +1517,8 @@ export default function AllAssessmentsTable({ embedded = false, fixedStatus, tit
           onSelectAll={() => { void selectAllMatching(); }}
           onClear={() => setSelectedIds(new Set())}
           itemLabel="assessments"
+          disabled={totalMatching === 0 && selectedIds.size === 0}
+          disabledReason={isLoading ? 'Loading…' : 'Nothing to select here'}
         />,
         selectAllSlot,
       )}
