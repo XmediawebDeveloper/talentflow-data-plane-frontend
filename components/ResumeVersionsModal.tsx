@@ -197,6 +197,8 @@ export default function ResumeVersionsModal({
 
   /* While loading, the count the opening row already shows. */
   const versionCount = loading ? Math.max(1, expectedCount ?? 1) : versions.length;
+  /* What the title and footer say: every row listed, archived ones included. */
+  const listedCount = versionCount + (loading ? 0 : archivedVersions.length);
 
   /* Says what the highlighted row means before anyone has to work it out from
      the "In use" pill. */
@@ -225,7 +227,7 @@ export default function ResumeVersionsModal({
                 </h2>
                 {!selectionMode && versionCount > 0 && (
                   <span className="tf-badge bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15">
-                    {versionCount} version{versionCount !== 1 ? 's' : ''}
+                    {listedCount} version{listedCount !== 1 ? 's' : ''}{!loading && archivedVersions.length > 0 ? ` (${archivedVersions.length} archived)` : ''}
                   </span>
                 )}
               </div>
@@ -531,7 +533,7 @@ export default function ResumeVersionsModal({
             <p className="tf-body-secondary">
               {!selectionMode && versions.length > 1 && compareChecked.length > 0
                 ? `${compareChecked.length} of 2 selected to compare`
-                : `${versionCount} version${versionCount !== 1 ? 's' : ''}`}
+                : `${listedCount} version${listedCount !== 1 ? 's' : ''}`}
             </p>
             <div className="flex items-center gap-2">
               {/* The header's compare button is desktop-only, so the footer

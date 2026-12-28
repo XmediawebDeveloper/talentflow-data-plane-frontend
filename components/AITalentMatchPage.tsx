@@ -3268,6 +3268,7 @@ export default function AITalentMatchPage({
   const scoringReviewDialog = scoringReview && (
     <ApplyToJobModal
       mode="scoring"
+      showArchivedVersions
       resumes={scoringReview.candidates.map(c => ({
         id: c.resumeId,
         name: c.name || 'Unknown',

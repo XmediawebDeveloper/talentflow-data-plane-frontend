@@ -1396,6 +1396,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           mode="scoring"
           /* Score Resume: the All Jobs list - Archived / Disabled shown, not pickable. */
           excludeDraftsOnly
+          /* The eye lists every resume version; archived ones greyed out, not pickable. */
+          showArchivedVersions
           onClose={() => {
             setShowApplyToJobModal(false);
             setResumesForApply([]);

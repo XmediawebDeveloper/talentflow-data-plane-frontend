@@ -315,6 +315,7 @@ export default function ApplyToJobModal({
               <CandidateVersionPicker
                 key={resume.id}
                 resume={resume}
+                showArchivedVersions={showArchivedVersions}
                 choice={versionChoice[resume.id]}
                 onChoose={(choice) => setVersionChoice(prev => ({ ...prev, [resume.id]: choice }))}
               />

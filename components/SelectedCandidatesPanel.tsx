@@ -156,7 +156,9 @@ export default function SelectedCandidatesPanel({
     // One active version plus archived ones still opens the list (opt-in).
     const rows: VersionRow[] = (resume as { versions?: VersionRow[] }).versions || [];
     const hasArchived = showArchivedVersions && activeVersions(rows).length < rows.length;
-    if (count <= 1 && !hasArchived) {
+    // List rows carry only a count, so whether any version is archived is known once they load.
+    const mayHaveArchived = showArchivedVersions && rows.length === 0;
+    if (count <= 1 && !hasArchived && !mayHaveArchived) {
       setPreviewResume({ id: submittedIdFor(resume), title: resume.name, subtitle: (resume as any).fileName });
       return;
     }
@@ -171,7 +173,7 @@ export default function SelectedCandidatesPanel({
       // The version going forward was archived: the newest active one takes its place.
       if (onVersionChosen && list.length && !list.some(v => v.id === submittedIdFor(resume))) {
         const newest = list.reduce((a, b) => ((b.version ?? 0) > (a.version ?? 0) ? b : a));
-        onVersionChosen(resume.id, { id: newest.id, number: newest.version ?? list.length, total: list.length });
+        onVersionChosen(resume.id, { id: newest.id, number: newest.version ?? list.length, total: list.length + archived.length });
       }
       if (list.length <= 1 && !archived.length) {
         // The count was stale — the single-resume case after all.
