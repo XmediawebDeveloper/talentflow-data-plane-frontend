@@ -243,6 +243,7 @@ export interface AssessmentInfo {
   can_resume: boolean;
   message: string;
   session_token?: string;  // Session token for page refresh support
+  verify_share_bar_hidden?: boolean;
   proctoring_settings?: AssessmentProctoringSettings | null;
   time_remaining_seconds?: number | null;
   is_paused?: boolean;

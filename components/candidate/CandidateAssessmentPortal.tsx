@@ -1656,6 +1656,15 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     }
   }, [waitOutFullscreenBanner]);
 
+  const continueAfterScreenShare = async () => {
+    if (pendingResumeAfterShareRef.current) {
+      pendingResumeAfterShareRef.current = false;
+      setStepSafe('assessment');
+    } else {
+      await handleFullscreenReady();
+    }
+  };
+
   /** Hide-share-bar gate Continue: capture → vision verdict → proceed only when clean. */
   // Synchronous re-entry guard: `shareBarChecking` (state) is only set after the
   // awaited fullscreen request, so a quick second click used to start a second
@@ -1732,12 +1741,7 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
       } else if (res.check_unavailable) {
         setShareBarError('We could not verify your screen just now \u2014 this looks like a temporary connection issue. Please wait a moment and press Continue again.');
       } else if (res.hidden) {
-        if (pendingResumeAfterShareRef.current) {
-          pendingResumeAfterShareRef.current = false;
-          setStepSafe('assessment');
-        } else {
-          await handleFullscreenReady();
-        }
+        await continueAfterScreenShare();
       } else {
         setShareBarError('We can still see the screen-sharing bar. Please click "Hide" on that bar, then press Continue again \u2014 the assessment cannot start until it is hidden.');
       }
@@ -2757,7 +2761,13 @@ function CandidateAssessmentPortalInner({ token, candidateName, role }: Candidat
     case 'fullscreen_prompt':
       return (
         <FullscreenPromptScreen
-          onFullscreenReady={screenRecordingRequired ? () => { setShareBarError(null); setStepSafe('hide_share_bar'); } : handleFullscreenReady}
+          onFullscreenReady={
+            !screenRecordingRequired
+              ? handleFullscreenReady
+              : assessmentInfo?.verify_share_bar_hidden !== false
+                ? () => { setShareBarError(null); setStepSafe('hide_share_bar'); }
+                : continueAfterScreenShare
+          }
           beforeFullscreen={handleBeforeFullscreen}
           notice={screenShareNotice}
           screenShareRequired={screenRecordingRequired}

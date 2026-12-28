@@ -12,6 +12,7 @@
  * - AudioContext from user gesture injected into TalkingHead for audio playback
  */
 
+import { isBina3DDeviceCheckEnabled } from "@/lib/utils/deviceCapability";
 import React, {
   useEffect,
   useRef,
@@ -908,7 +909,7 @@ export const TalkingHeadAvatar = forwardRef<TalkingHeadHandle, Props>(
           // machine under 20fps, so candidates saw 3D Bina turn into 2D a few
           // seconds in. It is now only an emergency brake for a page that is
           // effectively frozen, not a second "is 3D affordable" decision.
-          (() => {
+          if (isBina3DDeviceCheckEnabled()) (() => {
             const WARMUP_DELAY_MS = 4000;      // let interview start-up settle
             const SAMPLE_MS = 2000;            // one measurement window
             const RETRY_GAP_MS = 3000;         // pause before re-measuring after a slow window
