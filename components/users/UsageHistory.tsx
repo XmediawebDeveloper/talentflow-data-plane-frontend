@@ -7,6 +7,7 @@
  * Shows feature-wise, user-wise, team-wise usage with analytics, filters, export, and pagination
  */
 
+import { PageHelp } from '@/components/help/PageHelp';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   ClipboardList,
@@ -1918,6 +1919,7 @@ export default function UsageHistory() {
     // Card, breadcrumb, organization tabs and the tab panel come from
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
     <div ref={rootRef} className="space-y-6">
+      <PageHelp id="org-usage-history" summary="Every unit charge: who used it, for what, which team, and why your balance changed." tips={["Units: RU = Resume Upload, RS = Resume Scoring, AS = Assessment, AIU = AI Interview.", "All Charges lists each use. Balance Changes lists units added back (refunds, approved disputes) or bought.", "Think a charge is wrong? Raise a Unit Dispute from Support Tickets."]} guideArticle="subscription-billing" />
       <PageHeader
         icon={<TrendingDown className="h-5 w-5" />}
         title="Usage History"

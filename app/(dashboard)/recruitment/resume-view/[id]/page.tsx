@@ -244,6 +244,9 @@ import JDFullViewModal from '@/components/jobs/JDFullViewModal';
 import { IconButton } from '@/components/ui/icon-button';
 import { ResumeScoringIcon } from '@/components/icons/nav-icons';
 import { useUrlTab } from '@/lib/hooks/useUrlTab';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 import { startScoringNewOnly, useRescoreReview } from '@/components/scoring/RescoreReview';
 
 /** Create / Send button when the user lacks the permission: shown, greyed, hover explains. */
@@ -1635,6 +1638,7 @@ Best regards`);
               />
             ) : undefined}
           />
+          <PageHelp id="resumeView" title={PAGE_HELP.resumeView.title} tips={PAGE_HELP.resumeView.tips} className="mb-4" />
 
       <div>
         <div className="space-y-4 sm:space-y-6">
@@ -1913,8 +1917,8 @@ Best regards`);
                     {/* Not offered when the resume was opened FROM an AI Talent Match
                         result — the AI Talent Match page's or a job's AI Talent Match
                         Result tab — the candidate is already a match there. */}
-                    {/* Not offered from My Resumes (System Folders / My Folders) either. */}
-                    {viewSource !== 'ai-talent-match' && viewSource !== 'my-resumes' && !fromJobAIMatch && (
+                    {/* Not offered from the Resume Database either — My Resumes or Shared Database. */}
+                    {viewSource !== 'ai-talent-match' && viewSource !== 'my-resumes' && !crumbPool && !fromJobAIMatch && (
                       <button
                         onClick={() => { if (!canRunAITalentMatch) return; handleAITalentMatch(); }}
                         disabled={aiMatchPlanLocked}
@@ -3037,6 +3041,7 @@ Best regards`);
                           {version.version && <span className="whitespace-nowrap font-medium text-gray-500">Version {version.version}</span>}
                           <span className="min-w-0 tf-meta [overflow-wrap:anywhere]">({version.name})</span>
                           <span className="tf-badge bg-gray-200 text-gray-600">Archived</span>
+                          <InfoHint text={HELP_TEXT.archived} label="What archived means" />
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tf-meta mt-1">
                           <span className="flex items-center gap-1">

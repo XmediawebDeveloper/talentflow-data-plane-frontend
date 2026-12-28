@@ -49,6 +49,8 @@ import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { getPriorityLabel } from '@/lib/constants/aiInterviewPriority';
 import { modeFromConfig, modeFromDuration } from '@/lib/constants/aiInterviewMode';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 import RecordPager from '@/components/RecordPager';
 import { Skeleton } from '@/components/ui/skeleton';
 import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
@@ -1406,6 +1408,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
               />
             ) : undefined}
           />
+          <PageHelp id="aiInterviewDetail" title={PAGE_HELP.aiInterviewDetail.title} tips={PAGE_HELP.aiInterviewDetail.tips} guideHref="/help?article=ai-interviews" className="mb-4" />
       {candidateLoading && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/60">
           {/* The candidate result screen it opens: identity banner, tabs, report blocks. */}

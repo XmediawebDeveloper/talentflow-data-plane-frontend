@@ -224,6 +224,9 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { useUnitRefund, assessmentRefundTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 
 
 /** What the version-history helpers below read off an assessment row — the
@@ -7390,6 +7393,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Assessments' }]} />
+        <PageHelp id="assessments" title={PAGE_HELP.assessments.title} tips={PAGE_HELP.assessments.tips} guideHref="/help?article=create-assessments" className="mb-4" />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-5">
           <div className="flex items-start gap-3">
             <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 items-center justify-center shrink-0">
@@ -7398,7 +7402,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             <div className="min-w-0">
               <h1 className="tf-page-title mb-0.5">Assessment Management</h1>
               <p className="tf-meta lg:text-sm">
-                Create and manage skill assessments for candidates
+                Create and manage skill assessments for candidates{' '}
+                <InfoHint text={HELP_TEXT.assessmentUnits} label="How assessment units are used" />
               </p>
               {preSelectedJdId && preSelectedJdTitle && (
                 <div className="mt-2 flex items-center gap-2 min-w-0">

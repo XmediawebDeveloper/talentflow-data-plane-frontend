@@ -1,5 +1,7 @@
 'use client';
 
+import { InfoHint } from '@/components/help/InfoHint';
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { RotateCcw, Download, Loader2, AlertCircle, CheckCircle2, Clock, XCircle, RefreshCw, ExternalLink, Sparkles, X, HelpCircle, Calendar } from 'lucide-react';
 import { useState, useEffect, useMemo } from 'react';
@@ -306,6 +308,7 @@ export default function RefundHistoryPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Refund History' }]} />
+        <PageHelp id="subscription-refund-history" summary="Money refunded to you for plans or add-ons, and where each refund stands." tips={["Refunds go back to the method you paid with. Banks can take a few working days to show it.", "Units given back for a failed session are not here: see Unit Disputes and Usage History."]} guideArticle="subscription-billing" />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -393,7 +396,7 @@ export default function RefundHistoryPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Total Refunded</p>
+                  <p className="tf-eyebrow tracking-wider inline-flex items-center gap-1">Total Refunded <InfoHint text="Money sent back to you. Banks can take a few working days to show it." /></p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-teal">{formatAmount(stats.total_amount)}</p>
                   <p className="mt-1 tf-meta">{stats.completed_count} completed of {stats.total_refunds} refund{stats.total_refunds !== 1 ? 's' : ''}</p>
                 </div>

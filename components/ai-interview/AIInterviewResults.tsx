@@ -80,6 +80,8 @@ import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 /** Sessions that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['completed', 'terminated', 'in_progress']);
@@ -2618,6 +2620,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
               { label: configTitle || jdTitle || 'Results' },
             ]}
           />
+          <PageHelp id="aiInterviewResults" title={PAGE_HELP.aiInterviewResults.title} tips={PAGE_HELP.aiInterviewResults.tips} guideHref="/help?article=evaluation" className="mb-4" />
           {body}
         </div>
       </div>

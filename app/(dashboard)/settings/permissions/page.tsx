@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Shield, Users, Check, X, Edit2, Save, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -317,6 +318,7 @@ export default function PermissionsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Permissions & Roles' }]} />
+        <PageHelp id="settings-permissions" summary="See and change which permissions each role has." tips={["Pick a role, tick or untick permissions, then save. The change applies to everyone with that role.", "Built-in roles may be locked; create a custom role in Organization > Role Management if you need different access."]} guideArticle="team-management" />
 
         <PageHeader
           title="Permissions & Roles"

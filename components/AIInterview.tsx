@@ -120,6 +120,9 @@ import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 
 /* The candidate result screen while it opens: identity banner, tab row, and
    the report blocks under it. The body alone sits in a card on the veil over
@@ -3402,6 +3405,7 @@ export default function AIInterview() {
           card inside was painting a dark surface onto a white page. */}
       <div className="tf-page-sheet dark:shadow-black/40 dark:border dark:border-slate-700/60">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Interviews' }]} />
+        <PageHelp id="aiInterviews" title={PAGE_HELP.aiInterviews.title} tips={PAGE_HELP.aiInterviews.tips} guideHref="/help?article=ai-interviews" className="mb-4" />
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 mb-5">
           <div className="flex items-start gap-3 min-w-0">
             <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 items-center justify-center shrink-0">
@@ -3412,7 +3416,8 @@ export default function AIInterview() {
                 AI Interview Management
               </h1>
               <p className="tf-meta lg:text-sm mt-0.5 max-w-xl">
-                Run live AI-powered interviews where candidates answer in real time
+                Run live AI-powered interviews where candidates answer in real time{' '}
+                <InfoHint text={HELP_TEXT.interviewUnits} label="How AI interview units are used" />
               </p>
             </div>
           </div>

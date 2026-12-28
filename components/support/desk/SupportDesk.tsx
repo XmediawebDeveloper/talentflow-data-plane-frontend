@@ -9,6 +9,7 @@
    admin forwards it.
    Deep links: ?tab=external|team|unit-disputes, ?ticket=<id>. */
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { BookOpen, Columns3, Headphones, ListChecks, Lock, Mail, Scale, Table2, Users } from 'lucide-react';
@@ -148,6 +149,7 @@ export default function SupportDesk() {
               ? [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets', onClick: () => setTab(allowed[0]) }, { label: 'Unit Disputes' }]
               : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Support Tickets' }]
           } />
+          <PageHelp id="support-tickets" summary="Ask for help and track your requests." tips={["Users: your request goes to your administrator first.", "Admins: solve it yourself or click Forward to support to send it to the Talent72 team.", "Units lost to a failed session? Use the Unit Disputes tab."]} guideArticle="support-security" />
 
           <div className="mb-5">
             <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-slate-50">Support Tickets</h1>

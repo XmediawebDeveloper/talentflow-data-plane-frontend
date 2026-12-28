@@ -115,6 +115,8 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 import { startScoringNewOnly, useRescoreReview } from '@/components/scoring/RescoreReview';
 
 // Legacy aliases — both now use the centralized IST formatter
@@ -3046,6 +3048,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           />
         }
       />
+      <PageHelp id="jobDetails" title={PAGE_HELP.jobDetails.title} tips={PAGE_HELP.jobDetails.tips} className="mb-4" />
       <div className="mb-5">
         {/* Job Details Card — neutral card chrome matching the Job Openings
             master (gray border + subtle ring/shadow), not a brand-tinted card. */}

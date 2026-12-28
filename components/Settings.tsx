@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import Link from 'next/link';
 import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, Camera, Trash2, Phone, Globe, Clock, AlertCircle } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
@@ -575,6 +576,7 @@ export default function Settings() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings' }]} />
+        <PageHelp id="settings-profile" summary="Your own profile, photo and notification choices." tips={["Changes here affect only your account, not your whole organisation.", "Password, two-factor login and sessions are under Security Settings."]} guideArticle="general-settings" />
 
       {/* Personal header — the signed-in user's photo, name, email and role.
           Uses the SAVED profile, so it changes on Save Changes, not while typing. */}

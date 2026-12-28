@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { PageHeader } from '@/components/ui/page-header';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -2209,6 +2210,7 @@ export default function UserManagement() {
     // Card, breadcrumb, organization tabs and the tab panel come from
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
     <div ref={rootRef}>
+      <PageHelp id="org-users" summary="Add people to your account, give each one a role, and deactivate people who leave." tips={["Click Invite User, enter their email and pick a role. They get an email with a temporary password and set their own on first login.", "How many users you can add depends on your plan.", "Deactivated users can't log in, but their past work stays."]} guideArticle="team-management" />
       <PageHeader
         icon={<Users className="h-5 w-5" />}
         title="User Management"

@@ -113,14 +113,16 @@ const isChromiumBrowser = (): boolean => {
   return /Chrome\//.test(ua) && !/Firefox|FxiOS/i.test(ua);
 };
 
+const needsShareBarStep = (verify?: boolean): boolean => verify !== false && isChromiumBrowser();
+
 /** "Final setup · n of N" on the dark screens between Practice and the
  *  interview (fullscreen & screen share, rules, hide the sharing bar), which
- *  the stepper counts as one "Final setup" step. N is 2 where there is no
- *  sharing bar to hide (Safari / Firefox — see isChromiumBrowser). */
-function FinalSetupBadge({ n, className = '' }: { n: number; className?: string }) {
+ *  the stepper counts as one "Final setup" step. N is 2 when the
+ *  sharing bar step is skipped (see needsShareBarStep). */
+function FinalSetupBadge({ n, shareBarStep, className = '' }: { n: number; shareBarStep: boolean; className?: string }) {
   return (
     <span className={`tf-badge text-brand-blue bg-brand-blue/10 ${className}`}>
-      Final setup · {n} of {isChromiumBrowser() ? 3 : 2}
+      Final setup · {n} of {shareBarStep ? 3 : 2}
     </span>
   );
 }
@@ -2464,7 +2466,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
       if (!isFullscreen()) {
         setFinalConsentFsExited(true);
         toast.error(
-          `The interview must run in fullscreen. Please click "Yes, I understand — ${isChromiumBrowser() ? 'Continue' : 'Start Interview'}" again.`,
+          `The interview must run in fullscreen. Please click "Yes, I understand — ${needsShareBarStep(interview?.verify_share_bar_hidden) ? 'Continue' : 'Start Interview'}" again.`,
           { duration: 6000 },
         );
         return;
@@ -2487,16 +2489,8 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
         console.warn('[Portal] AudioContext resume on final consent failed:', e);
       }
 
-      // The vision-LLM share-bar gate is ALWAYS enforced (regardless of the
-      // backend's verify_share_bar_hidden flag) — it must never be possible to
-      // slip into the interview without hiding the bar. Route through it instead
-      // of starting immediately: it captures a screen frame, verifies the bar is
-      // hidden, and only then consumes a unit + starts. The whole step is inside
-      // fullscreen with the screen recorder running, so the recording captures the
-      // candidate hiding the bar → interview start.
-      // Only Chromium (Chrome/Edge/Brave) has the hideable "sharing your screen"
-      // bar; on Safari/Firefox there's nothing to hide, so skip the step and start.
-      if (isChromiumBrowser()) {
+      // Hide-share-bar step: Chromium only, and skipped when the backend flag is off.
+      if (needsShareBarStep(interview?.verify_share_bar_hidden)) {
         setShareBarError(null);
         setShareBarAttempts(0);
         setStartSubmitting(false);
@@ -3219,7 +3213,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
                     <span className="tf-badge text-brand-blue bg-white/80 dark:bg-slate-900/80">
                       Secure &amp; Proctored
                     </span>
-                    <FinalSetupBadge n={1} className="!bg-white/80 dark:!bg-slate-900/80" />
+                    <FinalSetupBadge shareBarStep={needsShareBarStep(interview?.verify_share_bar_hidden)} n={1} className="!bg-white/80 dark:!bg-slate-900/80" />
                   </div>
 
                   {/* Illustration — monitor with the fullscreen mark, flanked
@@ -3454,7 +3448,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     return (
       <div className="tf-pre-motion min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
         <div className="tf-pre-rise bg-white rounded-2xl shadow-2xl max-w-[1400px] w-full my-auto px-5 py-4 md:px-7 md:py-5">
-          <div className="flex justify-center mb-2"><FinalSetupBadge n={2} /></div>
+          <div className="flex justify-center mb-2"><FinalSetupBadge shareBarStep={needsShareBarStep(interview?.verify_share_bar_hidden)} n={2} /></div>
           <div className="w-11 h-11 bg-brand-blue/10 rounded-full flex items-center justify-center mx-auto mb-2">
             <AlertTriangle className="w-6 h-6 text-brand-blue" />
           </div>
@@ -3463,10 +3457,10 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
           </h1>
           <p className="tf-body-secondary mb-3 text-center max-w-4xl mx-auto">
             {finalConsentNotFs
-              ? isChromiumBrowser()
+              ? needsShareBarStep(interview?.verify_share_bar_hidden)
                 ? 'Screen sharing is active. Please confirm that you understand the actions that are not allowed. The interview opens in fullscreen when you accept; then you\'ll hide the sharing bar and it starts.'
                 : 'Screen sharing is active. Please confirm that you understand the actions that are not allowed. The interview opens in fullscreen and starts as soon as you accept.'
-              : isChromiumBrowser()
+              : needsShareBarStep(interview?.verify_share_bar_hidden)
                 ? 'You are now in fullscreen with screen sharing active. Please confirm that you understand the actions that are not allowed. Next, you\'ll hide the sharing bar and the interview starts.'
                 : 'You are now in fullscreen with screen sharing active. Please confirm that you understand the actions that are not allowed. Your interview will start as soon as you accept.'}
           </p>
@@ -3529,7 +3523,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
               {startSubmitting ? (
                 <><Loader2 className="w-4 h-4 animate-spin" />Starting Interview...</>
               ) : (
-                <><CircleCheck className="w-4 h-4" />Yes, I understand — {isChromiumBrowser() ? 'Continue' : 'Start Interview'}<ArrowRight className="w-4 h-4 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 group-hover:animate-[tf-arrow-nudge_1.2s_ease-in-out_0.3s_infinite] group-disabled:animate-none motion-reduce:transition-none motion-reduce:animate-none" /></>
+                <><CircleCheck className="w-4 h-4" />Yes, I understand — {needsShareBarStep(interview?.verify_share_bar_hidden) ? 'Continue' : 'Start Interview'}<ArrowRight className="w-4 h-4 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] group-hover:translate-x-1 group-hover:animate-[tf-arrow-nudge_1.2s_ease-in-out_0.3s_infinite] group-disabled:animate-none motion-reduce:transition-none motion-reduce:animate-none" /></>
               )}
             </button>
           </div>
@@ -3542,7 +3536,7 @@ function CandidateAIInterviewPortalInner({ token }: Props) {
     return (
       <div ref={shareBarPageRef} className="tf-pre-motion min-h-[100dvh] bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4 overflow-y-auto">
         <div ref={shareBarCardRef} className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full my-auto px-4 py-4 md:px-6 md:py-5">
-          <div data-capture-decor className="flex justify-center mb-1.5"><FinalSetupBadge n={3} /></div>
+          <div data-capture-decor className="flex justify-center mb-1.5"><FinalSetupBadge shareBarStep={needsShareBarStep(interview?.verify_share_bar_hidden)} n={3} /></div>
           <div data-capture-decor className="w-10 h-10 bg-brand-blue/10 rounded-full flex items-center justify-center mx-auto mb-1.5">
             <Monitor className="w-5 h-5 text-brand-blue" />
           </div>

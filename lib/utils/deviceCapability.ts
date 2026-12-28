@@ -67,6 +67,12 @@ export function isBina3DAvatarEnabled(): boolean {
   return !['false', '0', 'no', 'off'].includes(raw);
 }
 
+/** NEXT_PUBLIC_BINA_3D_DEVICE_CHECK=false → 3D Bina even on weak devices (BUILD time). */
+export function isBina3DDeviceCheckEnabled(): boolean {
+  const raw = (process.env.NEXT_PUBLIC_BINA_3D_DEVICE_CHECK ?? '').trim().toLowerCase();
+  return !['false', '0', 'no', 'off'].includes(raw);
+}
+
 /**
  * Tiny CPU micro-benchmark (~a few ms even on slow machines). Pure arithmetic,
  * no allocation, so it measures raw single-core speed without janking the page.
@@ -159,7 +165,7 @@ export function detectDeviceCapability(opts: { runBenchmark?: boolean } = {}): D
     benchmarkMs,
     useNeuralVad,
     // Heavy WebGL/face work scales with tier (these ARE the real CPU hogs).
-    use3DAvatar: tier !== 'low' && isBina3DAvatarEnabled(),
+    use3DAvatar: (tier !== 'low' || !isBina3DDeviceCheckEnabled()) && isBina3DAvatarEnabled(),
     useNoiseSuppression: tier !== 'low',
     faceVerifyIntervalMs: tier === 'high' ? 10_000 : tier === 'mid' ? 15_000 : 30_000,
   };

@@ -73,6 +73,8 @@ import { IconButton } from '@/components/ui/icon-button';
 import AttemptTag from '@/components/attempts/AttemptTag';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 /** Attempts that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['Completed', 'Terminated', 'In Progress']);
@@ -2180,6 +2182,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             }
           />
           )}
+          {!embedded && <PageHelp id="assessmentResults" title={PAGE_HELP.assessmentResults.title} tips={PAGE_HELP.assessmentResults.tips} guideHref="/help?article=evaluation" className="mb-4" />}
       {/* Header — empty in the Results tab (embedded, always the list), so it
           is not drawn there; its margin would only push the toolbar down. */}
       <div className={embedded && pageView === 'list' ? 'hidden' : 'mb-4 sm:mb-6'}>

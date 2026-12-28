@@ -110,6 +110,7 @@ export default function AdminAssignedPlanModal() {
         orderId: order.order_id,
         amount: order.amount,
         currency: order.currency,
+        breakdown: order.breakdown,
         planName: order.plan_name || planName,
         userName: user.email?.split('@')[0],
         userEmail: user.email,

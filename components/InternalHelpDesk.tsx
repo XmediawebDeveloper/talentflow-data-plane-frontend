@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { useState, useEffect, useRef } from 'react';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import { Badge } from '@/components/ui/badge';
@@ -438,6 +439,7 @@ export default function InternalHelpDesk() {
           ? [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Help Desk', onClick: () => setTab('requests') }, { label: 'Unit Disputes' }]
           : [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Help Desk' }]
       } />
+      <PageHelp id="help-desk" summary="Ask your administrator for help, and follow up on your requests." tips={["Create a request, describe the problem and add a screenshot if you can.", "Your administrator may solve it or forward it to Talent72 support.", "Units lost to a failed session? Use the Unit Disputes tab."]} guideArticle="support-security" />
       {/* No inner padding: the page panel already insets content 16/32px
           (px-8/p-8 here doubled it to 48px). */}
       <div className="bg-white border-b border-gray-200 sticky top-0 z-10">

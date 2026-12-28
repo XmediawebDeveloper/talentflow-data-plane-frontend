@@ -21,6 +21,8 @@ import { tabPill } from '@/components/ui/filter-pills';
 import TeamPerformance from '@/components/reports/TeamPerformance';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { activityLogsHref } from '@/lib/utils/activityLogLinks';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 const RANGES: PerformanceRange[] = ['7days', '30days', '90days', '1year'];
 const RANGE_LABEL: Record<PerformanceRange, string> = {
@@ -310,6 +312,7 @@ export default function Analytics() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Reports' }]} />
+      <PageHelp id="reports" title={PAGE_HELP.reports.title} tips={PAGE_HELP.reports.tips} guideHref="/help?article=performance-reports" className="mb-4" />
 
       {/* Header: title + one-line description left, range + Export top-right. */}
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

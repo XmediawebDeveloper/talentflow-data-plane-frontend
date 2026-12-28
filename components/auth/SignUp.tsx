@@ -759,6 +759,7 @@ export default function SignUp({ onBackToPublic }: SignUpProps) {
           orderId: orderData.order_id,
           amount: orderData.amount,
           currency: orderData.currency,
+          breakdown: orderData.breakdown,
           planName: selectedPlanDetails.plan_name || 'Plan',
           userName: form.adminName || '',
           userEmail: form.adminEmail || '',

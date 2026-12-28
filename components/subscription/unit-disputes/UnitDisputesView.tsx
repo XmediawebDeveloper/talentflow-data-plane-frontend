@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Shield, Clock, CheckCircle2, XCircle, AlertCircle, ExternalLink, RefreshCw, Plus, HelpCircle } from 'lucide-react';
 import { CopyIcon } from '@/components/ui/copy-icon';
@@ -790,6 +791,7 @@ export default function UnitDisputesView({ embedded = false }: { embedded?: bool
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, canOpenCurrentPlan ? { label: 'Current Plan', href: '/subscription/current-plan' } : { label: 'Current Plan' }, { label: 'Unit Disputes' }]} />
+        {!embedded && <PageHelp id="subscription-unit-disputes" summary="Ask for units back when a session failed because of a platform problem." tips={["Units: RU = Resume Upload, RS = Resume Scoring, AS = Assessment, AIU = AI Interview.", "Open the ⋮ menu on the charged item, click \"Request unit refund\", say what went wrong and send. We review it within 2–3 business days.", "If approved, the units go back to your balance and show in Usage History as a balance change."]} guideArticle="subscription-billing" />}
         {body}
       </div>
       </div>
