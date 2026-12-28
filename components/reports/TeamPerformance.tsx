@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpDown, Download, Trophy } from 'lucide-react';
+import { ArrowUpDown, Download, Trophy, UsersRound } from 'lucide-react';
 import ListToolbar from '@/components/ui/list-toolbar';
 import SearchableSelect from '@/components/ui/searchable-select';
 import FilterSelect from '@/components/ui/filter-select';
@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { Skeleton } from '@/components/ui/skeleton';
+import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import {
   reportsService,
@@ -34,6 +35,7 @@ const COLUMNS: { key: TeamPerformanceMetric; label: string; hint: string }[] = [
 
 /** Candidates who finished an assessment or AI interview this recruiter sent. */
 const completed = (r: TeamPerformanceRow) => r.assessments_completed + r.ai_interviews_completed;
+const hasActivity = (r: TeamPerformanceRow) => COLUMNS.some((c) => r[c.key] > 0) || completed(r) > 0;
 const COMPLETED_HINT = 'Candidates who finished an assessment or AI interview this recruiter sent';
 
 /** Header cell — the Teams table's (TeamListTable). */
@@ -95,7 +97,7 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
       if (teamFilter === '__none__' ? r.teams.length > 0 : teamFilter && !r.teams.includes(teamFilter)) return false;
       if (statusFilter === 'active' && !r.is_active) return false;
       if (statusFilter === 'inactive' && r.is_active) return false;
-      const busy = COLUMNS.some((c) => r[c.key] > 0) || completed(r) > 0;
+      const busy = hasActivity(r);
       if (activityFilter === 'with' && !busy) return false;
       if (activityFilter === 'none' && busy) return false;
       return true;
@@ -165,6 +167,9 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
     );
   }
 
+  /* Everyone at 0 (or no one at all): nothing to search, sort or export. */
+  const noActivity = !report.rows.some(hasActivity);
+
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -191,10 +196,10 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
           <div className="min-w-0">
             <h2 className="tf-subsection-title">Recruiter Performance</h2>
             <p className="tf-meta">
-              {report.scope === 'all' ? 'Everyone in your organization' : 'Members of the teams you lead'} · {rangeLabel}. Click a column to sort.
+              {report.scope === 'all' ? 'Everyone in your organization' : 'Members of the teams you lead'} · {rangeLabel}{noActivity ? '' : '. Click a column to sort.'}
             </p>
           </div>
-          <Button
+          {!noActivity && <Button
             variant="primary"
             size="sm"
             icon={<Download className="h-4 w-4" />}
@@ -204,11 +209,10 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
             className={!canExport || !rows.length ? 'cursor-not-allowed opacity-50' : ''}
           >
             Export
-          </Button>
+          </Button>}
         </header>
 
-        {/* No recruiters in the report at all → no toolbar: nothing to search. */}
-        {(report.rows.length > 0 || filtersApplied) && (
+        {!noActivity && (
         <div className="mb-4">
           <ListToolbar
             searchValue={search}
@@ -285,7 +289,14 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
         </div>
         )}
 
-        {rows.length === 0 ? (
+        {noActivity ? (
+          <IllustratedEmptyState
+            bordered={false}
+            illustration={<IconTileIllustration icon={UsersRound} />}
+            title="No team activity in this period"
+            description="Each recruiter's numbers will appear here once they create jobs, score resumes or send invites."
+          />
+        ) : rows.length === 0 ? (
           <p className="tf-meta py-6 text-center">
             {filtersApplied ? 'No recruiters match these filters.' : 'No recruiters to show.'}
           </p>

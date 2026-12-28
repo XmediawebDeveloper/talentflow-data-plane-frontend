@@ -1577,9 +1577,11 @@ interface TeamUsageAnalyticsProps {
   focusTeamId?: string | null;
   /** Called once the focus request has been applied (or the team isn't listed). */
   onFocusHandled?: () => void;
+  /** No team exists: only the cards and an empty state, nothing to filter, sort or export. */
+  noTeams?: boolean;
 }
 
-export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled }: TeamUsageAnalyticsProps = {}) {
+export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled, noTeams = false }: TeamUsageAnalyticsProps = {}) {
   const { isTenantAdmin, hasPermissionCode } = useAuth();
   const canExport = isTenantAdmin || hasPermissionCode('teams:export');
   // Range and Actions / Units are shared with the Analytics tab (same session values).
@@ -1741,6 +1743,15 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
         ))}
       </div>
 
+      {/* `teams` can still hold a deleted team's past usage — then everything shows. */}
+      {noTeams && !loadError && teams.length === 0 ? (
+        <IllustratedEmptyState
+          illustration={<IconTileIllustration icon={BarChart3} />}
+          title="No Usage Data"
+          description="Usage appears here once you create a team and its members start using units."
+        />
+      ) : (
+      <>
       {/* Controls: team search (wide) with custom dates + Export on one row, quick ranges below. */}
       <div className="mb-3 sm:mb-4 flex flex-col gap-3 rounded-xl border border-gray-100 dark:border-slate-700/60 bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 ring-1 ring-black/[0.02] dark:ring-white/[0.02]">
         <div className="flex flex-col gap-2 sm:gap-3 lg:flex-row lg:items-center">
@@ -2119,6 +2130,8 @@ export default function TeamUsageAnalytics({ focusTeamId = null, onFocusHandled 
             ? 'Tap a team to see its members · Tap a member for their history'
             : 'Click a team to see its members · Click a member to see their full consumption history'}
       </p>
+      </>
+      )}
     </div>
     </MeasureContext.Provider>
   );

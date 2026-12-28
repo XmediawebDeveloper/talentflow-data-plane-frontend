@@ -15,6 +15,7 @@ import {
   Video,
   Upload,
   Users,
+  UsersRound,
   TrendingDown,
   Download,
   Search,
@@ -29,6 +30,8 @@ import {
   Info,
   ExternalLink,
   X,
+  Receipt,
+  Coins,
 } from 'lucide-react';
 import LoadErrorState from '@/components/ui/load-error-state';
 import { toast } from 'sonner';
@@ -58,6 +61,7 @@ import SearchableSelect from '@/components/ui/searchable-select';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
+import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import NameAvatar from '@/components/ui/name-avatar';
 import { MobileRecordList, MobileRecordCard, MobileStatChip, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
@@ -468,6 +472,7 @@ function AnalyticsCards({
 
 
 function FeatureWiseTab({
+  nothingEver,
   items,
   total,
   page,
@@ -476,6 +481,8 @@ function FeatureWiseTab({
   onPageSizeChange,
   isLoading,
 }: {
+  /** No record in any period, so the empty state doesn't point at filters. */
+  nothingEver?: boolean;
   items: ConsumptionLogEntry[];
   total: number;
   page: number;
@@ -522,10 +529,11 @@ function FeatureWiseTab({
 
   if (!items.length) {
     return (
-      <EmptyState
-        icon={Layers}
-        title="No usage records found"
-        description="Try adjusting your filters or date range"
+      <IllustratedEmptyState
+        bordered={false}
+        illustration={<IconTileIllustration icon={Receipt} />}
+        title={nothingEver ? 'No charges yet' : 'No usage records found'}
+        description={nothingEver ? 'Every charge will appear here once someone uses units.' : 'Try adjusting your filters or date range'}
       />
     );
   }
@@ -631,6 +639,7 @@ function FeatureWiseTab({
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function UserWiseTab({
+  nothingEver,
   data,
   page,
   onPageChange,
@@ -639,6 +648,8 @@ function UserWiseTab({
   isLoading,
   onViewCharges,
 }: {
+  /** No record in any period, so the empty state doesn't point at filters. */
+  nothingEver?: boolean;
   data: UsersUsageResponse | null;
   page: number;
   onPageChange: (p: number) => void;
@@ -716,10 +727,11 @@ function UserWiseTab({
 
   if (!users.length) {
     return (
-      <EmptyState
-        icon={Users}
-        title="No user usage data found"
-        description="Try adjusting your filters or date range"
+      <IllustratedEmptyState
+        bordered={false}
+        illustration={<IconTileIllustration icon={User} />}
+        title={nothingEver ? 'No usage yet' : 'No user usage data found'}
+        description={nothingEver ? 'Units used by each person will appear here.' : 'Try adjusting your filters or date range'}
       />
     );
   }
@@ -910,11 +922,12 @@ function TeamWiseTab({
 
   if (!teamsData?.teams?.length) {
     if (searchQuery) {
-      return <EmptyState icon={Users} title="No teams match your search" description={`Nothing found for "${searchQuery}". Try another name.`} />;
+      return <IllustratedEmptyState bordered={false} illustration={<IconTileIllustration icon={UsersRound} />} title="No teams match your search" description={`Nothing found for "${searchQuery}". Try another name.`} />;
     }
     return (
-      <EmptyState
-        icon={Users}
+      <IllustratedEmptyState
+        bordered={false}
+        illustration={<IconTileIllustration icon={UsersRound} />}
         title="No team usage data found"
         description="Teams data will appear once team members start using features"
       />
@@ -961,7 +974,7 @@ function TeamWiseTab({
                 title={
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15">
-                      <Users className="h-3.5 w-3.5" />
+                      <UsersRound className="h-3.5 w-3.5" />
                     </span>
                     <span className="min-w-0 truncate">{team.team_name || 'Unnamed Team'}</span>
                   </span>
@@ -1063,7 +1076,7 @@ function TeamWiseTab({
                           {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </IconButton>
                         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15 flex-shrink-0">
-                          <Users className="w-4 h-4" />
+                          <UsersRound className="w-4 h-4" />
                         </div>
                         <div>
                           <p className="tf-label">{team.team_name || 'Unnamed Team'}</p>
@@ -1230,7 +1243,7 @@ function InlineTeamMembersUsage({
       <div className="flex items-center justify-between gap-2 border-b border-gray-100 bg-gray-50 px-3 py-2.5 sm:px-4 sm:py-3">
         <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15 sm:h-9 sm:w-9">
-            <Users className="w-4 h-4" />
+            <UsersRound className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <p className="truncate tf-row-title sm:text-base">{teamName} Users</p>
@@ -1355,6 +1368,7 @@ const signedUnits = (entry: AdjustmentLogEntry) =>
   `${balanceChangeType(entry.action_type).positive ? '+' : '−'}${Math.abs(entry.units_amount).toLocaleString()}`;
 
 function RefundsTab({
+  nothingEver,
   items,
   total,
   page,
@@ -1364,6 +1378,8 @@ function RefundsTab({
   isLoading,
   unavailable,
 }: {
+  /** No record in any period, so the empty state doesn't point at filters. */
+  nothingEver?: boolean;
   items: AdjustmentLogEntry[];
   total: number;
   page: number;
@@ -1391,9 +1407,10 @@ function RefundsTab({
 
   if (!items.length) {
     return (
-      <EmptyState
-        icon={RefreshCw}
-        title="No balance changes in this period"
+      <IllustratedEmptyState
+        bordered={false}
+        illustration={<IconTileIllustration icon={Coins} />}
+        title={nothingEver ? 'No balance changes yet' : 'No balance changes in this period'}
         description="Plan renewals, add-ons, refunds and expired units will appear here"
       />
     );
@@ -1572,6 +1589,19 @@ export default function UsageHistory() {
   const consumptionSeqRef = useRef(0);
   const poolSeqRef = useRef(0);
 
+  /* Whether the account has any charge / balance change at all, in any period.
+     Asked (one row, no dates) only when a tab comes back empty: an empty billing
+     period alone must keep the Period filter, or older usage is out of reach. */
+  const [everHad, setEverHad] = useState<{ charges?: boolean; changes?: boolean }>({});
+  const checkEverHad = useCallback(async (kind: 'charges' | 'changes', tenantId?: string) => {
+    try {
+      const res = kind === 'charges'
+        ? await unitPoolService.getConsumptionHistory({ limit: 1, offset: 0 })
+        : await unitPoolService.getAdjustmentHistory(tenantId ?? '', { limit: 1, offset: 0 });
+      setEverHad((prev) => ({ ...prev, [kind]: res.total > 0 }));
+    } catch { /* not known: the filters stay */ }
+  }, []);
+
   // ── Computed date range (memoized to prevent infinite effect loops) ────────
   const { dateStart, dateEnd } = useMemo(() => {
     const start = startDateInput ? new Date(startDateInput) : null;
@@ -1690,6 +1720,7 @@ export default function UsageHistory() {
       setLoadErrors((prev) => ({ ...prev, consumption: null }));
       setExistingUsers(res.users || []);
       setConsumptionTotal(mode === 'user' ? (res.users?.length ?? res.items.length) : res.total);
+      if (!res.items.length) void checkEverHad('charges');
     } catch (err: any) {
       if (isStale()) return;
       setLoadErrors((prev) => ({ ...prev, consumption: err }));
@@ -1697,7 +1728,7 @@ export default function UsageHistory() {
     } finally {
       if (!isStale()) setIsLoadingConsumption(false);
     }
-  }, [filterUnitType, filterStatus, filterUserId, debouncedSearch, dateStart, dateEnd, pageSize]);
+  }, [filterUnitType, filterStatus, filterUserId, debouncedSearch, dateStart, dateEnd, pageSize, checkEverHad]);
 
   // ── Load per-user usage (User-Wise) ───────────────────────────────────────
   // In billing mode the dates are display-only, so they don't trigger a reload.
@@ -1714,6 +1745,7 @@ export default function UsageHistory() {
       );
       if (isStale()) return;
       setUsersUsage(res);
+      if (!res.users.length) void checkEverHad('charges');
       setLoadErrors((prev) => ({ ...prev, users: null }));
       if (res.billing_period) setBillingPeriod(res.billing_period);
     } catch (err) {
@@ -1735,6 +1767,7 @@ export default function UsageHistory() {
         ? await teamService.getAllTeamsUsage(undefined, undefined, 'billing')
         : await teamService.getAllTeamsUsage(teamRangeStart, teamRangeEnd);
       setTeamsData(res);
+      if (!res.teams?.length) void checkEverHad('charges');
       setLoadErrors((prev) => ({ ...prev, teams: null }));
     } catch (err: any) {
       setLoadErrors((prev) => ({ ...prev, teams: err }));
@@ -1742,7 +1775,7 @@ export default function UsageHistory() {
     } finally {
       setIsLoadingTeams(false);
     }
-  }, [teamRangeStart, teamRangeEnd, quickPeriod]);
+  }, [teamRangeStart, teamRangeEnd, quickPeriod, checkEverHad]);
 
   const [adjustmentsUnavailable, setAdjustmentsUnavailable] = useState(false);
 
@@ -1762,6 +1795,7 @@ export default function UsageHistory() {
       setAdjustmentItems(res.items);
       setLoadErrors((prev) => ({ ...prev, adjustments: null }));
       setAdjustmentTotal(res.total);
+      if (!res.items.length) void checkEverHad('changes', user.tenantId);
       setAdjustmentsUnavailable(false);
     } catch (err: any) {
       // Only a missing table (migration not applied) shows the "not yet available" state;
@@ -1776,7 +1810,7 @@ export default function UsageHistory() {
     } finally {
       setIsLoadingAdjustments(false);
     }
-  }, [user?.tenantId, filterUnitType, filterChangeType, startDateInput, endDateInput, pageSize]);
+  }, [user?.tenantId, filterUnitType, filterChangeType, startDateInput, endDateInput, pageSize, checkEverHad]);
 
 
   useEffect(() => {
@@ -1907,13 +1941,33 @@ export default function UsageHistory() {
      full `label` from xl — the four fit at every width. */
   const TABS: { id: TabId; label: string; mid: string; phone: string; icon: LucideIcon }[] = [
     { id: 'user', label: 'User-Wise', mid: 'User-Wise', phone: 'Users', icon: User },
-    { id: 'team', label: 'Team-Wise', mid: 'Team-Wise', phone: 'Teams', icon: Users },
+    { id: 'team', label: 'Team-Wise', mid: 'Team-Wise', phone: 'Teams', icon: UsersRound },
     // Every charge, one row each — where a single charge can be disputed.
-    { id: 'feature', label: 'All Charges', mid: 'All Charges', phone: 'Charges', icon: Layers },
+    { id: 'feature', label: 'All Charges', mid: 'All Charges', phone: 'Charges', icon: Receipt },
     // Every balance change outside usage: renewals, add-ons, refunds, manual changes, expiries.
-    { id: 'refunds', label: 'Balance Changes', mid: 'Balance', phone: 'Balance', icon: RefreshCw },
+    { id: 'refunds', label: 'Balance Changes', mid: 'Balance', phone: 'Balance', icon: Coins },
   ];
 
+  /* What the toolbar shows for the open tab. No rows with none of the tab's own
+     filters on: those filters go, there is nothing to narrow. Nothing in any period
+     either: Period and the dates go too. `null` = the last load succeeded. */
+  const nothingEver = activeTab === 'refunds' ? everHad.changes === false : everHad.charges === false;
+  const openTab = {
+    user: { ok: loadErrors.users === null, loading: isLoadingUsers, rows: usersUsage?.users.length ?? 0, filtered: !!listSearch.trim() },
+    team: { ok: loadErrors.teams === null, loading: isLoadingTeams, rows: teamsData?.teams?.length ?? 0, filtered: !!listSearch.trim() },
+    feature: {
+      ok: loadErrors.consumption === null, loading: isLoadingConsumption, rows: consumptionItems.length,
+      filtered: filterUnitType !== 'all' || filterStatus !== 'all' || filterUserId !== 'all' || !!searchInput.trim() || !!debouncedSearch,
+    },
+    refunds: {
+      ok: loadErrors.adjustments === null, loading: isLoadingAdjustments, rows: adjustmentItems.length,
+      filtered: filterUnitType !== 'all' || filterChangeType !== 'all',
+    },
+  }[activeTab];
+  const changesUnavailable = activeTab === 'refunds' && adjustmentsUnavailable;
+  const tabEmpty = changesUnavailable
+    || (openTab.ok && openTab.rows === 0 && (nothingEver || (!openTab.loading && !openTab.filtered)));
+  const showPeriod = !(tabEmpty && (nothingEver || changesUnavailable));
 
   return (
     // Card, breadcrumb, organization tabs and the tab panel come from
@@ -2023,6 +2077,7 @@ export default function UsageHistory() {
         {/* Toolbar: the view toggle on its own row (four tabs, too wide to
             share a row with the filters), the filters under it. */}
         <div className="flex flex-col gap-2.5 border-b border-gray-200 px-3 py-3 sm:gap-3 sm:px-4">
+          {showPeriod && (
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
             <label className="flex items-center gap-2 tf-label">
               Period
@@ -2088,7 +2143,7 @@ export default function UsageHistory() {
               />
             </div>
 
-            {(activeTab === 'user' || activeTab === 'team') && (
+            {!tabEmpty && (activeTab === 'user' || activeTab === 'team') && (
               <div className="relative w-full sm:w-64">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
                 <input
@@ -2103,7 +2158,7 @@ export default function UsageHistory() {
               </div>
             )}
 
-            {(activeTab === 'feature' || activeTab === 'refunds') && (
+            {!tabEmpty && (activeTab === 'feature' || activeTab === 'refunds') && (
               <label className="flex items-center gap-2 tf-label">
                 Feature
                 <FilterSelect
@@ -2119,7 +2174,7 @@ export default function UsageHistory() {
               </label>
             )}
 
-            {activeTab === 'feature' && (
+            {!tabEmpty && activeTab === 'feature' && (
               <label className="flex items-center gap-2 tf-label">
                 User
                 <SearchableSelect
@@ -2141,7 +2196,7 @@ export default function UsageHistory() {
               </label>
             )}
 
-            {activeTab === 'refunds' && (
+            {!tabEmpty && activeTab === 'refunds' && (
               <label className="flex items-center gap-2 tf-label">
                 Type
                 <FilterSelect
@@ -2157,7 +2212,7 @@ export default function UsageHistory() {
               </label>
             )}
 
-            {activeTab === 'feature' && (
+            {!tabEmpty && activeTab === 'feature' && (
               <div className="relative w-full sm:w-64">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
                 <input
@@ -2172,7 +2227,7 @@ export default function UsageHistory() {
               </div>
             )}
 
-            {(activeTab === 'feature') && (
+            {!tabEmpty && activeTab === 'feature' && (
               <label className="flex items-center gap-2 tf-label">
                 Status
                 <FilterSelect
@@ -2193,9 +2248,10 @@ export default function UsageHistory() {
             )}
 
           </div>
+          )}
 
           {/* Filters in use, as chips — anything that differs from the default view. */}
-          {(quickPeriod !== 'billing'
+          {showPeriod && (quickPeriod !== 'billing'
             || ((activeTab === 'user' || activeTab === 'team') && !!listQuery)
             || (activeTab === 'feature' && (filterStatus !== 'all' || filterUserId !== 'all' || !!searchInput.trim()))
             || ((activeTab === 'feature' || activeTab === 'refunds') && filterUnitType !== 'all')
@@ -2314,6 +2370,7 @@ export default function UsageHistory() {
             <LoadErrorState what="usage records" error={loadErrors.consumption} onRetry={() => { void loadConsumption(featurePage); }} />
           ) : (
             <FeatureWiseTab
+              nothingEver={nothingEver}
               items={consumptionItems}
               total={consumptionTotal}
               page={featurePage}
@@ -2327,6 +2384,7 @@ export default function UsageHistory() {
             <LoadErrorState what="user usage" error={loadErrors.users} onRetry={() => { void loadUsersUsage(); }} />
           ) : (
             <UserWiseTab
+              nothingEver={nothingEver}
               data={shownUsersUsage}
               page={userPage}
               onPageChange={setUserPage}
@@ -2360,6 +2418,7 @@ export default function UsageHistory() {
             <LoadErrorState what="balance changes" error={loadErrors.adjustments} onRetry={() => { void loadAdjustments(refundsPage); }} />
           ) : (
             <RefundsTab
+              nothingEver={nothingEver}
               items={adjustmentItems}
               total={adjustmentTotal}
               page={refundsPage}

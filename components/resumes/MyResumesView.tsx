@@ -21,6 +21,7 @@ import StatsCards from '@/components/StatsCards';
 import SearchFilterBarCompact, { getResumeFilterChips } from '@/components/SearchFilterBarCompact';
 import { type FilterChip } from '@/components/ui/filter-chips';
 import { Skeleton } from '@/components/ui/skeleton';
+import ResumeDatabaseSkeleton, { useLastStage, type ResumeStage } from '@/components/resumes/ResumeDatabaseSkeleton';
 import FilterSelect from '@/components/ui/filter-select';
 import { fetchAllRows } from '@/lib/utils/fetchAllRows';
 import { type ResumeVersionFilter, RESUME_VERSION_FILTER_OPTIONS, keepByVersion, ResumeVersionFilterSelect } from '@/components/resumes/resumeVersionFilter';
@@ -905,8 +906,8 @@ function CardFolderNameInput({
  * inside this view's white card (and stay put while the list loads). `header`
  * takes this view's title row and places it between the breadcrumb and tabs.
  */
-export default function MyResumesView({ header }: { header?: (titleRow: ReactNode) => ReactNode }) {
-  const withHeader = (titleRow: ReactNode) => (header ? header(titleRow) : titleRow);
+export default function MyResumesView({ header }: { header?: (titleRow: ReactNode, stage: ResumeStage | null) => ReactNode }) {
+  const withHeader = (titleRow: ReactNode, stage: ResumeStage | null) => (header ? header(titleRow, stage) : titleRow);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { isTenantAdmin, hasPermission, hasPermissionCode, isLoading: authLoading } = useAuth();
@@ -3126,14 +3127,19 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
      tick the hidden background page (or every resume) unseen. */
   const gridRootShowsFoldersOnly = viewMode === 'card' && cardViewFolder === null && !listControlsActive;
 
-  /* No resumes and no folders of the user's own (an empty Archived counts as
-     none), nothing narrowing: no search bar, there is nothing to search. The
-     same in List and Grid and in every folder, so switching view or folder
-     never adds or drops the bar (New Folder / Add Resume live outside it). A
-     search or filter that matches nothing keeps the bar, so it can be cleared. */
-  const myResumesLibraryEmpty = !loading
-    && allResumesTotal === 0 && totalItems === 0 && !listControlsActive && versionFilter === 'all'
-    && folders.every(f => f.id === 'all' || (f.name === 'Archived Resumes' && !f.parentId && !f.count));
+  /* Not one resume, archived included, and nothing narrowing: no search bar,
+     chips or scoring tip, even when the user already made folders. Reads the last
+     loaded counts, so opening a folder or switching List / Grid doesn't flip it.
+     A search or filter that matches nothing keeps the bar, so it can be cleared. */
+  const noResumesAtAll = (folders.length > 0 || !loading)
+    && allResumesTotal === 0 && totalItems === 0 && !listControlsActive
+    && folders.every(f => !f.count);
+
+  // "root" and Archived are the system's, not folders the user made.
+  const hasOwnFolder = folders.some(f => f.id !== 'all'
+    && (!!f.parentId || (f.name !== 'Archived Resumes' && f.name.toLowerCase() !== 'root')));
+  const stage: ResumeStage = !noResumesAtAll ? 'has-resumes' : hasOwnFolder ? 'no-resumes' : 'new';
+  const lastStage = useLastStage('my-resumes', loading || loadError || listControlsActive ? null : stage);
 
   /* The view switch changes how the rows look, never which rows: the grid
      opens on the folder the list is showing (All Resumes when a search or
@@ -3162,9 +3168,12 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
 
     return (
       <NoResumesEmptyState
+        title={noResumesAtAll && !isArchivedResumesFolder ? 'No resumes yet' : undefined}
         description={
           isArchivedResumesFolder
             ? ''
+            : noResumesAtAll
+              ? `You haven't uploaded any resumes yet.${canUploadMyResumes ? ' Add your first one to get started.' : ''}`
             : canUploadMyResumes
               ? 'No resumes are available in this folder yet. Add a resume to get started.'
               : 'No resumes are available in this folder yet.'
@@ -3277,59 +3286,10 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per arrival with the param
   }, [searchParams]);
 
-  if (loading) {
-    // Structure-matched skeleton mirroring the real My Resumes page: same
-    // outer wrapper / white card, the same header block (icon box, title +
-    // count chip, subtitle, the two action buttons), the search toolbar row,
-    // then the folder column beside the shared ResumeTableSkeleton.
-    return (
-      <main className="tf-page">
-        <div className="mx-auto w-full max-w-[1400px]">
-          <div className="tf-page-sheet">
-            {/* Breadcrumb › title row (skeleton) › tab strip — the breadcrumb
-                and tabs render for real even while the list loads, so
-                switching tabs stays possible and nothing shifts. */}
-            {withHeader(
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">
-                <div className="w-full sm:w-auto flex items-start gap-3">
-                  <Skeleton className="hidden sm:block h-9 w-9 rounded-lg flex-shrink-0" />
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
-                      <Skeleton className="h-6 w-48" />
-                      <Skeleton className="h-5 w-20 rounded-full" />
-                    </div>
-                    <Skeleton className="h-4 w-40" />
-                  </div>
-                </div>
-                <div className="flex gap-2 w-full sm:w-auto">
-                  <Skeleton className="h-9 w-32 rounded-md flex-1 sm:flex-initial" />
-                  <Skeleton className="h-9 w-32 rounded-md flex-1 sm:flex-initial" />
-                </div>
-              </div>
-            )}
-            <div className="tf-card-soft p-3 sm:p-4 mb-4">
-              <div className="flex items-center gap-3">
-                <Skeleton className="h-10 flex-1 rounded-lg" />
-                <Skeleton className="h-10 w-28 rounded-lg" />
-                <Skeleton className="hidden sm:block h-10 w-20 rounded-lg" />
-              </div>
-            </div>
-            {/* Folder column beside the list from md (a band above it on phones) — as the loaded list view. */}
-            <div className="flex flex-col md:flex-row md:max-lg:items-start">
-              <div className="border-b md:border-b-0 md:border-r border-gray-200 dark:border-slate-700 md:w-60 md:shrink-0 md:min-h-[360px] p-3 sm:p-4 space-y-3">
-                <Skeleton className="h-5 w-24" />
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Skeleton key={i} className="h-8 w-full rounded-lg" />
-                ))}
-              </div>
-              <div className="flex-1 min-w-0">
-                <ResumeTableSkeleton rows={8} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </main>
-    );
+  /* First load only. Later loads (opening a folder card) keep the page and show
+     their own placeholders in the list, instead of swapping everything out. */
+  if (loading && folders.length === 0) {
+    return <ResumeDatabaseSkeleton tab="my-resumes" lastStage={lastStage} withHeader={withHeader} />;
   }
 
   /* Upload History is only actionable once THIS user has uploaded something.
@@ -3374,14 +3334,16 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
               )}
             </div>
             <p className="tf-body-secondary">Resumes uploaded by you</p>
-            <ResumeQuickStats
-              source="my-resumes"
-              className="mt-3"
-              filters={filters}
-              onFiltersChange={(next) => search.setFilters(next)}
-              archivedActive={archivedOpen}
-              onToggleArchived={archivedFolderId ? toggleArchivedFolder : undefined}
-            />
+            {!noResumesAtAll && (
+              <ResumeQuickStats
+                source="my-resumes"
+                className="mt-3"
+                filters={filters}
+                onFiltersChange={(next) => search.setFilters(next)}
+                archivedActive={archivedOpen}
+                onToggleArchived={archivedFolderId ? toggleArchivedFolder : undefined}
+              />
+            )}
           </div>
         </div>
         <div className="flex gap-2 w-full sm:w-auto sm:shrink-0">
@@ -3441,8 +3403,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             </Button>
           </MobileActionBar>
         </div>
-      </div>
-      )}
+      </div>,
+      stage)}
 
       {/* No frame of its own: this wraps the page's whole list inside the white
           page panel, so a border/ring/shadow here was a card-in-panel double
@@ -3455,7 +3417,7 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
             while the list scrolls beneath it. Opaque bg so rows don't show
             through; z above the rows. Offset by --crumb-h (set by the page) so
             it pins just below the sticky breadcrumb instead of under it. */}
-        {!myResumesLibraryEmpty && (
+        {!noResumesAtAll && (
         <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white py-3">
           {/* The shared Resume Database toolbar (SearchFilterBarCompact) — the same layout as
               the Shared Database tab; My Resumes plugs in its folder + resume search, the

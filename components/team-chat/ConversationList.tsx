@@ -9,12 +9,26 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { Conversation, Person } from './types';
+import type { NavSection } from './ChatNav';
 import { Avatar, TeamTile, listTime } from './ui';
 import { lastMessageOf, otherOf, personById, titleOf } from './people';
 import { plainText } from '@/components/support/desk/format';
 
+/** What an empty section says: only what would really show up in it. */
+function emptyText(section: NavSection, canCreateTeam: boolean): { title: string; hint: string } {
+  if (section === 'direct') return { title: 'No direct messages yet', hint: 'Message a teammate to start a private chat.' };
+  if (section === 'teams') return {
+    title: 'No teams yet',
+    hint: canCreateTeam ? 'Create a team to chat with your teammates together.' : 'Teams you’re added to will appear here.',
+  };
+  return {
+    title: 'No conversations yet',
+    hint: canCreateTeam ? 'Create a team or message a teammate to get started.' : 'Message a teammate to get started.',
+  };
+}
+
 export default function ConversationList({
-  title, conversations, me, activeId, onOpen, query, onQuery, nav, state, onRetry,
+  title, section, conversations, me, activeId, onOpen, query, onQuery, nav, state, onRetry,
   canNew, onNew, onCreateTeam, canCreateTeam = true, headerExtra, hasAnyConversations = true,
 }: {
   /** False: the user has no conversations in any section — the search is hidden. */
@@ -24,6 +38,8 @@ export default function ConversationList({
   /** Extra controls beside "New" (e.g. the chat colour picker). */
   headerExtra?: ReactNode;
   title: string;
+  /** The open section — picks the empty state's words. */
+  section: NavSection;
   conversations: Conversation[];
   me: Person;
   activeId: string | null;
@@ -41,6 +57,8 @@ export default function ConversationList({
   onCreateTeam: () => void;
 }) {
   const unreadTotal = conversations.reduce((n, c) => n + (c.mutedBy?.includes(me.id) ? 0 : c.unreadFor?.[me.id] ?? 0), 0);
+
+  const empty = emptyText(section, canCreateTeam);
 
   const row = (c: Conversation) => {
     const active = c.id === activeId;
@@ -135,8 +153,11 @@ export default function ConversationList({
         ) : conversations.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue"><Inbox className="h-5 w-5" /></span>
-            <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{query ? `Nothing matches “${query}”` : 'No conversations here yet'}</p>
-            <p className="tf-meta">{query ? 'Try a team name, a person or a word from a message.' : 'Create a team, or message any active user from User Management.'}</p>
+            <p className="text-sm font-semibold text-gray-900 dark:text-slate-100">{query ? `Nothing matches “${query}”` : empty.title}</p>
+            {/* No chats at all: from tablet width the pane beside the list says what to do next. */}
+            <p className={`tf-meta ${!query && !hasAnyConversations ? '@min-[768px]:hidden' : ''}`}>
+              {query ? 'Try a team name, a person or a word from a message.' : empty.hint}
+            </p>
           </div>
         ) : (
           <ul className="space-y-0.5">{conversations.map(row)}</ul>
