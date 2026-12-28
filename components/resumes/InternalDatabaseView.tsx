@@ -971,7 +971,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   // Start Scoring from the summary: only the resumes it found to score.
   const startScoring = async (jobId: string, resumeIds: string[], names: Record<string, string>) => {
     try {
-      const response = await scoringService.startBulkScoringAsync(jobId, resumeIds);
+      const response = await scoringService.startBulkScoringAsync(jobId, resumeIds, undefined, 'shared_database');
 
       const resumeItems = resumeIds.map(id => ({
         resumeId: id,

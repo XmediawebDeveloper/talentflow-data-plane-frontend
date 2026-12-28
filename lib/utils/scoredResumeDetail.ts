@@ -33,6 +33,7 @@ export function toScoredResumeDetail(item: any, jobTitle: string): any {
     scoredBy: item.scored_by_name || item.scored_by || 'System',
     batchId: item.batch_id || item.scoring_batch_id || undefined,
     source: item.source || 'database',
+    scoringSource: item.scoring_source ?? null,
     experience: item.experience_years ? `${item.experience_years} years` : undefined,
     education: item.education,
     certifications: item.certifications || [],

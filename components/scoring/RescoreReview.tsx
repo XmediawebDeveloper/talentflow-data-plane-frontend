@@ -7,6 +7,7 @@ import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { scoringService, type RescoreEarlierScore, type RescoreReviewData } from '@/lib/services/scoringService';
 import { formatDateTimeIST } from '@/lib/utils/timezone';
 import { formatOverallScore } from '@/lib/utils/matchStatus';
+import type { ScoringSource } from '@/lib/utils/scoringSource';
 import { toast } from 'sonner';
 
 /*
@@ -287,8 +288,8 @@ export function useRescoreReview() {
  * The other entry points used to send them all and score a repeat again.
  * `started` is the resume ids queued - empty means no run was started.
  */
-export async function startScoringNewOnly(jobId: string, jobTitle: string, resumeIds: string[]) {
-  const response = await scoringService.startBulkScoringAsync(jobId, resumeIds, { skipExisting: true, validateUnits: true });
+export async function startScoringNewOnly(jobId: string, jobTitle: string, resumeIds: string[], scoringSource?: ScoringSource) {
+  const response = await scoringService.startBulkScoringAsync(jobId, resumeIds, { skipExisting: true, validateUnits: true }, scoringSource);
   const existing = response.existing_scores ?? [];
   const scoredIds = new Set(existing.map(s => s.resume_id));
   const started = resumeIds.filter(id => !scoredIds.has(id));

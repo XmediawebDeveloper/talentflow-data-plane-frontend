@@ -2795,7 +2795,7 @@ export default function AITalentMatchPage({
       }
 
       // Start async bulk scoring via Celery for new resumes only
-      const response = await scoringService.startBulkScoringAsync(jobId, newResumeIds);
+      const response = await scoringService.startBulkScoringAsync(jobId, newResumeIds, undefined, 'ai_talent_match');
 
       trackScoringBatch(scoringProgress, {
         batchId: response.batch_id,
@@ -10169,7 +10169,7 @@ export default function AITalentMatchPage({
                 if (reviewed) toast.info('Not scored — the resume was set to Skip');
                 return;
               }
-              const { response, started } = await startScoringNewOnly(jobId, jobRecord?.title || lineageEntry?.title || 'Selected Job', [version.id]);
+              const { response, started } = await startScoringNewOnly(jobId, jobRecord?.title || lineageEntry?.title || 'Selected Job', [version.id], 'ai_talent_match');
               if (started.length === 0) return;
               const scoringData = {
                 batchId: response.batch_id,

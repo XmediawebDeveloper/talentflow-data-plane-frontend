@@ -1801,6 +1801,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           // actually scored from, since `source` never made it onto the
           // object at all.
           source: item.source || 'database',
+          scoringSource: item.scoring_source ?? null,
           experience: item.experience_years ? `${item.experience_years} years` : undefined,
           education: item.education,
           certifications: item.certifications || [],
@@ -2455,7 +2456,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
           if (reviewed) toast.info('Nothing to score — every candidate was set to Skip');
           return;
         }
-        const run = await startScoringNewOnly(job.id, job.title, reviewed);
+        const run = await startScoringNewOnly(job.id, job.title, reviewed, 'ai_talent_match');
         if (run.started.length === 0) return;
         const keep = new Set(run.started);
         candidates = candidates.filter((c) => keep.has(c.resumeId));

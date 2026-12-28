@@ -6,6 +6,7 @@ import api, { handleApiError, dispatchUnitsConsumed } from './api';
 import { ensureUnitsAvailable, unitRefusalError } from './unitGuard';
 import type { JDLineageVersion } from './jdService';
 import type { unitPoolService } from './unitPoolService';
+import type { ScoringSource } from '@/lib/utils/scoringSource';
 
 /**
  * Normalizes a scoring batch/item status string from the backend into one of
@@ -132,6 +133,9 @@ export interface ScoringResponse {
   error_reason?: string;
   // Source of the scoring (manual upload, AI match, bulk, etc.)
   source?: string;
+  // Where the score was started from (RS_078) — see lib/utils/scoringSource.ts.
+  // Null on scores made before it was recorded.
+  scoring_source?: ScoringSource | string | null;
   version?: number;
   score_breakdown?: ScoringBreakdownItem[];
   criteria_scores?: Record<string, { score: number; eligible: boolean; reasoning: string }>;
@@ -236,6 +240,10 @@ export interface BatchScoringItem {
   error_message?: string;
   /** Who scored it (completed items only). */
   scored_by?: { user_id: string; name?: string | null } | null;
+  /** Where the resume came from, worked out by the server for this run. */
+  source?: 'my_resumes' | 'shared_database' | 'ai_talent_match' | null;
+  /** When this resume's score was saved (completed items only). */
+  scored_at?: string | null;
 }
 
 export interface BatchScoringStatus {
@@ -448,11 +456,12 @@ export const scoringService = {
    * Score single resume
    * Consumes 1 Resume Scoring Unit
    */
-  async scoreResume(jdId: string, resumeId: string): Promise<ScoringResponse> {
+  async scoreResume(jdId: string, resumeId: string, scoringSource?: ScoringSource): Promise<ScoringResponse> {
     try {
       const response = await api.post<ScoringResponse>('/scoring/score', {
         jd_id: jdId,
         resume_id: resumeId,
+        ...(scoringSource ? { scoring_source: scoringSource } : {}),
       });
       if (response.data.unit_consumed) {
         dispatchUnitsConsumed();
@@ -631,7 +640,7 @@ export const scoringService = {
    * Start async bulk scoring via Celery
    * Returns a batch_id to poll for status
    */
-  async startBulkScoringAsync(jdId: string, resumeIds: string[], precheck?: BulkScoringPrecheck): Promise<AsyncBulkScoringResponse> {
+  async startBulkScoringAsync(jdId: string, resumeIds: string[], precheck?: BulkScoringPrecheck, scoringSource?: ScoringSource): Promise<AsyncBulkScoringResponse> {
     // Pre-check: don't start a batch the unit pool can't cover (1 RS per resume) —
     // it used to start and then fail resume by resume. Throws a readable message.
     // With `validateUnits` the server runs this same check in the request below.
@@ -644,6 +653,7 @@ export const scoringService = {
         resume_ids: resumeIds,
         ...(precheck?.skipExisting ? { skip_existing: true } : {}),
         ...(precheck?.validateUnits ? { validate_units: true } : {}),
+        ...(scoringSource ? { scoring_source: scoringSource } : {}),
       });
       dispatchUnitsConsumed();
       return response.data;

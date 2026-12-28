@@ -37,6 +37,7 @@ import { Button } from '@/components/ui/button';
 import { MobileRecordCard, MobileStatChip, type MobileStatTone } from '@/components/ui/mobile-record-card';
 import SkillsList from '@/components/ui/SkillsList';
 import VersionEyeBadge from '@/components/ui/version-eye-badge';
+import { ScoringSourceBadge } from '@/components/scoring/ScoringSourceBadge';
 import FilterSelect from '@/components/ui/filter-select';
 import { ArchivedResumesNote, ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -202,6 +203,7 @@ const TABLE_COLUMNS = [
   { id: 'scorePercentage', label: 'Score out of 10' },
   { id: 'version', label: 'Resume Version' },
   { id: 'scoredDate', label: 'Scored By / Date' },
+  { id: 'scoringSource', label: 'Source' },
 ];
 
 /** Upper-cases only the first letter; the rest is left as typed. */
@@ -316,6 +318,8 @@ export interface ScoredResume {
   // where the same job title can repeat once per JD version.
   jobVersion?: number;
   source?: 'my-resumes' | 'database' | string;
+  // Where the score was started from (lib/utils/scoringSource.ts); null on older scores.
+  scoringSource?: string | null;
   status?: 'completed' | 'failed' | 'processing' | 'queued' | string;
   // The underlying resume was archived after being scored — Invite/Score
   // must be blocked for it, same rule every other resume action follows.
@@ -2162,6 +2166,13 @@ Best regards`);
         </td>
       );
     }
+    if (col.id === 'scoringSource') {
+      return (
+        <td key={col.id} className="tf-td whitespace-nowrap">
+          <ScoringSourceBadge source={resume.scoringSource} />
+        </td>
+      );
+    }
     return null;
   };
 
@@ -3573,6 +3584,12 @@ Best regards`);
                       </dd>
                     </>
                   )}
+                  {!hiddenColumnIds?.includes('scoringSource') && (
+                    <>
+                      <dt className="text-gray-500">Source</dt>
+                      <dd className="min-w-0"><ScoringSourceBadge source={resume.scoringSource} /></dd>
+                    </>
+                  )}
                   </dl>
 
                   {/* The rest of the list's columns, so the card carries what a
@@ -4324,6 +4341,7 @@ Best regards`);
                 { label: 'Scored by', value: <span title={resume.scoredBy || undefined}>{resume.scoredBy}</span> },
                 { label: 'Date', value: <>{formatISTDate(resume.scoredDate)}{' '}<span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span></> },
               ] : []),
+              ...(!hiddenColumnIds?.includes('scoringSource') ? [{ label: 'Source', value: <ScoringSourceBadge source={resume.scoringSource} /> }] : []),
             ]}
             /* Invite / Share, then the table row's ⋮ menu (renderRowMenuItems),
                so phones reach the same per-row actions (Create / Send AI

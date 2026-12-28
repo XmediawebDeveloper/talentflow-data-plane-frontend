@@ -1477,7 +1477,7 @@ Best regards`);
         return;
       }
 
-      const { response, started, existing } = await startScoringNewOnly(jobId, fallbackJobTitle, [resumeIdToScore]);
+      const { response, started, existing } = await startScoringNewOnly(jobId, fallbackJobTitle, [resumeIdToScore], 'resume_details');
       if (started.length === 0) {
         // Already scored for this job version: open that score instead.
         if (existing[0]) void openScoreFromResume(jobId, resumeIdToScore, existing[0].score_id);

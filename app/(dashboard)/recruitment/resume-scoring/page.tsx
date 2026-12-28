@@ -179,6 +179,8 @@ export default function ResumeScoringRoute() {
       overallRating10?: number;
       matchStatus?: string;
       errorMessage?: string;
+      source?: string | null;
+      scoredAt?: string | null;
     }[];
   } | null>(null);
 
@@ -217,7 +219,7 @@ export default function ResumeScoringRoute() {
     try {
       const status = await scoringService.getBatchStatus(batchIdParam);
 
-      let batchItems: { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string }[];
+      let batchItems: { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string; source?: string | null; scoredAt?: string | null }[];
 
       if (status.items && status.items.length > 0) {
         batchItems = status.items.map((item: any) => ({
@@ -229,6 +231,8 @@ export default function ResumeScoringRoute() {
           resumeDeleted: item.resume_deleted,
           matchStatus: item.match_status,
           errorMessage: item.error_message,
+              source: item.source,
+              scoredAt: item.scored_at,
         }));
       } else if (storedResumeItems.length > 0) {
         batchItems = storedResumeItems.map(item => ({
@@ -395,7 +399,7 @@ export default function ResumeScoringRoute() {
 
     // Accumulate items across poll cycles so completed items are never dropped
     // from the UI when the API stops returning them.
-    type BatchItem = { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string };
+    type BatchItem = { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string; source?: string | null; scoredAt?: string | null };
     const accumulatedItems = new Map<string, BatchItem>();
 
     // Seed the map from sessionStorage so all candidates are shown immediately
@@ -431,6 +435,8 @@ export default function ResumeScoringRoute() {
               overallRating10: item.overall_rating_10,
               matchStatus: item.match_status,
               errorMessage: item.error_message,
+              source: item.source,
+              scoredAt: item.scored_at,
             });
           });
         }
@@ -811,6 +817,7 @@ export default function ResumeScoringRoute() {
           version: item.resume_version || 1,
           resumeVersion: item.resume_version || 1,
           source: item.source || 'database',
+          scoringSource: item.scoring_source ?? null,
           status: 'completed',
           errorReason: '',
           experience: item.experience_years ? `${item.experience_years} years` : undefined,

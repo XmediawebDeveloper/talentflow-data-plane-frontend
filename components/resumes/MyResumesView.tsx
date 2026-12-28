@@ -2677,7 +2677,9 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
   const proceedWithScoring = async (jobId: string, resumeIds: string[], names: Record<string, string>) => {
     try {
       // Start async bulk scoring via Celery (resumeIds already have correct version IDs)
-      const response = await scoringService.startBulkScoringAsync(jobId, resumeIds);
+      // A resume scored straight from its upload is a New Upload score.
+      const scoringSource = !singleResumeToApply && uploadedResumeToScore ? 'new_upload' : 'my_resumes';
+      const response = await scoringService.startBulkScoringAsync(jobId, resumeIds, undefined, scoringSource);
 
       const resumeItems = resumeIds.map(id => ({
         resumeId: id,

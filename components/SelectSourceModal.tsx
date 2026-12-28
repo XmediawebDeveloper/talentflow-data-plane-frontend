@@ -1089,7 +1089,7 @@ export default function SelectSourceModal({
          scored for this job (POST /scoring/check-existing's rule), runs the
          unit check on the ones left (POST /unit-pool/validate-before-action's
          rule) and starts the batch — it used to be three serial round trips. */
-      const response = await scoringService.startBulkScoringAsync(jobId, resumesToScore, { skipExisting: true, validateUnits: true });
+      const response = await scoringService.startBulkScoringAsync(jobId, resumesToScore, { skipExisting: true, validateUnits: true }, 'resume_scoring');
 
       // Already-scored resumes: a short count, the names (with scores) only for a few.
       if ((response.existing_count ?? 0) > 0 && response.existing_scores) {
@@ -1193,7 +1193,7 @@ export default function SelectSourceModal({
     setScoringStats(prev => ({ ...prev, failed: prev.failed - 1, processing: prev.processing + 1 }));
 
     try {
-      const result = await scoringService.scoreResume(jobId, resumeId);
+      const result = await scoringService.scoreResume(jobId, resumeId, 'resume_scoring');
       setProgressItems(prev => prev.map(i =>
         i.resumeId === resumeId
           ? { ...i, status: 'completed' as const, score: Math.round(result.overall_score), overallRating10: result.overall_rating_10, matchStatus: result.match_status }

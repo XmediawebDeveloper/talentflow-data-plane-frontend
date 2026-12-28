@@ -444,6 +444,10 @@ interface BatchProgressItem {
   // compiles; nothing about the fallback changes.
   match_status?: string;
   errorMessage?: string;
+  /** The server's per-resume source for this run (batch status `source`). */
+  source?: string | null;
+  /** When the score was saved (batch status `scored_at`). */
+  scoredAt?: string | null;
 }
 
 interface BatchProgress {
@@ -1660,6 +1664,7 @@ export default function ResumeScoringPage({
         scoredDate: item.created_at || new Date().toISOString(),
         scoredBy: item.scored_by_name || item.scored_by || 'AI Resume Scorer',
         source: item.source || 'database',
+        scoringSource: item.scoring_source ?? null,
         status: item.status || 'completed',
         errorReason: item.error_message || item.error_reason || '',
         experience: item.experience_years ? `${item.experience_years} years` : (Array.isArray(item.experience) ? `${item.experience.length} positions` : item.experience),
@@ -2398,6 +2403,8 @@ export default function ResumeScoringPage({
       overallRating10: item.overallRating10,
       errorMessage: item.errorMessage,
       matchStatus: item.matchStatus || item.match_status,
+      source: item.source,
+      scoredAt: item.scoredAt,
     }));
 
     // Source is tracked per-job in the persistent context (survives refresh);
@@ -2414,7 +2421,10 @@ export default function ResumeScoringPage({
       candidateName: item.candidateName || 'Unknown',
       jobTitle: batchProgress.jobTitle,
       jobId: batchProgress.jobId,
-      source: batchSource,
+      // The server's own source for each resume; the remembered one only when it has none.
+      source: item.source === 'my_resumes' ? 'My Resumes' as const
+        : item.source === 'shared_database' || item.source === 'ai_talent_match' ? 'Internal DB' as const
+        : batchSource,
       status: item.status === 'already_scored'
         ? 'Already Scored - Skipped' as const
         : item.status === 'cancelled'
@@ -2427,6 +2437,8 @@ export default function ResumeScoringPage({
         ? 'Scoring in progress' as const
         : 'Queued' as const,
       errorReason: item.errorMessage,
+      // The real time the score was saved; without it the popup showed "now".
+      scoredDateTime: item.scoredAt ? new Date(item.scoredAt) : undefined,
       score: item.score,
       overallRating10: item.overallRating10,
       resumeDeleted: item.resumeDeleted,
@@ -2806,6 +2818,7 @@ export default function ResumeScoringPage({
         version: resume.resume_version || resume.version || resume.resumeVersion || 1,
         resumeVersion: resume.resume_version || resume.version || resume.resumeVersion || 1,
         source: resume.source || scoredData.source || 'database',
+        scoringSource: resume.scoringSource ?? resume.scoring_source ?? null,
         status: resume.status || 'completed',
         errorReason: resume.errorReason || resume.error_reason || '',
         aiSummary: resume.aiSummary,
