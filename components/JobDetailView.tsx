@@ -2,7 +2,7 @@
 
 import { loadJobScope, type JobScopeEntry } from '@/lib/services/aiInterviewJobScope';
 import { phoneCentredLeft } from '@/lib/hooks/useCenteredMenuOnPhone';
-import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Calendar, Users, Briefcase, X, CheckCircle, CheckCircle2, CheckSquare, Square, MoreVertical, Sparkles, UserPlus, ChevronDown, Upload, UserCheck, Phone, Building2, Clock, TrendingUp, Star, User as UserIcon, Ban, Archive, History, Edit, XCircle, RefreshCw, Trash2, Eye, Download, Brain, Lock, BarChart, BarChart3, MessageSquare, FileText, Search, Paperclip, Loader2, AlertCircle, Info, ArrowRight, Zap, ClipboardList, Video, FileDown } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, MapPin, Calendar, Users, Briefcase, X, CheckCircle, CheckCircle2, CheckSquare, Square, MoreVertical, Sparkles, UserPlus, ChevronDown, Upload, UserCheck, Phone, Building2, Clock, TrendingUp, Star, User as UserIcon, Ban, Archive, History, Edit, XCircle, RefreshCw, Trash2, Eye, Download, Brain, Lock, BarChart, BarChart3, MessageSquare, FileText, Search, Paperclip, Loader2, AlertCircle, Info, ArrowRight, Zap, ClipboardList, Video, FileDown, Radar } from 'lucide-react';
 import LoadErrorState from '@/components/ui/load-error-state';
 import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import { Fragment, useState, useRef, useEffect, useMemo } from 'react';
@@ -2952,6 +2952,40 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       </Button>
     );
   };
+  /* The results tabs' Track button, right after Invite — the invite status
+     tracker, greyed (never hidden) by the same rules as the Track tiles. */
+  const resultsTrackAction = (kind: InviteKind) => {
+    const blocked = kind === 'assessment'
+      ? (!permissions.canViewAssessments ? 'You do not have permission to track assessment invites'
+        : !features.assessment ? 'Assessments not enabled'
+        : !hasAnyAssessment ? 'Create an assessment first'
+        : !hasPublishedAssessment ? 'Publish the assessment first'
+        : !hasAssessmentInviteSent ? 'Send at least one invite first' : null)
+      : (!permissions.canViewAIInterviews ? 'You do not have permission to track AI interview invites'
+        : !features.ai_interview ? 'AI Interviews not enabled'
+        : !hasAnyAIInterview ? 'Create an AI interview first'
+        : !hasLiveAIInterview ? 'Publish the AI interview first'
+        : !hasAIInterviewInviteSent ? 'Send at least one invite first' : null);
+    const busy = kind === 'interview' && resolvingTrackInvitesConfig;
+    return (
+      <Button
+        variant="primary"
+        size="sm"
+        onClick={() => {
+          if (blocked || busy) return;
+          if (kind === 'assessment') handleTrackAssessmentInvites();
+          else void handleTrackAIInterviewInvites();
+        }}
+        aria-haspopup="dialog"
+        aria-disabled={!!blocked || busy || undefined}
+        title={blocked ?? `Track ${kind === 'assessment' ? 'assessment' : 'AI interview'} invite status`}
+        className={`whitespace-nowrap !h-9 !text-sm ${blocked ? 'opacity-60 cursor-not-allowed' : ''}`}
+        icon={busy ? <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <Radar className="w-4 h-4" />}
+      >
+        Track
+      </Button>
+    );
+  };
   /* Empty-state wording for the results tabs, by how far the job has got. */
   const resultsEmptyText = (kind: InviteKind) => {
     const noun = kind === 'assessment' ? 'assessment' : 'AI interview';
@@ -4602,7 +4636,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
                 canBatchDownload={isTenantAdmin || hasPermissionCode('assessments:batch_download')}
                 formatCandidateName={formatCandidateFirstName}
                 /* Invite — beside More Filters, and on the no-results state. */
-                toolbarActions={resultsInviteAction('assessment', 'toolbar')}
+                toolbarActions={<>{resultsInviteAction('assessment', 'toolbar')}{resultsTrackAction('assessment')}</>}
                 emptyStateAction={resultsInviteAction('assessment', 'empty')}
                 emptyStateText={resultsEmptyText('assessment')}
                 emptyStateIllustration={<AssessmentIllustration />}
@@ -4704,7 +4738,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
               jdShortId={job.job_id}
               jobScope={aiInterviewJobScope}
               /* Invite — beside More Filters, and on the no-results state. */
-              toolbarActions={resultsInviteAction('interview', 'toolbar')}
+              toolbarActions={<>{resultsInviteAction('interview', 'toolbar')}{resultsTrackAction('interview')}</>}
               emptyStateAction={resultsInviteAction('interview', 'empty')}
               emptyStateText={resultsEmptyText('interview')}
               emptyStateIllustration={<InterviewIllustration />}

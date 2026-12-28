@@ -131,6 +131,9 @@ interface AIInterviewResultsProps {
    * More Filters, so they stay on the toolbar whatever the list holds.
    */
   toolbarActions?: React.ReactNode;
+  /** Standalone results page: its Track button (opens the invite status
+   *  tracker), placed before the icon-only Customize Columns. */
+  trackAction?: React.ReactNode;
   /**
    * Action for the nobody-invited-yet empty state. Separate from
    * `toolbarActions` because the two want different sets: the toolbar shows
@@ -334,7 +337,7 @@ const subscribeBelowLg = (onChange: () => void) => {
   return () => mq.removeEventListener('change', onChange);
 };
 
-export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
+export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, trackAction, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
   const scoped = !!jobScope && jobScope.length > 0;
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
   const showName = (name?: string | null) => capitalizedCase(formatCandidateName && name ? formatCandidateName(name) : name);
@@ -1619,7 +1622,22 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
              status pills → Sort by → List / Grid. Embedded in Job Details:
              the AI Talent Match row as before. */
           /* Status is in More Filters when embedded, to make room here. */
-          afterFiltersActions={toolbarActions && !portaled ? <div className="tf-jobs-invite contents">{toolbarActions}</div> : toolbarActions}
+          /* Standalone: Customize Columns (icon) right after More Filters. */
+          afterFiltersActions={portaled ? toolbarActions : (
+            <>
+              <IconButton
+                label="Customize Columns"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowColumnModal(true)}
+                aria-haspopup="dialog"
+                className="!h-[38px] !w-[38px] !p-0 !flex-none"
+              >
+                <SlidersHorizontal className="w-4 h-4" aria-hidden />
+              </IconButton>
+              {toolbarActions && <div className="tf-jobs-invite contents">{toolbarActions}</div>}
+            </>
+          )}
           leadingActions={
             <>
               {portaled ? (
@@ -1676,16 +1694,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
               embedded in Job Details they are items in the Actions pill. */}
           {!portaled && (
             <div className="tf-jobs-actions-line contents">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowColumnModal(true)}
-              icon={<SlidersHorizontal className="w-4 h-4" />}
-              className="whitespace-nowrap !h-[38px] !text-sm"
-            >
-              <span className="hidden md:inline">Customize Columns</span>
-              <span className="md:hidden">Columns</span>
-            </Button>
+            {trackAction}
             <Button
               variant="primary"
               size="sm"

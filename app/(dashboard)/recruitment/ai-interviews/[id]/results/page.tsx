@@ -1,17 +1,21 @@
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AIInterviewResults, { type ResultsJobScopeEntry } from '@/components/ai-interview/AIInterviewResults';
-import { aiInterviewService, jdActionLockReason } from '@/lib/services/aiInterviewService';
+import { aiInterviewService, jdActionLockReason, isInterviewConfigArchived } from '@/lib/services/aiInterviewService';
 import { loadJobScope } from '@/lib/services/aiInterviewJobScope';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-import { UserPlus } from 'lucide-react';
+import { Radar, UserPlus } from 'lucide-react';
 
 import type { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
 import { Skeleton } from '@/components/ui/skeleton';
+
+// The invite status tracker the AI Interviews page's Track opens - loaded on first open.
+const AIInterviewTrackInvitesModal = dynamic(() => import('@/components/AIInterviewTrackInvitesModal'), { ssr: false });
 
 // Neutral-gray skeleton mirroring the AI Interview results page: breadcrumb,
 // header (JD ID badge + job title), the toolbar card, then the candidate-sessions
@@ -107,6 +111,8 @@ function AIInterviewResultsContent() {
   const [jdVersion, setJdVersion] = useState<number | undefined>(undefined);
   // Disabled or Archived job — either greys the Invite button, with its own reason.
   const [jobLockMessage, setJobLockMessage] = useState<string | null>(null);
+  const [configArchived, setConfigArchived] = useState(false);
+  const [showTrack, setShowTrack] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,6 +130,7 @@ function AIInterviewResultsContent() {
           setJdShortId(response.jd_short_id || '');
           setJdVersion(response.jd_version ?? undefined);
           setJobLockMessage(jdActionLockReason(response.jd_status));
+          setConfigArchived(isInterviewConfigArchived(response.status));
           // Failing that lookup still shows this interview's own results.
           if (jobScoped) setJobScope(await loadJobScope(response).catch(() => null));
         } else {
@@ -170,6 +177,23 @@ function AIInterviewResultsContent() {
     </Button>
   );
 
+  /* Track - the invite status tracker on what this page lists (this interview,
+     or every interview version of the job with `scope=job`), the same popup
+     the AI Interviews page's Track opens. */
+  const trackAction = (
+    <Button
+      variant="primary"
+      size="sm"
+      onClick={() => setShowTrack(true)}
+      aria-haspopup="dialog"
+      title="Track invite status"
+      className="whitespace-nowrap !h-[38px] !text-sm"
+      icon={<Radar className="w-4 h-4" />}
+    >
+      Track
+    </Button>
+  );
+
   const handleBack = () => {
     router.push(
       fromJobDetails && jdId
@@ -209,6 +233,7 @@ function AIInterviewResultsContent() {
   }
 
   return (
+    <>
     <AIInterviewResults
       configId={configId}
       configTitle={configTitle}
@@ -220,7 +245,42 @@ function AIInterviewResultsContent() {
       onBack={handleBack}
       breadcrumbItems={breadcrumbItems}
       toolbarActions={inviteAction}
+      trackAction={trackAction}
     />
+    {showTrack && (
+      <AIInterviewTrackInvitesModal
+        isOpen
+        onClose={() => setShowTrack(false)}
+        configId={configId}
+        jdTitle={jdTitle || configTitle}
+        jdShortId={jdShortId || undefined}
+        jobVersion={jdVersion}
+        hideVersionDetails={versionScoped}
+        hideJobVersionFilter={versionScoped}
+        scope={jobScope ?? undefined}
+        jdDisabled={!!jobLockMessage}
+        configArchived={configArchived}
+        onViewResult={(inv, rows) => {
+          const configOf = (r: { _config_id?: string; config_id?: string }) => r._config_id || r.config_id || configId;
+          try {
+            sessionStorage.setItem('aiInterviewResultNavList', JSON.stringify(rows.map((r) => ({ id: r.id, configId: configOf(r) }))));
+          } catch { /* ignore storage failures */ }
+          setShowTrack(false);
+          router.push(`/recruitment/ai-interviews/${configOf(inv)}/results/details?session_id=${inv.id}`);
+        }}
+        onInviteMore={inviteBlocked ? undefined : () => {
+          setShowTrack(false);
+          openInvite({
+            kind: 'interview',
+            job: { jdId, jdTitle: jdTitle || configTitle, jdCode: jdShortId || undefined, versionNumber: jdVersion },
+            preselect: false,
+            hideDuplicate: true,
+          });
+        }}
+        inviteMoreDeniedReason={inviteBlocked ?? undefined}
+      />
+    )}
+    </>
   );
 }
 
