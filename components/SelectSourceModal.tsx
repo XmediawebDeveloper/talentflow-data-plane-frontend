@@ -2179,6 +2179,7 @@ export default function SelectSourceModal({
       {showScoreReview && (
         <ApplyToJobModal
           mode="scoring"
+          showArchivedVersions
           resumes={selectedResumes.map(id => {
             const r = rowOf(id);
             return (r
