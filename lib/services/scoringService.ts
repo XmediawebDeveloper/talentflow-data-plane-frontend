@@ -738,6 +738,19 @@ export const scoringService = {
       console.error('Failed to log export activity:', error);
     }
   },
+
+  /** Email a scored candidate a message (same permission as Share). */
+  async messageCandidate(scoreId: string, subject: string, message: string): Promise<{ success: boolean; message: string }> {
+    try {
+      const response = await api.post<{ success: boolean; message: string }>(
+        `/scoring/scores/${scoreId}/message`,
+        { subject, message },
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
+    }
+  },
 };
 
 export default scoringService;

@@ -69,6 +69,7 @@ import { SelectAllMenu, SortByControl, PhoneSortMenu } from '@/components/ui/sel
 import { ScoredResumesIllustration } from '@/components/jobs/JobResultsIllustrations';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import MessageCandidateModal, { messageCandidateBlockedReason, type MessageCandidateTarget } from '@/components/MessageCandidateModal';
 import { IconButton } from '@/components/ui/icon-button';
 
 /* Action menu item styling — cloned from the Job Openings page's three-dot
@@ -896,6 +897,9 @@ export default function ScoredResumesTable({
      CandidateScoringDetailPage's Score Table tab shows, in a popup rather
      than navigating away. */
   const [scoreTableCandidate, setScoreTableCandidate] = useState<ScoredResume | null>(null);
+  /* Message — email the scored candidate. Same permission rule as Share (the
+     server checks whose resume it is). */
+  const [messageTarget, setMessageTarget] = useState<MessageCandidateTarget | null>(null);
   /* Scorecard side of the same dialog — the resume and the scorecard are the
      two files this page can send, so the eye beside each opens that one. */
   const [scorecardPreviewUrl, setScorecardPreviewUrl] = useState<string | null>(null);
@@ -2369,6 +2373,29 @@ Best regards`);
           <span className={MENU_ITEM_SCALE_CLASS}>Share via Email</span>
         </DropdownMenuItem>
     );
+    const messageBlockedReason = messageCandidateBlockedReason(canShareResume, resume.email);
+    const messageCandidate = (
+      <DropdownMenuItem
+        className={`${scoredResumesMenuItemClass} ${messageBlockedReason ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
+        aria-disabled={!!messageBlockedReason}
+        title={messageBlockedReason ?? undefined}
+        onSelect={(e) => {
+          if (messageBlockedReason) {
+            e.preventDefault();
+            return;
+          }
+          setMessageTarget({
+            scoreId: resume.id,
+            candidateName: resume.candidateName,
+            email: resume.email,
+            jobTitle: resume.jobTitle || jobTitle || undefined,
+          });
+        }}
+      >
+        <Mail className="w-4 h-4 text-menu-icon-share" />
+        <span className={MENU_ITEM_SCALE_CLASS}>Message</span>
+      </DropdownMenuItem>
+    );
     const downloadScorecard = (
       <DropdownMenuItem
         className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
@@ -2403,6 +2430,7 @@ Best regards`);
           {viewResults}
           {viewScoreTable}
           {shareViaEmail}
+          {messageCandidate}
           {withInvites && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -2420,6 +2448,7 @@ Best regards`);
         {viewScoreTable}
         {viewResume}
         {shareViaEmail}
+        {messageCandidate}
         {downloadScorecard}
       </>
     );
@@ -4460,6 +4489,8 @@ Best regards`);
           }}
         />
       )}
+
+      <MessageCandidateModal target={messageTarget} onClose={() => setMessageTarget(null)} />
 
       {/* Share Resume — the same dialog the resume table and the resume page
           open: the attachment with an eye to read it, then recipient, subject

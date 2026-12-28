@@ -45,6 +45,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { canDownloadSomeResumes, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/resumeDownload';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import MessageCandidateModal, { messageCandidateBlockedReason } from '@/components/MessageCandidateModal';
 import { IconButton } from '@/components/ui/icon-button';
 import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
@@ -309,6 +310,8 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   }, [breadcrumbBarEl]);
 
   const [showShareResumeModal, setShowShareResumeModal] = useState(false);
+  /* Message — email this candidate; same permission rule as Share. */
+  const [showMessageModal, setShowMessageModal] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
   const [shareMessage, setShareMessage] = useState('');
@@ -1741,6 +1744,28 @@ Best regards`);
                   <span className={flatHeaderActions ? undefined : 'hidden sm:inline'}>Share</span>
                 </button>
               )}
+
+              {(() => {
+                const messageBlocked = messageCandidateBlockedReason(canShareResume, fullResumeData.email);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => { if (messageBlocked) return; setShowMessageModal(true); }}
+                    aria-disabled={!!messageBlocked}
+                    aria-label="Message candidate"
+                    title={messageBlocked ?? 'Message candidate'}
+                    className={
+                      messageBlocked
+                        ? (flatHeaderActions ? CREATE_SEND_BUTTON_LOCKED_CLASS : HEADER_ACTION_BTN_LOCKED)
+                        : (flatHeaderActions ? CANDIDATE_ACTION_BUTTON_CLASS : HEADER_ACTION_BTN)
+                    }
+                  >
+                    <Mail className="w-4 h-4 flex-shrink-0" />
+                    {/* Icon-only on phones in this header, like Share / Invite. */}
+                    <span className={flatHeaderActions ? undefined : 'hidden sm:inline'}>Message</span>
+                  </button>
+                );
+              })()}
 
               {/* Always rendered rather than hidden when canInvite is false —
                   the trigger stays visible and non-clickable, with a tooltip
@@ -3177,6 +3202,16 @@ Best regards`);
         </div>
       </div>
           </>
+
+          <MessageCandidateModal
+            target={showMessageModal ? {
+              scoreId: resume.id,
+              candidateName: fullResumeData.candidateName,
+              email: fullResumeData.email,
+              jobTitle: jobTitle || undefined,
+            } : null}
+            onClose={() => setShowMessageModal(false)}
+          />
 
           {/* Share Resume — the same dialog the resume table and the resume
               page open. The eye reuses View Resume, whose preview sits at

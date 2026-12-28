@@ -8,7 +8,7 @@ import JobIdBadge, { JOB_HEADLINE_ROW, JOB_ID_BADGE_FIT } from '@/components/job
 import { WorkInProgressIcon, ResumeScoringIcon } from '@/components/icons/nav-icons';
 import { Cell, Pie, PieChart as RechartsPieChart } from 'recharts';
 import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
-import { Briefcase, Search, FileText, User, MapPin, Mail, Phone, CheckCircle, TrendingUp, Download, Clock, History, Eye, X, ArrowLeft, Send, MousePointer, PlayCircle, CheckCircle2, XCircle, Loader2, Square, CheckSquare, Building2, Calendar, Users, ChevronDown, FileDown, Video, MinusSquare, ChevronsUpDown, ChevronsDownUp, MoreVertical, Info, PieChart, RefreshCw, Layers, ClipboardList, MinusCircle, Plus } from 'lucide-react';
+import { Briefcase, Search, FileText, User, MapPin, Mail, Phone, CheckCircle, TrendingUp, Download, Clock, History, Eye, X, ArrowLeft, Send, MousePointer, PlayCircle, CheckCircle2, XCircle, Loader2, Square, CheckSquare, Building2, Calendar, Users, ChevronDown, FileDown, Video, MinusSquare, ChevronsUpDown, ChevronsDownUp, MoreVertical, Info, PieChart, RefreshCw, Layers, ClipboardList, MinusCircle, Plus, Coins } from 'lucide-react';
 import LoadErrorState from '@/components/ui/load-error-state';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useId, Fragment } from 'react';
 import { useDialogHeightLock } from '@/lib/hooks/useDialogHeightLock';
@@ -20,7 +20,7 @@ import ListPagination from './ListPagination';
 import KeepHeight from '@/components/ui/keep-height';
 import SelectSourceModal, { type SelectSourceUnitsPayload } from './SelectSourceModal';
 import { useScoringUnitsReturn, type ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
-import JobOpeningPickerList, { JobSelection } from './jobs/JobOpeningPickerList';
+import JobOpeningPickerList, { JobSelection, type JobPickerPageState } from './jobs/JobOpeningPickerList';
 import JobEligibilityNote from './jobs/JobEligibilityNote';
 import BulkScoringProgressModal, { ScoringProgressItem } from './BulkScoringProgressModal';
 import { normalizeMatchResult } from '@/lib/utils/matchStatus';
@@ -71,8 +71,8 @@ import { useListSearch } from '@/lib/hooks/useListSearch';
 import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { useJobInviteTargets, isInvitableAssessment } from '@/lib/hooks/useJobInviteTargets';
 import { useJobVersionLineage } from '@/lib/hooks/useJobVersionLineage';
-import type { JDLineageVersion } from '@/lib/services/jdService';
-import { lineageKey, resolveVersionHistoryRows, getDisplayStatus, getStatusConfig, mapJDStatus } from '@/lib/utils/jobOpeningDisplay';
+import { jdService, type JDLineageVersion } from '@/lib/services/jdService';
+import { lineageKey, mapJDToJob, resolveVersionHistoryRows, getDisplayStatus, getStatusConfig, mapJDStatus } from '@/lib/utils/jobOpeningDisplay';
 import type { Job as LineageJob } from '@/lib/types/types';
 import {
   DropdownMenu,
@@ -533,6 +533,9 @@ interface ResumeScoringPageProps {
   initialShowProgress?: boolean;
   initialNewScoring?: boolean;
   batchProgress?: BatchProgress | null;
+  /** Bumped each time a run is opened from the URL (`?batch_id=`, e.g. a bell
+   *  notification): the popup opens again even for a job already shown. */
+  batchOpenRequest?: number;
 }
 
 export default function ResumeScoringPage({
@@ -561,7 +564,8 @@ export default function ResumeScoringPage({
   initialScoreId,
   initialShowProgress = false,
   initialNewScoring = false,
-  batchProgress = null
+  batchProgress = null,
+  batchOpenRequest = 0
 }: ResumeScoringPageProps) {
   const router = useRouter();
   /* Every per-JD score fetch goes through this wrapper, which records the JD
@@ -783,6 +787,10 @@ export default function ResumeScoringPage({
   // (search, job cards, Version History) the Apply to Job popup uses,
   // rendered statically on the page instead of behind a popup.
   const [pickerSelection, setPickerSelection] = useState<JobSelection>(null);
+  /* The job list's page, rows per page and search (reported by the list),
+     and a job picked before a refresh that is still being re-picked. */
+  const [pickerPageState, setPickerPageState] = useState<JobPickerPageState | null>(null);
+  const [pickerRestoreJobId, setPickerRestoreJobId] = useState<string | null>(null);
   /**
    * The picked job's own record, mapped into this page's local `Job` shape,
    * for when it ISN'T already a row in `jobs` (this page's list is one row
@@ -1314,6 +1322,11 @@ export default function ResumeScoringPage({
         window.history.replaceState(window.history.state, '', url.pathname + url.search);
       }
     }
+    // Left Score Resumes: its job list's page, search and pick are not kept.
+    if (previous === 'new' && viewMode !== 'new') {
+      setPickerPageState(null);
+      setPickerRestoreJobId(null);
+    }
     // Left for a job / candidate view: `mode=new` must not outlive the view it names.
     if (previous === 'new' && viewMode !== 'new' && viewMode !== 'history' && typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -1733,6 +1746,17 @@ export default function ResumeScoringPage({
      Nothing published → ticks back, no invite. (New round trips start in
      the invite popup itself, which offers Create.) */
   const peopleIn = (rows: any[]) => new Set(rows.map(r => String(r.email || r.resumeId || r.id).toLowerCase())).size;
+  /* Whether the job has something to invite to: a published AI Assessment /
+     a live AI Interview. null when the check itself failed. */
+  const isInviteTargetLive = async (kind: 'assessment' | 'interview', jdId: string): Promise<boolean | null> => {
+    try {
+      return kind === 'assessment'
+        ? ((await assessmentService.list({ jd_id: jdId, page_size: 100 }))?.items || []).some(isInvitableAssessment)
+        : !!(await aiInterviewService.findLiveConfigForJd(jdId));
+    } catch {
+      return null;
+    }
+  };
   /* The progress popup's View (and a click on a settled row): that
      candidate's scoring result for THIS job, opened in place — the same
      candidate view the job rows open — instead of the resume in a new tab.
@@ -1833,14 +1857,7 @@ export default function ResumeScoringPage({
     const what = h.kind === 'assessment' ? 'AI Assessment' : 'AI Interview';
     const jobName = h.jdCode || h.jdTitle;
     (async () => {
-      let live = false;
-      try {
-        live = h.kind === 'assessment'
-          ? ((await assessmentService.list({ jd_id: h.jdId, page_size: 100 }))?.items || []).some(isInvitableAssessment)
-          : !!(await aiInterviewService.findLiveConfigForJd(h.jdId));
-      } catch {
-        live = false;
-      }
+      const live = await isInviteTargetLive(h.kind, h.jdId);
       if (!live) {
         toast.info(`No ${what} was published for ${jobName} yet — your selection is kept.`);
         return;
@@ -2337,10 +2354,19 @@ export default function ResumeScoringPage({
 
   // Track jobs that modal has already been shown for - prevents reopening after user closes
   const shownJobsRef = useRef<Set<string>>(new Set());
+  // The last `batchOpenRequest` handled: a new one reopens the popup for its job.
+  const handledOpenRequestRef = useRef(0);
 
   // Handle batch progress from Celery async scoring - show progress modal
   useEffect(() => {
     if (!batchProgress) return;
+
+    // Opened again from the URL (a bell notification): show this job's run anew.
+    if (batchOpenRequest !== handledOpenRequestRef.current) {
+      handledOpenRequestRef.current = batchOpenRequest;
+      completedJobsRef.current.delete(batchProgress.jobId);
+      shownJobsRef.current.delete(batchProgress.jobId);
+    }
 
     // Skip update if this job was already marked as complete
     if (completedJobsRef.current.has(batchProgress.jobId)) {
@@ -2492,7 +2518,7 @@ export default function ResumeScoringPage({
           });
       }, 2000);
     }
-  }, [batchProgress, onRefreshHistory, router]);
+  }, [batchProgress, batchOpenRequest, onRefreshHistory, router]);
 
   // Split resumes - myResumes are all user-uploaded resumes, databaseResumes are all resumes
   // Include locally uploaded resumes (from the modal) to keep them visible without page refresh
@@ -2673,6 +2699,7 @@ export default function ResumeScoringPage({
    */
   const handleJobPicked = (next: JobSelection) => {
     setPickerSelection(next);
+    setPickerRestoreJobId(null);
     if (!next) {
       setSelectedJob('');
       setExtraJobRecord(null);
@@ -2701,6 +2728,41 @@ export default function ResumeScoringPage({
     setSelectedResumes([]);
     setShowResults(false);
   };
+
+  /* Score Resumes after a refresh (`?mode=new`): the job list opens on the
+     same page and search, with the same job picked — Select Resumes is not
+     opened. Saved only while the view is open; leaving it clears the entry. */
+  useListStatePersistence<{ jobId?: string | null; list?: JobPickerPageState }>(
+    'resume-scoring-picker',
+    viewMode === 'new'
+      ? { jobId: pickerSelection?.job.id ?? pickerRestoreJobId, list: pickerPageState ?? undefined }
+      : {},
+    (s) => {
+      // A JD-first landing (`mode=new&jd_id`) picks its own job.
+      if (!initialNewScoring || initialJdId) return;
+      if (typeof s.jobId === 'string') setPickerRestoreJobId(s.jobId);
+      const l = s.list;
+      if (l && typeof l.query === 'string' && typeof l.page === 'number' && typeof l.itemsPerPage === 'number') {
+        setPickerPageState({ query: l.query, page: l.page, itemsPerPage: l.itemsPerPage });
+      }
+    },
+  );
+  /* Re-pick the saved job from its own record, so it does not matter which
+     page of the list it is on. Only a Published version can still be picked. */
+  useEffect(() => {
+    if (!pickerRestoreJobId || viewMode !== 'new') return;
+    let cancelled = false;
+    jdService.get(pickerRestoreJobId)
+      .then((jd) => {
+        if (cancelled) return;
+        const job = mapJDToJob(jd);
+        if (job.status === 'Published') handleJobPicked({ job, lineage: lineageKey(job) });
+        else setPickerRestoreJobId(null);
+      })
+      .catch(() => { if (!cancelled) setPickerRestoreJobId(null); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pickerRestoreJobId, viewMode]);
 
   const convertToScoredResumesFormat = (scoredData: ScoredResumeData) => {
     return scoredData.scoredResumes.map((resume, index) => {
@@ -4171,6 +4233,45 @@ export default function ResumeScoringPage({
            segmented row; from sm unchanged. */
         /* lg: `contents`, so the pills and View by flow on Select All's line
            instead of wrapping as one block and leaving Select All alone. */
+        /* "View by" once, then a sliding tile toggle: two equal halves on
+           one track, and a white tile that slides under the active one. Also
+           shown on its own above either view's empty state when nothing is
+           scored yet, so both views stay reachable. */
+        const viewByToggle = (
+        <div className="tf-jobs-method flex w-full sm:w-auto items-center gap-2">
+          <span className="tf-label whitespace-nowrap">View by</span>
+          <div
+            role="radiogroup"
+            aria-label="View by"
+            className="relative grid grid-cols-2 flex-1 sm:flex-none h-9 p-1 rounded-lg bg-brand-blue/5 ring-1 ring-brand-blue/10"
+          >
+            <span
+              aria-hidden
+              className={`absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-white dark:bg-slate-800 shadow-sm shadow-brand-blue/15 ring-1 ring-brand-blue/10 transition-transform duration-300 ease-out motion-reduce:transition-none ${
+                viewTileRight ? 'translate-x-full' : 'translate-x-0'
+              }`}
+            />
+            {([
+              { id: 'jobs', label: 'Job', icon: Briefcase, active: !isGlobalView, open: () => openScoringListView(false, 'candidates', { scroll: false }) },
+              { id: 'candidates', label: 'Candidates', icon: Users, active: isGlobalView, open: () => openScoringListView(true, 'candidates', { scroll: false }) },
+            ]).map(view => (
+              <button
+                key={view.id}
+                type="button"
+                role="radio"
+                aria-checked={view.active}
+                onClick={view.open}
+                className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-300 ${
+                  view.active ? 'text-brand-blue' : 'text-gray-600 dark:text-slate-400 hover:text-brand-blue'
+                }`}
+              >
+                <view.icon className="hidden sm:block w-4 h-4" />
+                {view.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        );
         const viewPills = (
         <div className="tf-jobs-contents flex items-center gap-2 flex-wrap lg:contents">
           <div role="group" aria-label="Filter by match" className="tf-jobs-status-tabs flex items-center gap-2 flex-wrap">
@@ -4196,41 +4297,7 @@ export default function ResumeScoringPage({
 
           <span aria-hidden className="hidden sm:block lg:max-2xl:hidden h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
 
-          {/* "View by" once, then a sliding tile toggle: two equal halves on
-              one track, and a white tile that slides under the active one. */}
-          <div className="tf-jobs-method flex w-full sm:w-auto items-center gap-2">
-            <span className="tf-label whitespace-nowrap">View by</span>
-            <div
-              role="radiogroup"
-              aria-label="View by"
-              className="relative grid grid-cols-2 flex-1 sm:flex-none h-9 p-1 rounded-lg bg-brand-blue/5 ring-1 ring-brand-blue/10"
-            >
-              <span
-                aria-hidden
-                className={`absolute top-1 bottom-1 left-1 w-[calc(50%-0.25rem)] rounded-md bg-white dark:bg-slate-800 shadow-sm shadow-brand-blue/15 ring-1 ring-brand-blue/10 transition-transform duration-300 ease-out motion-reduce:transition-none ${
-                  viewTileRight ? 'translate-x-full' : 'translate-x-0'
-                }`}
-              />
-              {([
-                { id: 'jobs', label: 'Job', icon: Briefcase, active: !isGlobalView, open: () => openScoringListView(false, 'candidates', { scroll: false }) },
-                { id: 'candidates', label: 'Candidates', icon: Users, active: isGlobalView, open: () => openScoringListView(true, 'candidates', { scroll: false }) },
-              ]).map(view => (
-                <button
-                  key={view.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={view.active}
-                  onClick={view.open}
-                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-md text-sm font-medium whitespace-nowrap transition-colors duration-300 ${
-                    view.active ? 'text-brand-blue' : 'text-gray-600 dark:text-slate-400 hover:text-brand-blue'
-                  }`}
-                >
-                  <view.icon className="hidden sm:block w-4 h-4" />
-                  {view.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          {viewByToggle}
         </div>
         );
 
@@ -4253,7 +4320,9 @@ export default function ResumeScoringPage({
               <LoadErrorState what="scored candidates" onRetry={() => { void fetchGlobalScoredResumes(); }} className="tf-card" />
             ) : globalScoredResumes.length === 0 ? (
               /* Nothing scored yet (unfiltered): no toolbar or verdict pills —
-                 only the empty state and its action, as View by Job. */
+                 only View by and the empty state with its action, as View by Job. */
+              <>
+              <div className="mb-3 flex">{viewByToggle}</div>
               <div className="tf-card">
                 <EmptyState
                   icon={ClipboardList}
@@ -4272,6 +4341,7 @@ export default function ResumeScoringPage({
                   }}
                 />
               </div>
+              </>
             ) : (
               <ScoredResumesTable
                 resumes={globalScoredResumesWithVersion}
@@ -4824,14 +4894,35 @@ export default function ResumeScoringPage({
                       /* THE invite popup with the ticked jobs' candidates:
                          for the one ticked job (its latest version — the one
                          the row shows), or with several on the popup's own
-                         picker. It offers Create when the job has none yet. */
-                      const openJobBulkInvite = (kind: 'assessment' | 'interview') => openInvite({
-                        kind,
-                        job: singleSelectedJob ? inviteJobOf(singleSelectedJob) : undefined,
-                        candidates: scoreRowsToInvitees(jobViewExportRows),
-                        openOn: 'score-resume',
-                        onSent: () => clearJobSelection(),
-                      });
+                         picker. It offers Create when the job has none yet.
+                         For one job, a toast says whether it has a published
+                         one to invite to - checked first (at most 1.5s) so the
+                         toast and the popup arrive together; the ticks stay
+                         until invites go out. */
+                      const openJobBulkInvite = async (kind: 'assessment' | 'interview') => {
+                        const job = singleSelectedJob ? inviteJobOf(singleSelectedJob) : undefined;
+                        const candidates = scoreRowsToInvitees(jobViewExportRows);
+                        const people = peopleIn(jobViewExportRows);
+                        const live = job
+                          ? await Promise.race([
+                            isInviteTargetLive(kind, job.jdId),
+                            new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+                          ])
+                          : null;
+                        if (job && live !== null) {
+                          const what = kind === 'assessment' ? 'AI Assessment' : 'AI Interview';
+                          const jobName = job.jdCode || job.jdTitle;
+                          if (live) toast.success(`${what} is live for ${jobName} — now invite your ${people} candidate${people === 1 ? '' : 's'}.`);
+                          else toast.info(`No ${what} was published for ${jobName} yet — your selection is kept.`);
+                        }
+                        openInvite({
+                          kind,
+                          job,
+                          candidates,
+                          openOn: 'score-resume',
+                          onSent: () => clearJobSelection(),
+                        });
+                      };
                       return (
                         <>
                           {renderInviteTargetItems({
@@ -4846,7 +4937,7 @@ export default function ResumeScoringPage({
                                 e.preventDefault();
                                 return;
                               }
-                              if (guard()) openJobBulkInvite('assessment');
+                              if (guard()) void openJobBulkInvite('assessment');
                             },
                           })}
                           {renderInviteTargetItems({
@@ -4861,7 +4952,7 @@ export default function ResumeScoringPage({
                                 e.preventDefault();
                                 return;
                               }
-                              if (guard()) openJobBulkInvite('interview');
+                              if (guard()) void openJobBulkInvite('interview');
                             },
                           })}
                         </>
@@ -5838,6 +5929,8 @@ export default function ResumeScoringPage({
         ) : historyError && onRetryHistory ? (
           <LoadErrorState what="your scoring history" error={historyError} onRetry={onRetryHistory} retrying={historyLoading} className="tf-card" />
         ) : !historyHasAny ? (
+          <>
+          <div className="mb-3 flex">{viewByToggle}</div>
           <div className="tf-card">
             <EmptyState
               icon={ClipboardList}
@@ -5856,6 +5949,7 @@ export default function ResumeScoringPage({
               }}
             />
           </div>
+          </>
         ) : (
           <div className="tf-card">
             <EmptyState
@@ -6705,7 +6799,9 @@ export default function ResumeScoringPage({
           /* Units left, as on the scoring list's header — the badge at its own
              width, Create New Job taking the rest of the line on phones. */
           <div className="flex w-full items-center gap-2 flex-nowrap sm:w-auto sm:justify-end [&>[role=status]]:flex-shrink-0">
-          {rsState !== null && (
+          {/* Never a gap: "Checking units…" while the quota loads, and a
+              dash when it has loaded without a Resume Scoring balance. */}
+          {rsState !== null || !rsQuota.loaded ? (
             <UnitsBadge
               module="Resume Scoring"
               available={rsQuota.availableUnits}
@@ -6713,6 +6809,16 @@ export default function ResumeScoringPage({
               unlimited={rsQuota.isUnlimited}
               className={UNITS_BADGE_AS_BUTTON}
             />
+          ) : (
+            <span
+              role="status"
+              title="Resume Scoring units: balance not available"
+              aria-label="Resume Scoring units: balance not available"
+              className={`inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gray-100 px-2.5 text-xs font-semibold text-gray-500 ring-1 ring-gray-200 ${UNITS_BADGE_AS_BUTTON}`}
+            >
+              <Coins className="h-3.5 w-3.5" aria-hidden />
+              <span aria-hidden>—</span>
+            </span>
           )}
           <Button
             variant="primary"
@@ -6770,6 +6876,8 @@ export default function ResumeScoringPage({
           layout="page"
           selection={pickerSelection}
           onSelectionChange={handleJobPicked}
+          initialPageState={pickerPageState ?? undefined}
+          onPageStateChange={setPickerPageState}
           onProceed={() => {
             if (scoringBlockedReason) {
               toast.error(scoringBlockedReason);

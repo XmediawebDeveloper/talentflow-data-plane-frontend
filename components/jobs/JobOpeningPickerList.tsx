@@ -54,6 +54,9 @@ const cachedJobsForSession = (): Job[] | null => {
 
 export type JobSelection = { job: Job; lineage: string } | null;
 
+/** The list's page, rows per page and search, as a host saves and restores them. */
+export type JobPickerPageState = { query: string; page: number; itemsPerPage: number };
+
 export interface JobOpeningPickerListProps {
   /**
    * Jobs the host already had. Shown immediately so the list isn't empty on
@@ -170,6 +173,11 @@ export interface JobOpeningPickerListProps {
    *  toolbar line — for a full page (Resume Scoring's Score Resumes). The
    *  default keeps the stacked search-then-heading layout used in popups. */
   layout?: 'default' | 'page';
+  /** Page, rows per page and search to open on (Resume Scoring, after a
+   *  refresh). Read on mount only. */
+  initialPageState?: JobPickerPageState;
+  /** Called with the page, rows per page and search whenever they change. */
+  onPageStateChange?: (state: JobPickerPageState) => void;
 }
 
 /**
@@ -202,8 +210,15 @@ export default function JobOpeningPickerList({
   reloadSignal,
   reloadJobIds,
   layout = 'default',
+  initialPageState,
+  onPageStateChange,
 }: JobOpeningPickerListProps) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialPageState?.query ?? '');
+  /* The list's page, held with its search (see Pagination below). */
+  const [pageState, setPageState] = useState(() => ({
+    query: (initialPageState?.query ?? '').trim().toLowerCase(),
+    page: initialPageState?.page ?? 1,
+  }));
 
   /* Version history — the same hook and endpoints behind the Job Openings
      page's own "View Versions", so the history opened from this list is the
@@ -237,8 +252,12 @@ export default function JobOpeningPickerList({
      AFTER the collapse, in `getPublishedJobs`, on the full list. */
   const [fetchedJobs, setFetchedJobs] = useState<Job[] | null>(() => cachedJobsForSession());
   const [loadingJobs, setLoadingJobs] = useState(true);
-  /* Back from Create New Job (`?created=<id>`): outline the new job's card. */
-  const createdJobId = useCreatedJobHighlight(!loadingJobs);
+  /* Back from Create New Job (`?created=<id>`): outline the new job's card,
+     and drop a restored page or search — the new job is on page one. */
+  const createdJobId = useCreatedJobHighlight(!loadingJobs, () => {
+    setSearchQuery('');
+    setPageState({ query: '', page: 1 });
+  });
   const [jobsError, setJobsError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const lastReloadSignal = useRef(reloadSignal);
@@ -470,10 +489,14 @@ export default function JobOpeningPickerList({
      is stored WITH the search it belongs to, so a new query starts back at page
      one by comparison rather than by an effect that resets it a render later
      (which would flash one page of the wrong rows). */
-  const [pageState, setPageState] = useState({ query: '', page: 1 });
-  const [itemsPerPage, setItemsPerPage] = useState(DEFAULT_ITEMS_PER_PAGE);
+  const [itemsPerPage, setItemsPerPage] = useState(initialPageState?.itemsPerPage ?? DEFAULT_ITEMS_PER_PAGE);
   const currentPage = pageState.query === jobSearch ? pageState.page : 1;
   const setCurrentPage = (page: number) => setPageState({ query: jobSearch, page });
+  /* The requested page, not the clamped one below: while the list is still
+     loading it is short, and the clamp would overwrite a restored page. */
+  useEffect(() => {
+    onPageStateChange?.({ query: searchQuery, page: currentPage, itemsPerPage });
+  }, [searchQuery, currentPage, itemsPerPage, onPageStateChange]);
 
   const totalPages = Math.max(1, Math.ceil(sortedJobs.length / itemsPerPage));
   // A shrinking result set (a new search, a narrower list) can leave the

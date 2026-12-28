@@ -27,6 +27,7 @@ import ApplyToJobModal from './ApplyToJobModal';
 import type { ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import type { Job as SharedJob, Resume as SharedResume } from '@/lib/types/types';
 import { convertApiResumeToRow, convertApiFolderToTree } from '@/lib/utils/resumeMappers';
+import { getDisplaySkills } from '@/lib/utils/resumeSkills';
 import { scoringService, normalizeScoringStatus, type BatchScoringStatus } from '@/lib/services/scoringService';
 import { formatOverallScore } from '@/lib/utils/matchStatus';
 import { dispatchUnitsConsumed } from '@/lib/services/api';
@@ -475,6 +476,10 @@ export default function SelectSourceModal({
     }
   };
 
+  /* Parsed skill lists can hold objects ({ name }) as well as strings. */
+  const skillName = (skill: unknown): string =>
+    typeof skill === 'string' ? skill : String((skill as { name?: unknown } | null)?.name ?? '');
+
   const getFilteredResumes = () => {
     let filtered = resumes;
 
@@ -490,11 +495,21 @@ export default function SelectSourceModal({
 
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
+      /* "98765 43210" should find "+91 9876543210": compare digits only when
+         the search looks like a phone number. */
+      const termDigits = /^[\d\s+\-().]+$/.test(term) ? term.replace(/\D/g, '') : '';
       filtered = filtered.filter(resume =>
         (resume.candidate_name || '').toLowerCase().includes(term) ||
         (resume.email || '').toLowerCase().includes(term) ||
         (resume.current_title || '').toLowerCase().includes(term) ||
-        (resume.skills || []).some(skill => skill.toLowerCase().includes(term))
+        (resume.candidate_cid || '').toLowerCase().includes(term) ||
+        (resume.phone || '').toLowerCase().includes(term) ||
+        (termDigits !== '' && (resume.phone || '').replace(/\D/g, '').includes(termDigits)) ||
+        getDisplaySkills({
+          skills: resume.skills,
+          technicalSkills: resume.technical_skills,
+          softSkills: resume.soft_skills,
+        }).some(skill => skillName(skill).toLowerCase().includes(term))
       );
     }
 
@@ -1804,7 +1819,7 @@ export default function SelectSourceModal({
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search by name, email, skills..."
+                    placeholder="Search name, CID, email, phone, skills..."
                     className="w-full h-9 pl-9 pr-4 border border-gray-300 dark:border-slate-700 rounded-lg text-sm bg-gray-50 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-800 placeholder:text-gray-500 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-transparent transition-colors"
                   />
                 </div>
