@@ -5174,6 +5174,7 @@ export default function JobDetailView({ job, onBack, onEdit, editDisabled = fals
       {aiMatchScoreReview && (
         <ApplyToJobModal
           mode="scoring"
+          showArchivedVersions
           resumes={aiMatchScoreReview
             .filter((c) => !!c.resumeId)
             .map((c) => ({

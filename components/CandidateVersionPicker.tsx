@@ -26,6 +26,8 @@ interface CandidateVersionPickerProps {
   /** The version going forward; absent until the list loads (then the latest). */
   choice?: VersionChoice;
   onChoose: (choice: VersionChoice) => void;
+  /** Opt-in: archived versions listed too, greyed out — preview only. */
+  showArchivedVersions?: boolean;
 }
 
 /**
@@ -35,8 +37,9 @@ interface CandidateVersionPickerProps {
  * (SelectedCandidatesPanel shows one row per candidate and tucks the versions
  * behind an eye; this is its single-candidate, versions-up-front sibling.)
  */
-export default function CandidateVersionPicker({ resume, choice, onChoose }: CandidateVersionPickerProps) {
+export default function CandidateVersionPicker({ resume, choice, onChoose, showArchivedVersions = false }: CandidateVersionPickerProps) {
   const [versions, setVersions] = useState<ResumeVersionRow[] | null>(null);
+  const [archived, setArchived] = useState<ResumeVersionRow[]>([]);
   const [failed, setFailed] = useState(false);
   const [preview, setPreview] = useState<ResumeVersionRow | null>(null);
 
@@ -54,9 +57,13 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
         // Newest first; a record without a number keeps its API order.
         const sorted = [...list].sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
         const rows = sorted.length ? sorted : [{ id: resume.id, version: 1 }];
+        const archivedRows = showArchivedVersions
+          ? all.filter(v => !list.includes(v)).sort((a, b) => (b.version ?? 0) - (a.version ?? 0))
+          : [];
         setVersions(rows);
+        setArchived(archivedRows);
         // The latest goes forward unless the user picks another.
-        if (!choice) onChoose({ id: rows[0].id, number: rows[0].version ?? rows.length, total: rows.length });
+        if (!choice) onChoose({ id: rows[0].id, number: rows[0].version ?? rows.length, total: rows.length + archivedRows.length });
       })
       .catch(() => {
         if (cancelled) return;
@@ -69,7 +76,8 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
   }, [resume.id]);
 
   const name = resume.name || 'Candidate';
-  const total = versions?.length ?? 0;
+  const activeCount = versions?.length ?? 0;
+  const total = activeCount + archived.length;
 
   return (
     <div className="mb-4 sm:mb-5">
@@ -84,7 +92,7 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
           <div className="min-w-0 flex-1">
             <p className="tf-row-name truncate">{name}</p>
             <p className="tf-meta">
-              {versions ? `${total} resume version${total === 1 ? '' : 's'} · latest selected by default` : 'Loading versions…'}
+              {versions ? `${total} resume version${total === 1 ? '' : 's'}${archived.length ? ` (${archived.length} archived)` : ''} · latest selected by default` : 'Loading versions…'}
             </p>
           </div>
         </div>
@@ -106,7 +114,7 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
         ) : (
           <div role="radiogroup" aria-label={`${name}'s resume versions`} className="max-h-60 overflow-y-auto divide-y divide-gray-100 dark:divide-slate-800">
             {versions.map((version, index) => {
-              const number = version.version ?? total - index;
+              const number = version.version ?? activeCount - index;
               const isLatest = index === 0;
               const checked = (choice?.id ?? versions[0].id) === version.id;
               return (
@@ -149,6 +157,53 @@ export default function CandidateVersionPicker({ resume, choice, onChoose }: Can
                     <Eye className="w-4 h-4" />
                   </IconButton>
                 </label>
+              );
+            })}
+            {archived.map((version) => {
+              const label = version.version ? `Version ${version.version}` : 'Archived version';
+              return (
+                <div
+                  key={version.id}
+                  title="This version is archived — unarchive it first to use it"
+                  className="flex items-center gap-3 px-3 py-2.5 bg-gray-50 dark:bg-slate-800 cursor-not-allowed"
+                >
+                  <div aria-disabled="true" className="flex items-center gap-3 min-w-0 flex-1 opacity-60">
+                    <input
+                      type="radio"
+                      checked={false}
+                      disabled
+                      readOnly
+                      className="tf-radio cursor-not-allowed"
+                      aria-label={`${label} (archived)`}
+                    />
+                    {version.version && (
+                      <span className="inline-flex items-center rounded-md bg-gray-200 px-2 py-0.5 text-xs font-semibold text-gray-600 tabular-nums flex-shrink-0">
+                        v{version.version}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText className="w-3.5 h-3.5 text-gray-500 dark:text-slate-500 flex-shrink-0" />
+                        <span className="tf-body truncate">{version.file_name || label}</span>
+                        <span className="tf-badge bg-gray-200 text-2xs text-gray-600 flex-shrink-0">Archived</span>
+                      </div>
+                      {(version.created_at || version.uploaded_by_name) && (
+                        <p className="tf-micro-hint mt-0.5 truncate">
+                          {version.created_at && `Uploaded ${formatISTDate(version.created_at)}`}
+                          {version.uploaded_by_name && ` · by ${version.uploaded_by_name}`}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {/* Reading an archived version is fine; using it isn't. */}
+                  <IconButton bare label={`Preview ${label.toLowerCase()}`}
+                    type="button"
+                    onClick={() => setPreview(version)}
+                    className="flex-shrink-0 p-1.5 rounded-lg text-gray-500 dark:text-slate-500 hover:text-brand-blue hover:bg-brand-blue/10 transition-colors"
+                  >
+                    <Eye className="w-4 h-4" />
+                  </IconButton>
+                </div>
               );
             })}
           </div>

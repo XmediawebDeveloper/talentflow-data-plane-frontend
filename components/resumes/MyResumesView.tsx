@@ -4391,6 +4391,8 @@ export default function MyResumesView({ header }: { header?: (titleRow: ReactNod
           mode="scoring"
           /* Score Resume: the All Jobs list - Archived / Disabled shown, not pickable. */
           excludeDraftsOnly
+          /* The eye lists every resume version; archived ones greyed out, not pickable. */
+          showArchivedVersions
           onClose={() => {
             setIsApplyToJobModalOpen(false);
             setUploadedResumeToScore(null);
