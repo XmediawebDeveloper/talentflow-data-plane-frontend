@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Plus, Users, Crown, Check, ArrowLeft, ArrowRight, Pencil } from 'lucide-react';
+import { Plus, UsersRound, Crown, Check, ArrowLeft, ArrowRight, Pencil } from 'lucide-react';
 import AppModal, { AppModalAction } from '@/components/ui/app-modal';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
 import { ApiUser } from '@/lib/services/userService';
@@ -271,7 +271,7 @@ export default function TeamFormModal({
         // Phones: full-screen sheet with the buttons pinned at the bottom.
         mobileSheet
         zIndexClass="z-50"
-        icon={<Users />}
+        icon={<UsersRound />}
         title={isEdit ? 'Edit Team' : 'Create New Team'}
         subtitle={`Step ${step} of 2 · ${STEPS[step - 1].label}`}
         actions={actions}
@@ -350,7 +350,7 @@ export default function TeamFormModal({
                     initials ? 'bg-brand-blue text-white' : 'bg-gray-100 text-gray-500 dark:bg-slate-800 dark:text-slate-500'
                   }`}
                 >
-                  {initials || <Users className="h-4 w-4" />}
+                  {initials || <UsersRound className="h-4 w-4" />}
                 </span>
                 <input
                   id="team-name"
@@ -431,7 +431,7 @@ export default function TeamFormModal({
             {/* The team being built, with a quick way back to its profile. */}
             <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50/70 px-3 py-2.5 dark:border-slate-700/60 dark:bg-slate-800/40">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-blue text-xs font-bold tracking-wide text-white">
-                {initials || <Users className="h-4 w-4" />}
+                {initials || <UsersRound className="h-4 w-4" />}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-gray-900 dark:text-slate-50">{trimmedName}</p>

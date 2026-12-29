@@ -6,6 +6,7 @@ import api, { handleApiError, dispatchUnitsConsumed } from './api';
 import { ensureUnitsAvailable, unitRefusalError } from './unitGuard';
 import type { JDLineageVersion } from './jdService';
 import type { unitPoolService } from './unitPoolService';
+import type { ScoringSource } from '@/lib/utils/scoringSource';
 
 /**
  * Normalizes a scoring batch/item status string from the backend into one of
@@ -132,6 +133,9 @@ export interface ScoringResponse {
   error_reason?: string;
   // Source of the scoring (manual upload, AI match, bulk, etc.)
   source?: string;
+  // Where the score was started from (RS_078) — see lib/utils/scoringSource.ts.
+  // Null on scores made before it was recorded.
+  scoring_source?: ScoringSource | string | null;
   version?: number;
   score_breakdown?: ScoringBreakdownItem[];
   criteria_scores?: Record<string, { score: number; eligible: boolean; reasoning: string }>;
@@ -197,6 +201,31 @@ export interface BulkScoringPrecheck {
   validateUnits?: boolean;
 }
 
+/** An earlier score of the same candidate for some version of the job. */
+export interface RescoreEarlierScore {
+  /** Null while the run is still queued / scoring (`in_progress`). */
+  score_id: string | null;
+  resume_id: string;
+  resume_version?: number | null;
+  jd_id: string;
+  jd_version?: number | null;
+  overall_rating_10?: number | null;
+  match_status: string | null;
+  /** A run for it is still queued / scoring - no score yet. */
+  in_progress?: boolean;
+  scored_by_name?: string | null;
+  scored_at: string | null;
+}
+
+/** POST /scoring/check-existing's re-score review (exact repeats are in
+ *  existing_scores and are skipped; these ask the recruiter). */
+export interface RescoreReviewData {
+  /** A resume to score whose candidate already has a score for this job (any version). */
+  prior_scores: Array<{ resume_id: string; candidate_name: string; resume_version?: number | null; earlier: RescoreEarlierScore[] }>;
+  /** Several resumes of one candidate chosen in this run, newest version first. */
+  same_candidate_groups: Array<{ candidate_id: string; candidate_name: string; resumes: Array<{ resume_id: string; resume_version?: number | null }> }>;
+}
+
 export interface BatchScoringItem {
   resume_id: string;
   candidate_name?: string;
@@ -209,6 +238,12 @@ export interface BatchScoringItem {
   overall_rating_10?: number;
   match_status?: string;
   error_message?: string;
+  /** Who scored it (completed items only). */
+  scored_by?: { user_id: string; name?: string | null } | null;
+  /** Where the resume came from, worked out by the server for this run. */
+  source?: 'my_resumes' | 'shared_database' | 'ai_talent_match' | null;
+  /** When this resume's score was saved (completed items only). */
+  scored_at?: string | null;
 }
 
 export interface BatchScoringStatus {
@@ -225,6 +260,8 @@ export interface BatchScoringStatus {
   cancelled?: number;
   /** This user may cancel / retry it (who started it, or the admin). */
   can_manage?: boolean;
+  /** Who started the run. */
+  started_by?: { user_id: string; name?: string | null } | null;
   created_at?: string;
   started_at?: string;
   completed_at?: string;
@@ -403,7 +440,7 @@ export const scoringService = {
       scored_at: string | null;
     }>;
     new_count: number;
-  }> {
+  } & Partial<RescoreReviewData>> {
     try {
       const response = await api.post('/scoring/check-existing', {
         jd_id: jdId,
@@ -419,11 +456,12 @@ export const scoringService = {
    * Score single resume
    * Consumes 1 Resume Scoring Unit
    */
-  async scoreResume(jdId: string, resumeId: string): Promise<ScoringResponse> {
+  async scoreResume(jdId: string, resumeId: string, scoringSource?: ScoringSource): Promise<ScoringResponse> {
     try {
       const response = await api.post<ScoringResponse>('/scoring/score', {
         jd_id: jdId,
         resume_id: resumeId,
+        ...(scoringSource ? { scoring_source: scoringSource } : {}),
       });
       if (response.data.unit_consumed) {
         dispatchUnitsConsumed();
@@ -602,7 +640,7 @@ export const scoringService = {
    * Start async bulk scoring via Celery
    * Returns a batch_id to poll for status
    */
-  async startBulkScoringAsync(jdId: string, resumeIds: string[], precheck?: BulkScoringPrecheck): Promise<AsyncBulkScoringResponse> {
+  async startBulkScoringAsync(jdId: string, resumeIds: string[], precheck?: BulkScoringPrecheck, scoringSource?: ScoringSource): Promise<AsyncBulkScoringResponse> {
     // Pre-check: don't start a batch the unit pool can't cover (1 RS per resume) —
     // it used to start and then fail resume by resume. Throws a readable message.
     // With `validateUnits` the server runs this same check in the request below.
@@ -615,6 +653,7 @@ export const scoringService = {
         resume_ids: resumeIds,
         ...(precheck?.skipExisting ? { skip_existing: true } : {}),
         ...(precheck?.validateUnits ? { validate_units: true } : {}),
+        ...(scoringSource ? { scoring_source: scoringSource } : {}),
       });
       dispatchUnitsConsumed();
       return response.data;
@@ -707,6 +746,19 @@ export const scoringService = {
       });
     } catch (error) {
       console.error('Failed to log export activity:', error);
+    }
+  },
+
+  /** Email a scored candidate a message (same permission as Share). */
+  async messageCandidate(scoreId: string, subject: string, message: string): Promise<{ success: boolean; message: string }> {
+    try {
+      const response = await api.post<{ success: boolean; message: string }>(
+        `/scoring/scores/${scoreId}/message`,
+        { subject, message },
+      );
+      return response.data;
+    } catch (error) {
+      throw new Error(handleApiError(error));
     }
   },
 };

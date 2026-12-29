@@ -1,6 +1,6 @@
 'use client';
 
-import { Users, UserCheck, UserMinus, Crown } from 'lucide-react';
+import { UsersRound, UserCheck, UserMinus, Crown } from 'lucide-react';
 import type { TeamStats } from '@/lib/services/teamService';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { TOTAL_UNITS_ICON } from '@/lib/constants/unitColors';
@@ -42,8 +42,8 @@ const CARD_TITLES: Record<TeamStatsCardKey, string> = {
  */
 export default function TeamStatsCards({ stats, unassignedUsers = null, noLeadTeams = 0, units30 = null, unitsPeriod = 'last 30 days', isLoading, onCardClick, activeCard, nonClickable = [] }: TeamStatsCardsProps) {
   const { isTenantAdmin } = useAuth();
-  const cards: { key: TeamStatsCardKey; label: string; value: number | null; icon: typeof Users }[] = [
-    { key: 'total', label: 'Total Teams', value: stats.total_teams, icon: Users },
+  const cards: { key: TeamStatsCardKey; label: string; value: number | null; icon: typeof UsersRound }[] = [
+    { key: 'total', label: 'Total Teams', value: stats.total_teams, icon: UsersRound },
     { key: 'members', label: 'Team Members', value: stats.total_members, icon: UserCheck },
     // Optional cards: shown only when their number is actually known.
     { key: 'unassigned', label: 'Unassigned Users', value: unassignedUsers, icon: UserMinus },

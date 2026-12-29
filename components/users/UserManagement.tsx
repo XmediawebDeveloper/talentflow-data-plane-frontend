@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { PageHeader } from '@/components/ui/page-header';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -30,7 +31,6 @@ import { ArrowLeft,
   X,
   MoreVertical,
   Download,
-  Users,
   ChevronDown,
   Activity,
 } from 'lucide-react';
@@ -79,7 +79,7 @@ import { useIsMobile } from '@/components/ui/use-mobile';
 import { IllustratedEmptyState, IconTileIllustration } from '@/components/ui/illustrated-empty-state';
 import { getPermissionLabel } from '@/lib/constants/permissionCategories';
 import RoleEditorModal, { roleCodes } from '@/components/roles/access/RoleEditorModal';
-import { AccessInline, AccessLegend } from '@/components/roles/access/AccessDots';
+import { AccessByLevel } from '@/components/roles/access/AccessDots';
 import { copyBlockedReason } from '@/lib/permissions/moduleLevels';
 import { clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
@@ -923,7 +923,7 @@ export default function UserManagement() {
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="min-w-0">
         <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">Access (from role)</div>
-        {renderUserAccess(user, 99)}
+        {renderUserAccess(user)}
       </div>
       <div className="min-w-0">
         <div className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-gray-500 dark:text-slate-500">Created</div>
@@ -1914,10 +1914,10 @@ export default function UserManagement() {
     }
   };
 
-  // Read-only access line for a user's role (users table + phone cards).
-  const renderUserAccess = (user: ApiUser, max = 3) => {
+  // Read-only access by level for a user's role (opened table row + phone cards).
+  const renderUserAccess = (user: ApiUser) => {
     const role = roleOfUser(user);
-    if (role) return <AccessInline codes={codesOfRole(role)} max={max} />;
+    if (role) return <AccessByLevel codes={codesOfRole(role)} />;
     if ((user.role || '').toLowerCase() === 'tenant_admin') {
       return <span className="text-xs text-gray-500 dark:text-slate-400">Access to everything (account owner)</span>;
     }
@@ -2048,7 +2048,7 @@ export default function UserManagement() {
             <RoleAccessSummary codes={codesOfRole(role)} roleName={role.name} description={role.description} auto={role.auto_enabled_areas} />
           ) : (
             <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 text-center">
-              <Shield className="h-6 w-6 text-muted-foreground dark:text-slate-600" />
+              <Shield className="h-6 w-6 text-muted-foreground dark:text-slate-400" />
               <p className="text-sm font-medium text-gray-700 dark:text-slate-300">Choose a role</p>
               <p className="max-w-xs text-xs text-gray-500 dark:text-slate-400">The role&apos;s access shows here. What a person can do comes only from their role.</p>
             </div>
@@ -2209,8 +2209,9 @@ export default function UserManagement() {
     // Card, breadcrumb, organization tabs and the tab panel come from
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
     <div ref={rootRef}>
+      <PageHelp id="org-users" summary="Add people to your account, give each one a role, and deactivate people who leave." tips={["Click Invite User, enter their email and pick a role. They get an email with a temporary password and set their own on first login.", "How many users you can add depends on your plan.", "Deactivated users can't log in, but their past work stays."]} guideArticle="team-management" />
       <PageHeader
-        icon={<Users className="h-5 w-5" />}
+        icon={<UserCog className="h-5 w-5" />}
         title="User Management"
         // Hidden on phones — the title is enough there and the line costs a row.
         description={<span className="hidden sm:inline">Add people and give each one a role. What a person can do comes only from their role.</span>}
@@ -2440,9 +2441,11 @@ export default function UserManagement() {
         </div>
 
         {pageView === 'list' && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60 sm:flex-nowrap sm:gap-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:max-w-xl">
-              <div className="relative min-w-0 flex-1">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-slate-700/60 sm:gap-3">
+            {/* Search with the role / role type / last active filters on its right, one line
+                from md up; on phones the filters wrap under a full-width search. */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-md:basis-full md:min-w-fit md:flex-nowrap">
+              <div className="relative min-w-0 flex-1 max-md:basis-full md:min-w-40 md:max-w-md">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 dark:text-slate-500" />
                 <Input
                   type="text"
@@ -2453,10 +2456,13 @@ export default function UserManagement() {
                   className="h-9 pl-9 rounded-[6.6px]"
                 />
               </div>
+              {renderRoleFilter('')}
+              {renderRoleTypeFilter('')}
+              {renderLastActiveFilter('')}
             </div>
             {/* Right: clear-sort chip (desktop) + count. On phones with a role filter this
                 becomes the full-width second line: role filter left, count right. */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -2469,10 +2475,6 @@ export default function UserManagement() {
               >
                 <span className="hidden sm:inline">Export</span>
               </Button>
-              {/* Key for the Access (from role) dots — below lg it sits on its own line. */}
-              <div className="hidden lg:block">
-                <AccessLegend />
-              </div>
               {/* Visible only while a column is sorted; restores the server order. Hidden on
                   phones, where the table headings (and so the sort) aren't shown. */}
               <ClearSortChip
@@ -2501,13 +2503,6 @@ export default function UserManagement() {
             </div>
           </div>
         )}
-        {pageView === 'list' && (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {renderRoleFilter('')}
-            {renderRoleTypeFilter('')}
-            {renderLastActiveFilter('')}
-          </div>
-        )}
         {/* Filters in use, as chips (same look as Usage History) + Clear all. */}
         {pageView === 'list' && isUserListNarrowed && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -2528,11 +2523,6 @@ export default function UserManagement() {
             <button type="button" onClick={clearUserFilters} className="text-xs font-semibold text-brand-blue hover:underline">
               Clear all
             </button>
-          </div>
-        )}
-        {pageView === 'list' && (
-          <div className="mt-2 lg:hidden">
-            <AccessLegend />
           </div>
         )}
       </div>

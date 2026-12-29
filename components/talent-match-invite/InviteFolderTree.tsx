@@ -344,7 +344,7 @@ export default function InviteFolderTree({
               >
                 <Plus className={`w-4 h-4 ${blocked ? '' : 'text-menu-icon-secondary'}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Create Subfolder</span>
-                {blocked && <span className="text-xs text-gray-500 dark:text-slate-600 ml-auto">{actions.canCreate ? '(max depth)' : '(no permission)'}</span>}
+                {blocked && <span className="text-xs text-gray-500 dark:text-slate-400 ml-auto">{actions.canCreate ? '(max depth)' : '(no permission)'}</span>}
               </button>
             );
           })()}

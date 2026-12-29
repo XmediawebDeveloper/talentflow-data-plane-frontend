@@ -710,7 +710,7 @@ export function buildInvitationRowActions(inv: any, opts: {
         inv._assessment_title || inv.assessment_title)),
       disabled: !!deniedReason,
       title: deniedReason || 'Ask for the unit back if the assessment failed because of a platform problem',
-      iconClassName: 'text-gray-500',
+      iconClassName: deniedReason ? 'text-gray-500' : 'text-menu-icon-secondary',
     });
   }
   return actions;

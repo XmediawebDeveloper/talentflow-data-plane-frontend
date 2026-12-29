@@ -6,6 +6,7 @@ import {
   Archive, BarChart3, CheckCircle, Clock, Eye, FileText, Info, Loader2,
   RefreshCw, Video, X
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { Cell, Pie, PieChart } from 'recharts';
 import { InViewResponsiveContainer } from '@/components/charts/InViewResponsiveContainer';
@@ -119,6 +120,7 @@ export default function AIInterviewVersionHistoryModal({
   const [loading, setLoading] = useState(false);
   // False until the first load settles, so opening the dialog never flashes the "none created" line.
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [versionFilter, setVersionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [creatorFilter, setCreatorFilter] = useState('');
@@ -153,10 +155,12 @@ export default function AIInterviewVersionHistoryModal({
       const seen = new Set<string>();
       const all = [...live, ...archived].filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
       setAllConfigs(all);
+      setLoadError(null);
       const versions = jobInterviewConfigs(all, jobId);
       const entries = await Promise.all(versions.map(async (c) => [c.id, await loadStats(c.id).catch(() => null)] as const));
       setStats(Object.fromEntries(entries.filter(([, v]) => v !== null)) as Record<string, VersionStats>);
     } catch (err) {
+      setLoadError(err);
       showErrorToast(err, "Couldn't load the interview version history", { id: 'ai-interview-versions-load', retry: () => { void load(); } });
     } finally {
       setLoading(false);
@@ -237,10 +241,12 @@ export default function AIInterviewVersionHistoryModal({
       <div className="fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm z-50" onClick={onClose} />
       <ModalA11y innerDialog onClose={() => onClose()}><div className="fixed inset-0 z-50 flex items-center justify-center max-sm:items-end max-sm:p-0 p-3 sm:p-6 pointer-events-none">
         <div
+          /* A fixed height (as the JD Version History): loading, loaded and
+             empty all fill the same box, so it never jumps. */
           role="dialog"
           aria-modal="true"
           aria-labelledby="aiiv-history-title"
-          className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] xl:max-w-[1400px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col overflow-hidden"
+          className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none pointer-events-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-slate-700/60 w-full max-w-[95vw] xl:max-w-[1400px] h-[92dvh] sm:h-[min(46.5rem,calc(100dvh-3rem))] flex flex-col overflow-hidden"
         >
           <div className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-gray-100 dark:border-slate-700/60">
             <div className="flex items-center gap-3 min-w-0">
@@ -348,6 +354,8 @@ export default function AIInterviewVersionHistoryModal({
 
             {(loading || !loaded) && versions.length === 0 ? (
               <VersionHistorySkeleton tableClassName="h-[307px]" headerClassName="h-10" />
+            ) : loadError && versions.length === 0 ? (
+              <LoadErrorState what="the version history" error={loadError} onRetry={() => { void load(); }} />
             ) : versions.length === 0 ? (
               <div className="py-14 text-center tf-body-muted">No AI interview has been created for this job yet.</div>
             ) : (

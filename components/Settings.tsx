@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import Link from 'next/link';
 import { User, Bell, Info, Shield, Palette, Mail, Save, Check, Lock, MapPin, Briefcase, Target, Filter, Calendar, Loader2, Eye, EyeOff, KeyRound, Key, ScrollText, Camera, Trash2, Phone, Globe, Clock, AlertCircle } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
@@ -512,18 +513,13 @@ export default function Settings() {
               <div className="w-full lg:w-64 flex-shrink-0">
                 <div className="tf-card-soft p-2">
                   <nav className="flex lg:flex-col gap-1">
-                    {Array.from({ length: 5 }).map((_, i) => (
+                    {Array.from({ length: 3 }).map((_, i) => (
                       <div key={i} className="w-full flex items-center gap-3 px-4 py-2">
                         <Skeleton className="w-5 h-5 rounded" />
                         <Skeleton className="h-4 w-28" />
                       </div>
                     ))}
                   </nav>
-                  <div className="hidden lg:block mt-4 p-3 rounded-lg bg-brand-blue/5 border border-brand-blue/15 space-y-2">
-                    <Skeleton className="h-2.5 w-10" />
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-3 w-32" />
-                  </div>
                 </div>
               </div>
 
@@ -580,6 +576,7 @@ export default function Settings() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings' }]} />
+        <PageHelp id="settings-profile" summary="Your own profile, photo and notification choices." tips={["Changes here affect only your account, not your whole organisation.", "Password, two-factor login and sessions are under Security Settings."]} guideArticle="general-settings" />
 
       {/* Personal header — the signed-in user's photo, name, email and role.
           Uses the SAVED profile, so it changes on Save Changes, not while typing. */}

@@ -45,7 +45,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { canDownloadSomeResumes, DOWNLOAD_BLOCKED_MESSAGE } from '@/lib/permissions/resumeDownload';
 import { clickableProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import MessageCandidateModal, { messageCandidateBlockedReason } from '@/components/MessageCandidateModal';
 import { IconButton } from '@/components/ui/icon-button';
+import { ScoringSourceBadge } from '@/components/scoring/ScoringSourceBadge';
 import { LinkifiedText, NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 
 interface ScoredResume {
@@ -82,6 +84,8 @@ interface ScoredResume {
   ratingSummaryText?: string;
   scoredDate: string;
   scoredBy: string;
+  // Where the score was started from (lib/utils/scoringSource.ts); null on older scores.
+  scoringSource?: string | null;
   experience?: string;
   // Education may be a single label string or the structured detail array from
   // the candidate endpoint. Renderers below branch on the runtime shape.
@@ -309,6 +313,8 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   }, [breadcrumbBarEl]);
 
   const [showShareResumeModal, setShowShareResumeModal] = useState(false);
+  /* Message — email this candidate; same permission rule as Share. */
+  const [showMessageModal, setShowMessageModal] = useState(false);
   const [shareEmail, setShareEmail] = useState('');
   const [shareSubject, setShareSubject] = useState('');
   const [shareMessage, setShareMessage] = useState('');
@@ -569,6 +575,19 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
     }
   };
 
+  /* RS_166: a version with no text is shown as unavailable in the comparison,
+     never diffed against nothing (which read as "everything changed"). */
+  const versionTextUnavailable = (v: { extractedText?: string; textFetched?: boolean }) => {
+    if (v.extractedText) return undefined;
+    return (
+      <div className="text-center text-gray-500 py-12 px-4">
+        <FileText className="w-12 h-12 mx-auto mb-3 text-gray-300" aria-hidden />
+        <p>Extracted text not available for comparison.</p>
+        {!v.textFetched && <p className="tf-hint mt-1">Only the five most recent uploads carry their text.</p>}
+      </div>
+    );
+  };
+
   // Resolve the ticked pair into older/newer by version number, so the left
   // panel is always the earlier upload regardless of tick order.
   const comparePair = (() => {
@@ -666,8 +685,10 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
           setScoreByResumeId(byResume);
           setScoredResumeId(actualResumeId);
           setResumeVersions(
-            versionsWithText.map((v: any) => ({
+            versionsWithText.map((v: any, index: number) => ({
               id: v.id,
+              // Text is fetched for the 5 most recent uploads only (above).
+              textFetched: index < 5 || v.id === actualResumeId,
               fileName: v.file_name || v.name,
               uploadDate: v.created_at || v.upload_date,
               size: v.file_size_kb ? `${v.file_size_kb} KB` : 'Unknown',
@@ -724,6 +745,7 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
               scoredDate: resumeProp.scoredDate || completeResumeData.created_at,
               matchStatus: resumeProp.matchStatus || completeResumeData.match_status,
               scoredBy: resumeProp.scoredBy || completeResumeData.scored_by || completeResumeData.scored_by_name || 'System',
+              scoringSource: resumeProp.scoringSource ?? completeResumeData.scoring_source ?? null,
               // Full resume data for Personal Info tab (prioritize full resume over scored resume)
               // Note: Backend returns snake_case, we map to camelCase for frontend
               candidateName: fr?.candidate_name || resumeProp.candidateName,
@@ -814,6 +836,18 @@ export default function CandidateScoringDetailPage({ resume: resumeProp, jobTitl
   // strengths are AI-generated descriptions, not skills
   const matchedSkills = fullResumeData.matchedSkills || fullResumeData.technicalSkills || fullResumeData.skills || [];
   const missingSkills = fullResumeData.missingSkills || [];
+
+  /* RS_163: the resume loaded but very little was parsed from it - at most one
+     of summary, work experience, education and skills has anything in it. */
+  const hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+  const hasItems = (v: unknown) => Array.isArray(v) && v.some((x) => (typeof x === 'string' ? x.trim().length > 0 : !!x));
+  const parsedSections = [
+    hasText(fullResumeData.professionalSummary),
+    hasItems(fullResumeData.experienceDetails),
+    hasItems(fullResumeData.educationDetails) || hasText(fullResumeData.education) || hasItems(fullResumeData.education),
+    hasItems(fullResumeData.technicalSkills) || hasItems(fullResumeData.softSkills) || hasItems(fullResumeData.skills),
+  ].filter(Boolean).length;
+  const resumeIsSparse = fullResumeLoaded && parsedSections <= 1;
 
   const keyStrengths = fullResumeData.strengths && fullResumeData.strengths.length > 0
     ? fullResumeData.strengths
@@ -1742,6 +1776,28 @@ Best regards`);
                 </button>
               )}
 
+              {(() => {
+                const messageBlocked = messageCandidateBlockedReason(canShareResume, fullResumeData.email);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => { if (messageBlocked) return; setShowMessageModal(true); }}
+                    aria-disabled={!!messageBlocked}
+                    aria-label="Message candidate"
+                    title={messageBlocked ?? 'Message candidate'}
+                    className={
+                      messageBlocked
+                        ? (flatHeaderActions ? CREATE_SEND_BUTTON_LOCKED_CLASS : HEADER_ACTION_BTN_LOCKED)
+                        : (flatHeaderActions ? CANDIDATE_ACTION_BUTTON_CLASS : HEADER_ACTION_BTN)
+                    }
+                  >
+                    <Mail className="w-4 h-4 flex-shrink-0" />
+                    {/* Icon-only on phones in this header, like Share / Invite. */}
+                    <span className={flatHeaderActions ? undefined : 'hidden sm:inline'}>Message</span>
+                  </button>
+                );
+              })()}
+
               {/* Always rendered rather than hidden when canInvite is false —
                   the trigger stays visible and non-clickable, with a tooltip
                   naming the reason, matching every other disabled action on
@@ -1963,6 +2019,11 @@ Best regards`);
                     {jdStatusLower === 'archived' ? 'Archived' : 'Disabled'}
                   </span>
                 )}
+              </span>
+              <span className="hidden sm:inline text-gray-400" aria-hidden="true">|</span>
+              <span className="inline-flex items-center gap-1.5 text-sm font-normal text-gray-700">
+                <span className="font-bold text-gray-800">Source :</span>
+                <ScoringSourceBadge source={fullResumeData.scoringSource} />
               </span>
             </div>
             <div className="tf-body-secondary whitespace-nowrap">
@@ -2254,6 +2315,16 @@ Best regards`);
                       </Link>{' '}
                       for complete information, or re-upload the resume to refresh data.
                     </p>
+                  </div>
+                </div>
+              )}
+              {/* Loaded, but little could be extracted from the file (RS_163). */}
+              {resumeIsSparse && (
+                <div className="bg-brand-orange/5 border border-brand-orange/20 ring-1 ring-brand-orange/10 rounded-xl p-4 flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-brand-orange-deep flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-brand-orange-deep font-medium">Limited resume data available</p>
+                    <p className="tf-body mt-1">Please re-upload the resume to extract full details.</p>
                   </div>
                 </div>
               )}
@@ -3178,6 +3249,16 @@ Best regards`);
       </div>
           </>
 
+          <MessageCandidateModal
+            target={showMessageModal ? {
+              scoreId: resume.id,
+              candidateName: fullResumeData.candidateName,
+              email: fullResumeData.email,
+              jobTitle: jobTitle || undefined,
+            } : null}
+            onClose={() => setShowMessageModal(false)}
+          />
+
           {/* Share Resume — the same dialog the resume table and the resume
               page open. The eye reuses View Resume, whose preview sits at
               z-[60], so it opens above this. */}
@@ -3400,8 +3481,8 @@ Best regards`);
               resume view open, so a diff reads the same wherever it is opened. */}
           {showCompareModal && comparePair && (
             <VersionCompareModal
-              older={{ version: comparePair.older.version, name: comparePair.older.fileName, text: comparePair.older.extractedText || '' }}
-              newer={{ version: comparePair.newer.version, name: comparePair.newer.fileName, text: comparePair.newer.extractedText || '' }}
+              older={{ version: comparePair.older.version, name: comparePair.older.fileName, text: comparePair.older.extractedText || '', unavailable: versionTextUnavailable(comparePair.older) }}
+              newer={{ version: comparePair.newer.version, name: comparePair.newer.fileName, text: comparePair.newer.extractedText || '', unavailable: versionTextUnavailable(comparePair.newer) }}
               zIndexClassName="z-[60]"
               onClose={() => {
                 setShowCompareModal(false);

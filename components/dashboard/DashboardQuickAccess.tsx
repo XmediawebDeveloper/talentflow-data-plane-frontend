@@ -183,7 +183,7 @@ function TileCard({ item, tone }: { item: NavItem; tone: TileTone }) {
         <span className="h-10 w-10 shrink-0 animate-pulse rounded-[14px] bg-slate-200 dark:bg-slate-700 sm:h-11 sm:w-11" />
         <div className="min-w-0 flex-1">
           <p className="tf-wrap text-sm font-semibold text-slate-500 dark:text-slate-500">{item.label}</p>
-          {subtitle && <p className="tf-wrap mt-0.5 text-xs text-slate-500 dark:text-slate-600">{subtitle}</p>}
+          {subtitle && <p className="tf-wrap mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
         </div>
       </div>
     );

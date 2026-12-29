@@ -313,10 +313,15 @@ export default function BulkScoringProgressModal({
      Retry move rows sideways and back. Rows the batch does not hold (already
      scored, skipped) keep the host's state. */
   const batchItemByResume = new Map((batchStatus?.items || []).map(i => [i.resume_id, i]));
+  const startedByName = batchStatus?.started_by?.name || undefined;
   const progressData: ScoringProgressItem[] = batchStatus
     ? codedProgressData.map(base => {
         const b = batchItemByResume.get(base.resumeId);
-        const item = b?.score_id && base.scoreId !== b.score_id ? { ...base, scoreId: b.score_id } : base;
+        // Scored By: who scored the row; while it runs, who started the run.
+        const scoredBy = base.scoredBy || (b ? b.scored_by?.name || startedByName : undefined);
+        const item = (b?.score_id && base.scoreId !== b.score_id) || scoredBy !== base.scoredBy
+          ? { ...base, scoreId: b?.score_id || base.scoreId, scoredBy }
+          : base;
         if (!b || item.status === 'Already Scored - Skipped') return item;
         const status = BATCH_ROW_STATUS[(b.status || '').toLowerCase()] ?? item.status;
         if (status === item.status && status !== 'Scored successfully') return item;

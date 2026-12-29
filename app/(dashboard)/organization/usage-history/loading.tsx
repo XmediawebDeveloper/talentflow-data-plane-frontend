@@ -8,7 +8,11 @@ export default function Loading() {
     <div className="space-y-6">
       <HeaderSkeleton actions={2} breadcrumb={false} className="mb-0" />
 
-      <div className="tf-grid-stats-5">
+      {/* "How Usage History works" bar (closed by default). */}
+      <Skeleton className="h-12 w-full rounded-xl" />
+
+      {/* Same columns as the real stat cards: 1 / sm 2 / lg 3 / xl 5. */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {Array.from({ length: 5 }).map((_, i) => (
           <div key={i} className="tf-panel p-4">
             <div className="mb-3 flex items-start justify-between">
@@ -37,7 +41,7 @@ export default function Loading() {
           </div>
           <Skeleton className="h-9 w-56 rounded-lg" />
         </div>
-        <TableSkeleton toolbar={false} columns={7} rows={8} className="rounded-none border-0 shadow-none" />
+        <TableSkeleton toolbar={false} columns={8} rows={8} className="rounded-none border-0 shadow-none" />
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { useState, useEffect, useRef } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { useSearchParams, useRouter } from 'next/navigation';
@@ -14,6 +15,7 @@ import {
   User, Calendar, Loader2, HelpCircle, KeyRound, Bug, MessageCircleQuestion, MoreHorizontal,
   UserCheck, Users, BarChart3, RefreshCw, Sparkles, Eye, Forward, ExternalLink
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import Link from 'next/link';
 import ForwardTicketDialog from '@/components/support/ForwardTicketDialog';
 import { forwardTeamLabel } from '@/lib/services/internalTicketService';
@@ -195,6 +197,8 @@ export default function InternalTicketAdmin() {
     }
   }, [ticketIdFromUrl, router]);
 
+  // Why the last read failed; shown instead of "no tickets".
+  const [loadError, setLoadError] = useState<unknown>(null);
   // `silent`: the background refresh — no spinner, no error toast.
   const fetchTickets = async ({ silent = false }: { silent?: boolean } = {}) => {
     const seq = ++fetchSeqRef.current;
@@ -212,12 +216,14 @@ export default function InternalTicketAdmin() {
       });
       if (isStale()) return;
       setTickets(response.items);
+      setLoadError(null);
       setTotal(response.total ?? response.items.length);
     } catch (error) {
       if (isStale() || silent) return;
       console.error('Error fetching tickets:', error);
       setTickets([]);
       setTotal(0);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load team tickets", { id: 'internal-ticket-admin-load', retry: () => fetchTickets() });
     } finally {
       if (!isStale()) setLoading(false);
@@ -449,6 +455,7 @@ export default function InternalTicketAdmin() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Internal Tickets' }]} />
+      <PageHelp id="org-team-tickets" summary="Help requests from your own team members come here first." tips={["Reply and close requests you can solve yourself.", "Use Forward to support to send a request to the Talent72 support team."]} guideArticle="support-security" />
       <div className="px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 lg:pt-8">
         <div className="mx-auto max-w-[1400px]">
           <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6 lg:p-7">
@@ -644,6 +651,8 @@ export default function InternalTicketAdmin() {
                     </div>
                   ))}
                 </div>
+              ) : loadError ? (
+                <LoadErrorState compact what="team tickets" error={loadError} onRetry={() => { void fetchTickets(); }} />
               ) : tickets.length === 0 ? (
                 <NoTeamTicketsState />
               ) : (
@@ -822,13 +831,13 @@ export default function InternalTicketAdmin() {
                   </table>
 
                   {filteredTickets.length === 0 && (
-                    <div className="p-4">{noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
+                    <div className="p-4">{loadError ? <LoadErrorState what="team tickets" error={loadError} onRetry={() => { void fetchTickets(); }} /> : noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
                   )}
                 </div>
                 <MobileRecordList
                   className="p-3"
                   empty={
-                    <div className="p-4">{noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
+                    <div className="p-4">{loadError ? <LoadErrorState what="team tickets" error={loadError} onRetry={() => { void fetchTickets(); }} /> : noTicketsYet ? <NoTeamTicketsState /> : <NoTicketsFoundState />}</div>
                   }
                 >
                   {filteredTickets.map(ticket => {

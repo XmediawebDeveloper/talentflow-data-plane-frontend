@@ -126,15 +126,15 @@ export default function ActivityHistoryList({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
-        {!r.history && <DropdownMenuItem onSelect={() => onOpenRow(r)}><Eye className="h-4 w-4" />View progress</DropdownMenuItem>}
-        {loadItems && <DropdownMenuItem onSelect={() => expand(r)}><Users className="h-4 w-4" />{openRows.has(r.key) ? `Hide ${noun}` : `View ${noun} (${r.total})`}</DropdownMenuItem>}
+        {!r.history && <DropdownMenuItem onSelect={() => onOpenRow(r)}><Eye className="h-4 w-4 text-menu-icon-view" />View progress</DropdownMenuItem>}
+        {loadItems && <DropdownMenuItem onSelect={() => expand(r)}><Users className="h-4 w-4 text-menu-icon-secondary" />{openRows.has(r.key) ? `Hide ${noun}` : `View ${noun} (${r.total})`}</DropdownMenuItem>}
         {r.canManage && !r.running && r.retryable > 0 && (
-          <DropdownMenuItem onSelect={() => onRetry(r)}><RotateCcw className="h-4 w-4" />{again} ({r.retryable} failed / cancelled)</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onRetry(r)}><RotateCcw className="h-4 w-4 text-menu-icon-share" />{again} ({r.retryable} failed / cancelled)</DropdownMenuItem>
         )}
-        {scoring && r.href && onOpenHref && <DropdownMenuItem onSelect={() => onOpenHref(r.href!)}><FileText className="h-4 w-4" />Open in Resume Scoring</DropdownMenuItem>}
+        {scoring && r.href && onOpenHref && <DropdownMenuItem onSelect={() => onOpenHref(r.href!)}><FileText className="h-4 w-4 text-menu-icon-score" />Open in Resume Scoring</DropdownMenuItem>}
         {onToggleDock && !r.running && (
           <DropdownMenuItem onSelect={() => onToggleDock(r)}>
-            {r.cleared ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+            {r.cleared ? <Eye className="h-4 w-4 text-menu-icon-secondary" /> : <EyeOff className="h-4 w-4 text-menu-icon-secondary" />}
             {r.cleared ? 'Show in My Activities' : 'Hide from My Activities'}
           </DropdownMenuItem>
         )}

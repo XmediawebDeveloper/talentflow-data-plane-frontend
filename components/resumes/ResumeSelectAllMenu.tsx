@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { SelectAllMenu } from '@/components/ui/select-all-menu';
+import { ArchivedResumesNote } from '@/components/ui/resume-archived-badge';
 
 /**
  * The Resume Database's selection controls, built like the Resume Scoring
@@ -64,10 +65,13 @@ export default function ResumeSelectAllMenu({
 /** "Actions (N) ▾" + "Clear" — the Select Applicants to Score popup's pair. */
 export function ResumeBulkActions({
   count,
+  archivedCount = 0,
   onClear,
   renderActions,
 }: {
   count: number;
+  /** Archived resumes among the ticked ones: noted at the top of the menu. */
+  archivedCount?: number;
   onClear: () => void;
   /** The Actions menu's items, given a `close` to call once one has run. */
   renderActions: (close: () => void) => ReactNode;
@@ -109,6 +113,11 @@ export function ResumeBulkActions({
         </button>
         {open && (
           <div className="absolute top-full left-0 mt-2 w-64 max-w-[calc(100vw-2rem)] bg-white dark:bg-slate-900 rounded-lg shadow-lg border border-gray-200 dark:border-slate-700 py-2 z-50">
+            {archivedCount > 0 && (
+              <div className="px-3 pb-2 mb-1 border-b border-gray-100 dark:border-slate-700">
+                <ArchivedResumesNote count={archivedCount} />
+              </div>
+            )}
             {renderActions(() => setOpen(false))}
           </div>
         )}

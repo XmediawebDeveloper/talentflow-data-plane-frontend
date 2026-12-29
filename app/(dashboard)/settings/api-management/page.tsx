@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Key, Plus, Eye, EyeOff, Trash2, RefreshCw, Clock, Loader2, X, BookOpen } from 'lucide-react';
 import { CopyIcon } from '@/components/ui/copy-icon';
@@ -200,6 +201,7 @@ export default function ApiManagementPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'API Management' }]} />
+        <PageHelp id="settings-api" summary="Create keys that let your other software talk to Talent72." tips={["A new key is shown only once. Copy it and keep it somewhere safe.", "Rotate a key if you think it leaked; delete keys you no longer use."]} guideArticle="api-management" />
 
         <section className="relative mb-4 sm:mb-6 overflow-hidden tf-card-soft p-4 sm:p-6">
           <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

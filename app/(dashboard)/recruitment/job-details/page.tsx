@@ -121,7 +121,8 @@ function JobDetailsSkeleton() {
             ))}
           </div>
 
-          <div className="tf-grid-3">
+          {/* One column until lg, then 2/3 + 1/3 — as JobDetailView (lg:grid-cols-12, 8 / 4). */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Left (2/3): description + two half-cards + summary bar */}
             <div className="lg:col-span-2 space-y-4 sm:space-y-5">
               <div className="rounded-xl border border-gray-200 p-4 sm:p-5 space-y-3">

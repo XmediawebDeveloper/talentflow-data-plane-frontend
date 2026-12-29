@@ -6,6 +6,7 @@ import { StickyBulkBar } from '@/components/ui/sticky-bulk-bar';
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { Button } from '@/components/ui/button';
 import { ArrowUpDown, Sparkles, BarChart3, Search, SlidersHorizontal, Briefcase, ChevronDown, ChevronRight, Mail, Phone, MapPin, CheckCircle, Star, User, Users, FileText, Send, TrendingUp, Calendar, History, Eye, ArrowLeft, X, DollarSign, CheckCircle2, AlertCircle, PlayCircle, Paperclip, ClipboardList, XCircle, Loader2, Info, RefreshCw, PieChart, MoreVertical, Video, FileDown, CheckSquare, MinusSquare, Square, MinusCircle, ChevronsDownUp, ChevronsUpDown, Plus } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { MobileRecordList, MobileRecordCard, MobileStatChip } from '@/components/ui/mobile-record-card';
 import { exportData, type ExportColumn } from '@/lib/utils/exportUtils';
 import ExportFormatModal from '@/components/ExportFormatModal';
@@ -50,7 +51,6 @@ import AITalentMatchPageJobsList from './AITalentMatchPageJobsList';
 import { JobOpeningPrimaryItems } from '@/components/jobs/JobOpeningSummary';
 import type { Job as SharedJob } from '@/lib/types/types';
 import ResumeVersionsModal from './ResumeVersionsModal';
-import Pagination from './Pagination';
 import NameAvatar from '@/components/ui/name-avatar';
 import ListPagination from './ListPagination';
 import { aiMatchService, MatchedCandidate, AIMatchSessionResponse, type AIMatchJobItem, type AIMatchStats, type AIMatchCandidateItem } from '@/lib/services/aiMatchService';
@@ -66,10 +66,12 @@ import { assessmentService } from '@/lib/services';
 import type { Resume } from '@/lib/types/types';
 import { splitPhoneNumbers } from '@/lib/utils/phoneUtils';
 import SkillsList from '@/components/ui/SkillsList';
-import { ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
+import { ArchivedResumesNote, ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
 import { TeamMemberEmailBadge } from '@/components/ui/team-member-badge';
 import { useAuth } from '@/lib/hooks/useAuth';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
+import AITalentMatchSkeleton from '@/components/AITalentMatchSkeleton';
+import { startScoringNewOnly, useRescoreReview } from '@/components/scoring/RescoreReview';
 import { useResumeActivityTrail } from '@/lib/utils/resumeActivityTrail';
 import { formatISTDate, formatISTTime, toISODateIST } from '@/lib/utils/dateUtils';
 import { Cell, Pie, PieChart as RechartsPieChart } from 'recharts';
@@ -94,13 +96,16 @@ import { useResetPageOnChange } from '@/lib/hooks/useResetPageOnChange';
 import { usePagedList } from '@/lib/hooks/usePagedList';
 import { useDebounce } from '@/lib/hooks/useDebounce';
 import { mapJDToJob } from '@/lib/utils/jobOpeningDisplay';
-import { isAllowedVersion } from '@/lib/utils/versionLimit';
+import { MAX_ENTITY_VERSIONS } from '@/lib/utils/versionLimit';
 import { FolderIconIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import VersionEyeBadge from '@/components/ui/version-eye-badge';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { UnitsNotice } from '@/components/ui/units';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 
 /* Shared row for both candidate tables' ⋮ Actions menu (Preview Resume /
    Score Resume / Invite Assessment / Invite AI Interview). */
@@ -1248,6 +1253,16 @@ export default function AITalentMatchPage({
   const matchStats = jobsList.stats;
   const facets = matchStats?.facets;
 
+  // First paint of the landing, as Resume Scoring: one full-page skeleton
+  // until the cards and the first page of jobs are in, then the whole page.
+  const [firstPaintCapped, setFirstPaintCapped] = useState(false);
+  const [firstPaintDone, setFirstPaintDone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFirstPaintCapped(true), 10000);
+    return () => clearTimeout(t);
+  }, []);
+  const landingReady = firstPaintCapped || !(jobsList.loading || (jobsList.stats === null && jobsList.refreshing));
+
   /* The four stat cards stay standard: always the unfiltered totals. Search,
      the filters and More Filters narrow the list and the rating pills (they
      read `matchStats`, which carries the same filters), never the cards.
@@ -1699,9 +1714,9 @@ export default function AITalentMatchPage({
     if (!open) candidateSearch.discardDraft();
     setShowCandidateFilters(open);
   };
-  const CANDIDATES_POPUP_KEYS = ['location', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax', 'scored'] as const;
+  const CANDIDATES_POPUP_KEYS = ['multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax', 'scored'] as const;
   const RESUMES_POPUP_KEYS = [
-    'location', 'job', 'minScore', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax',
+    'job', 'minScore', 'multiJob', 'phone', 'dateFrom', 'dateTo', 'expMin', 'expMax',
     'scored', 'cid', 'jobCode', 'skills', 'uploadedBy', 'uploadedFrom', 'uploadedTo',
     'resumeVersion', 'versionCountMin', 'versionCountMax',
   ] as const;
@@ -1751,6 +1766,7 @@ export default function AITalentMatchPage({
   // title and status. Older versions aren't in `jobs` (it only holds each
   // job's current row), so the results page reads their title/version here.
   const [lineageByJob, setLineageByJob] = useState<Record<string, JDLineageVersion[]>>({});
+  const rescoreReview = useRescoreReview();
   const [loadingHistoryJobId, setLoadingHistoryJobId] = useState<string | null>(null);
   const [failedHistoryJobId, setFailedHistoryJobId] = useState<string | null>(null);
 
@@ -1897,7 +1913,7 @@ export default function AITalentMatchPage({
   // on every open so a filter set for one job doesn't leak into the next.
   const [historyModalFilter, setHistoryModalFilter] = useState<MatchHistoryModalFilters>(EMPTY_HISTORY_MODAL_FILTERS);
   // Which version the popup's Rating Breakdown donut shows — 'all', or a
-  // version's latest session id. Fresh on every open, like the filters.
+  // version number ('1' – '5'). Fresh on every open, like the filters.
   const [historyBreakdownVersion, setHistoryBreakdownVersion] = useState<string>('all');
   // Results page Export — opens the shared CSV / Excel picker first.
   const [showCandidateExportModal, setShowCandidateExportModal] = useState(false);
@@ -2115,7 +2131,7 @@ export default function AITalentMatchPage({
   // (two-step view, filters, search, pagination) so returning from a detail
   // page lands the user where they left off instead of a reset list. Scroll is
   // only tracked while the history list is mounted (viewMode === 'history').
-  const rootRef = useScrollRestoration<HTMLElement>('ai-talent-match', viewMode === 'history', [historyPageView]);
+  const rootRef = useScrollRestoration<HTMLElement>('ai-talent-match', viewMode === 'history' && landingReady, [historyPageView]);
   /* The job whose results are on screen (null off the results view), saved with
      `currentPage`. The restore parks the saved one here until the results view
      settles; then a different job starts on page 1 instead of the old page. */
@@ -2449,7 +2465,7 @@ export default function AITalentMatchPage({
       setMatchedCandidates([]);
       setMatchError(null);
       setViewMode('matching');
-      setShowMatchingPanel(true);
+      void startUrlMatch(preselectedJobId);
       return;
     } else if (shouldShowResults) {
       // User clicked "AI Talent Match Results" - show existing results or empty state
@@ -2480,7 +2496,7 @@ export default function AITalentMatchPage({
       }
 
       setTimeout(() => {
-        setShowMatchingPanel(true);
+        void startUrlMatch(preselectedJobId);
       }, 300);
     }
   }, [jobs, jobsLoaded, matchHistory, knownSessions, deepLinkLookups, searchParams]);
@@ -2498,9 +2514,70 @@ export default function AITalentMatchPage({
   const publishedJobs = jobs.filter(j => j.status === 'Published' || j.status === 'Active');
   const selectedJobData = jobs.find(j => j.id === selectedJob);
 
-  const handleRunAIMatch = (jobId?: string) => {
+  /* A JD's status as the server has it NOW (lowercase), read live rather than
+     from the page's job lists, which load once per visit. Read before every
+     run and whenever a job's results are on screen / the tab regains focus,
+     so Disable / Archive locks Run AI Match and Run Again at once, and
+     Enable / Unarchive unlocks them at once. Takes priority in jdStatusOf. */
+  const [liveJdStatus, setLiveJdStatus] = useState<Record<string, string>>({});
+  const refreshJdStatus = async (jdId: string): Promise<string | undefined> => {
+    try {
+      const status = (await jdService.get(jdId))?.status?.toLowerCase();
+      if (status) setLiveJdStatus(prev => (prev[jdId] === status ? prev : { ...prev, [jdId]: status }));
+      return status;
+    } catch {
+      return undefined; // keep what the page already knows
+    }
+  };
+
+  // The job whose results are on screen: re-read its status on open and
+  // whenever the user comes back to this tab (e.g. after archiving it, or
+  // enabling it again, on Job Openings in another tab).
+  useEffect(() => {
+    if (viewMode !== 'results' || !selectedJob) return;
+    void refreshJdStatus(selectedJob);
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') void refreshJdStatus(selectedJob);
+    };
+    window.addEventListener('focus', onReturn);
+    document.addEventListener('visibilitychange', onReturn);
+    return () => {
+      window.removeEventListener('focus', onReturn);
+      document.removeEventListener('visibilitychange', onReturn);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, selectedJob]);
+
+  /** False (with a toast) when the job is Disabled / Archived — checked against
+   *  the live status, falling back to what the page knows if that read fails.
+   *  Every way a match run starts goes through this. */
+  const canStartMatchFor = async (jdId: string): Promise<boolean> => {
+    const status = (await refreshJdStatus(jdId)) ?? jdStatusOf(jdId)?.toLowerCase();
+    if (status !== 'disabled' && status !== 'archived') return true;
+    toast.error(status === 'archived'
+      ? 'This job is archived — unarchive it to run AI Talent Match'
+      : 'This job is disabled — enable it to run AI Talent Match');
+    return false;
+  };
+
+  /** A run asked for by the URL (`view=matching`, or a hand-off from another
+   *  page) on a locked job: show that job's results instead. */
+  const startUrlMatch = async (jdId: string) => {
+    if (await canStartMatchFor(jdId)) {
+      setShowMatchingPanel(true);
+      return;
+    }
+    isMatchingInProgress.current = false;
+    setShowMatchingPanel(false);
+    setViewMode('results');
+    updateUrlParams({ jdId, view: 'results' }, { replace: true });
+  };
+
+  const handleRunAIMatch = async (jobId?: string) => {
     const jobToMatch = jobId || selectedJob;
     if (!jobToMatch) return;
+
+    if (!(await canStartMatchFor(jobToMatch))) return;
 
     // Mark that we're in an active matching session to prevent URL effect interference
     isMatchingInProgress.current = true;
@@ -2682,6 +2759,21 @@ export default function AITalentMatchPage({
         console.warn('[AITalentMatch] checkExistingScores failed, scoring all:', checkError);
       }
 
+      if (newResumeIds.length > 0) {
+        const jobRecord = jobs.find(j => j.id === jobId);
+        const lineageEntry = Object.values(lineageByJob).flat().find(v => v.id === jobId);
+        const reviewed = await rescoreReview.review(
+          { id: jobId, title: jobTitle, jobCode: jobRecord?.jobId || lineageEntry?.job_id, version: lineageEntry?.version_number ?? jobRecord?.currentVersion },
+          newResumeIds,
+        );
+        if (!reviewed) return false;
+        if (reviewed.length === 0) {
+          toast.info('Nothing to score — every resume was set to Skip');
+          return false;
+        }
+        newResumeIds = reviewed;
+      }
+
       const newSelected = selected.filter(c => newResumeIds.includes(c.resumeId));
       const resumeItems = newSelected.map(c => ({
         resumeId: c.resumeId,
@@ -2703,7 +2795,7 @@ export default function AITalentMatchPage({
       }
 
       // Start async bulk scoring via Celery for new resumes only
-      const response = await scoringService.startBulkScoringAsync(jobId, newResumeIds);
+      const response = await scoringService.startBulkScoringAsync(jobId, newResumeIds, undefined, 'ai_talent_match');
 
       trackScoringBatch(scoringProgress, {
         batchId: response.batch_id,
@@ -2747,9 +2839,11 @@ export default function AITalentMatchPage({
    *  whichever source has it. `jobs` starts from the user's OWN JDs (my-jds),
    *  so in a tenant where someone else created the job it can be missing —
    *  then the job's lineage, then the match session's own `jd_status` (sent
-   *  for every session, whoever created the JD). Undefined = unknown. */
+   *  for every session, whoever created the JD). A live read (liveJdStatus)
+   *  wins over all of them. Undefined = unknown. */
   const jdStatusOf = (jdId: string): string | undefined => {
-    const raw = jobs.find(j => j.id === jdId)?.status
+    const raw = liveJdStatus[jdId]
+      || jobs.find(j => j.id === jdId)?.status
       || lineageByJob[historyKeyForJd(jdId)]?.find(v => v.id === jdId)?.status
       || allMatchSessions.find(s => s.jd_id === jdId && s.jd_status)?.jd_status;
     if (!raw) return undefined;
@@ -3174,6 +3268,7 @@ export default function AITalentMatchPage({
   const scoringReviewDialog = scoringReview && (
     <ApplyToJobModal
       mode="scoring"
+      showArchivedVersions
       resumes={scoringReview.candidates.map(c => ({
         id: c.resumeId,
         name: c.name || 'Unknown',
@@ -3356,6 +3451,11 @@ export default function AITalentMatchPage({
         </div>
       </main>
     );
+  }
+
+  if (viewMode === 'history' && !firstPaintDone) {
+    if (!landingReady) return <AITalentMatchSkeleton />;
+    setFirstPaintDone(true);
   }
 
   if (viewMode === 'history') {
@@ -3997,10 +4097,11 @@ export default function AITalentMatchPage({
       // outright, whatever the permission, with that as the reason — this
       // list has no JobActionLock provider (Job Details' own) around it.
       const selectionJobLock = resolveSelectionJobLock(targets);
-      // Any archived resume in the selection blocks scoring and both invites
-      // outright too — same lockout the per-row menus use.
-      const selectionArchivedCount = rows.filter(r => r.isArchived).length;
-      const selectionLock = selectionJobLock ?? (selectionArchivedCount > 0 ? ARCHIVED_ACTION_MESSAGE : null);
+      // Archived resumes are left out of scoring and both invites; those
+      // lock only when every selected resume is archived.
+      const activeRows = rows.filter(r => !r.isArchived);
+      const selectionArchivedCount = rows.length - activeRows.length;
+      const selectionLock = selectionJobLock ?? (selectionArchivedCount > 0 && activeRows.length === 0 ? ARCHIVED_ACTION_MESSAGE : null);
       const assessmentAllowed = canInviteAssessmentFromMatch && !selectionLock;
       const assessmentReason = selectionLock ?? ASSESSMENT_INVITE_DENIED;
       const interviewAllowed = canInviteAIInterviewFromMatch && !selectionLock;
@@ -4027,6 +4128,7 @@ export default function AITalentMatchPage({
               {/* Light grey header strip: how many the actions run on. */}
               <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
                 {count} {count === 1 ? noun.one : noun.many} selected
+                <ArchivedResumesNote count={selectionArchivedCount} />
               </div>
               {/* Score Resumes — the ticked candidates not yet scored against
                   their job (scoring runs per job). */}
@@ -4042,7 +4144,7 @@ export default function AITalentMatchPage({
               <DropdownMenuItem
                 className={`${actionsMenuItemClass} ${!canRunScoring || selectionLock ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
                 aria-disabled={!canRunScoring || undefined}
-                // A Disabled / Archived JD, or an archived resume in the selection, can't be scored against.
+                // A Disabled / Archived JD, or a selection of only archived resumes, can't be scored against.
                 disabled={canRunScoring && !!selectionLock}
                 title={!canRunScoring ? 'You do not have permission to score resumes' : selectionLock ?? undefined}
                 onSelect={(e) => {
@@ -4055,8 +4157,8 @@ export default function AITalentMatchPage({
                   if (!jdId) return;
                   const item = itemFor(jdId);
                   if (!item) return;
-                  const toScore = rows.filter(r => !!r.resumeId && !scoreIdFor(item.jobId, r.resumeId));
-                  const already = rows.length - toScore.length;
+                  const toScore = activeRows.filter(r => !!r.resumeId && !scoreIdFor(item.jobId, r.resumeId));
+                  const already = activeRows.length - toScore.length;
                   if (toScore.length === 0) {
                     toast.info('All selected candidates are already scored for this job — use View Scorecard.');
                     return;
@@ -4115,7 +4217,7 @@ export default function AITalentMatchPage({
                   }
                   if (!guard()) return;
                   const jdId = oneJob();
-                  if (jdId) openInviteForRows('assessment', jdId, rows, onClear);
+                  if (jdId) openInviteForRows('assessment', jdId, activeRows, onClear);
                 },
                     })}
               {renderInviteTargetItems({
@@ -4140,7 +4242,7 @@ export default function AITalentMatchPage({
                     setSelectedHistoryItem(item);
                     setSelectedJob(item.jobId);
                   }
-                  openInviteForRows('interview', jdId, rows, onClear);
+                  openInviteForRows('interview', jdId, activeRows, onClear);
                 },
                     })}
             </DropdownMenuContent>
@@ -4266,11 +4368,12 @@ export default function AITalentMatchPage({
         {/* The candidate roll-up is an in-page view on this same route, so the
             trail stays at the module level — no extra step is added. */}
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Talent Match' }]} />
+        <PageHelp id="talentMatch" title={PAGE_HELP.talentMatch.title} tips={PAGE_HELP.talentMatch.tips} guideHref="/help?article=ai-talent-match" className="mb-4" />
         <PageHeader
           // Same icon as the dashboard's AI Talent Match card.
-          icon={<TalentMatchIcon className="h-5 w-5 text-brand-orange-deep" />}
+          icon={<TalentMatchIcon className="h-5 w-5" />}
           title="AI Talent Match"
-          description="Review jobs with AI-matched candidates and their results"
+          description={<>Review jobs with AI-matched candidates and their results <InfoHint text={`${HELP_TEXT.talentMatchLabel} ${HELP_TEXT.talentMatchUnits}`} label="How AI Talent Match works" /></>}
           actions={
             <div className="flex w-full items-center gap-2 flex-wrap sm:w-auto sm:justify-end">
               {onBack && (
@@ -4351,7 +4454,7 @@ export default function AITalentMatchPage({
             tone="neutral"
             active={!onCandidates}
             showClickArrow
-            icon={History}
+            icon={Briefcase}
             label="Matched Jobs"
             value={cardStats ? cardStats.matched_jobs : statLoading}
             sparkline={false}
@@ -4427,7 +4530,7 @@ export default function AITalentMatchPage({
                 No matched candidates at all (unfiltered `cardStats`, nothing
                 narrowing) → no toolbar; the empty state carries Run AI Match. */}
             {!(cardStats?.total_candidates === 0 && filteredCandidateRows.length === 0 && !loadingCandidateRows && !candidateSearch.isNarrowed && !candidateRatingBand) && (
-            <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card mb-4">
+            <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card mb-4 lg:[&_.tf-tb-controls>*]:!flex-none">
               <ListToolbar
                 searchValue={candidateSearchQuery}
                 onSearchChange={candidateSearch.setQuery}
@@ -4437,6 +4540,18 @@ export default function AITalentMatchPage({
                 controlsFollowSearch
                 leadingActions={
                   <div className="tf-jobs-filter-pills contents">
+                    {candidateLocations.length > 0 && (
+                      <SearchableSelect
+                        className="w-full sm:w-48"
+                        value={candidateFilterLocation === 'all' ? '' : candidateFilterLocation}
+                        onChange={(v) => candidateSearch.setFilter('location', v || 'all')}
+                        options={candidateLocations.map(loc => ({ value: loc, label: loc }))}
+                        allLabel="All Locations"
+                        placeholder="All Locations"
+                        searchPlaceholder="Search location..."
+                        ariaLabel="Filter by location"
+                      />
+                    )}
                     <SearchableSelect
                       className="w-full sm:w-52"
                       value={candidateFilterJob === 'all' ? '' : candidateFilterJob}
@@ -4552,22 +4667,6 @@ export default function AITalentMatchPage({
                         className={FIELD_SELECT_CLASS}
                       />
                     </div>
-
-                    {candidateLocations.length > 0 && (
-                      <div>
-                        <label className="block tf-label mb-1.5">Location</label>
-                        <FilterSelect
-                          value={candidateDraft.location}
-                          onChange={(v) => candidateSearch.setDraftFilter('location', v)}
-                          ariaLabel="Location"
-                          options={[
-                            { value: 'all', label: 'All Locations' },
-                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
-                          ]}
-                          className={FIELD_SELECT_CLASS}
-                        />
-                      </div>
-                    )}
                   </div>
 
                   {/* Active filter tags as the popup's last line — phones / tablets only. */}
@@ -4695,6 +4794,8 @@ export default function AITalentMatchPage({
               /* View by Candidates: expand, Candidate, Job Versions, Job Titles,
                  Latest Matched, Actions. */
               <MatchTableSkeleton cols={['w-6', 'w-32', 'w-24', 'w-28', 'w-24', 'w-16']} />
+            ) : candList.error && candList.items.length === 0 ? (
+              <LoadErrorState what="matched candidates" error={candList.error} onRetry={candList.refresh} retrying={candList.refreshing} />
             ) : filteredCandidateRows.length === 0 ? (
               <IllustratedEmptyState
                 illustration={candidateFiltersApplied
@@ -4871,8 +4972,8 @@ export default function AITalentMatchPage({
                                     >
                                       <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                                     </IconButton>
-                                    {/* View Resume and Attachments in the ⋮ menu — the
-                                        same menu as this candidate's card. */}
+                                    {/* View Resume in the ⋮ menu opens the resume versions
+                                        popup — the same menu as this candidate's card. */}
                                     <DropdownMenu>
                                       <DropdownMenuTrigger asChild>
                                         <IconButton bare label="Actions" type="button" className="tf-kebab-btn">
@@ -4880,13 +4981,9 @@ export default function AITalentMatchPage({
                                         </IconButton>
                                       </DropdownMenuTrigger>
                                       <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
-                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => openCandidateResume(row, sortedCandidateRows)}>
+                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => handleAttachmentsClick(row.best)}>
                                           <Eye className="w-4 h-4 text-menu-icon-view" />
                                           <span className={MENU_ITEM_SCALE_CLASS}>View Resume</span>
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => handleAttachmentsClick(row.best)}>
-                                          <Paperclip className="w-4 h-4 text-menu-icon-download" />
-                                          <span className={MENU_ITEM_SCALE_CLASS}>Attachments</span>
                                         </DropdownMenuItem>
                                       </DropdownMenuContent>
                                     </DropdownMenu>
@@ -5127,13 +5224,9 @@ export default function AITalentMatchPage({
                               </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-52 !rounded-lg !bg-white dark:!bg-[var(--surface)] !py-1 !px-0 !shadow-xl">
-                              <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => openCandidateResume(row, sortedCandidateRows)}>
+                              <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => handleAttachmentsClick(row.best)}>
                                 <Eye className="w-4 h-4 text-menu-icon-view" />
                                 <span className={MENU_ITEM_SCALE_CLASS}>View Resume</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem className={actionsMenuItemClass} onSelect={() => handleAttachmentsClick(row.best)}>
-                                <Paperclip className="w-4 h-4 text-menu-icon-download" />
-                                <span className={MENU_ITEM_SCALE_CLASS}>Attachments</span>
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -5383,6 +5476,22 @@ export default function AITalentMatchPage({
                 onSearchChange={candidateSearch.setQuery}
                 searchDebounceMs={0}
                 searchPlaceholder="Search candidates by name, email or job..."
+                leadingActions={
+                  <div className="tf-jobs-filter-pills contents">
+                    {candidateLocations.length > 0 && (
+                      <SearchableSelect
+                        className="w-full sm:w-48"
+                        value={candidateFilterLocation === 'all' ? '' : candidateFilterLocation}
+                        onChange={(v) => candidateSearch.setFilter('location', v || 'all')}
+                        options={candidateLocations.map(loc => ({ value: loc, label: loc }))}
+                        allLabel="All Locations"
+                        placeholder="All Locations"
+                        searchPlaceholder="Search location..."
+                        ariaLabel="Filter by location"
+                      />
+                    )}
+                  </div>
+                }
                 onFiltersOpenChange={onCandidateFiltersOpenChange}
                 filtersPopover={
                   /* Same fields as "View by Candidates" — one filter set for
@@ -5606,21 +5715,6 @@ export default function AITalentMatchPage({
                         className="tf-input"
                       />
                     </div>
-                    {candidateLocations.length > 0 && (
-                      <div>
-                        <label className="block tf-label mb-1.5">Location</label>
-                        <FilterSelect
-                          value={candidateDraft.location}
-                          onChange={(v) => candidateSearch.setDraftFilter('location', v)}
-                          ariaLabel="Location"
-                          options={[
-                            { value: 'all', label: 'All Locations' },
-                            ...candidateLocations.map(loc => ({ value: loc, label: clampOptionLabel(loc), title: loc })),
-                          ]}
-                          className={FIELD_SELECT_CLASS}
-                        />
-                      </div>
-                    )}
                     {candidateJobTitles.length > 0 && (
                       <div>
                         <label className="block tf-label mb-1.5">Matched Job</label>
@@ -5836,6 +5930,8 @@ export default function AITalentMatchPage({
               <MatchTableSkeleton
                 cols={['w-6', 'w-20', 'w-28', 'w-24', 'w-28', 'w-20', 'w-20', 'w-24', 'w-16', 'w-24', 'w-20', 'w-20', 'w-16', 'w-20', 'w-16']}
               />
+            ) : candList.error && candList.items.length === 0 ? (
+              <LoadErrorState what="matched resumes" error={candList.error} onRetry={candList.refresh} retrying={candList.refreshing} className="tf-panel" />
             ) : filteredAllResumeRows.length === 0 ? (
               <div className="tf-panel p-8 sm:p-10 text-center">
                 <div className="w-12 h-12 rounded-full bg-brand-blue/10 text-brand-blue flex items-center justify-center mx-auto mb-3">
@@ -6373,12 +6469,14 @@ export default function AITalentMatchPage({
                     {/* Candidate-level: a job stays when ANY of its candidates matches. */}
                     <div>
                       <label className={labelCls}>Candidate Location</label>
-                      <input
-                        type="text"
+                      <SearchableSelect
                         value={historyDraft.location}
-                        onChange={(e) => historySearch.setDraftFilter('location', e.target.value)}
-                        placeholder="e.g. Chennai"
-                        className="tf-input"
+                        onChange={(v) => historySearch.setDraftFilter('location', v)}
+                        options={(facets?.candidate_locations ?? []).map(l => ({ value: l, label: l }))}
+                        allLabel="All Locations"
+                        placeholder="All Locations"
+                        searchPlaceholder="Search location..."
+                        ariaLabel="Candidate Location"
                       />
                     </div>
                     <div>
@@ -6688,12 +6786,12 @@ export default function AITalentMatchPage({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenuItem className="group" onSelect={openResults}>
-                      <FileText className="w-4 h-4" />
+                      <FileText className="w-4 h-4 text-menu-icon-view" />
                       <span className={MENU_ITEM_SCALE_CLASS}>View Details</span>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem className="group" onSelect={() => openMatchHistoryModal(item, historyKey)}>
-                      <History className="w-4 h-4" />
+                      <History className="w-4 h-4 text-menu-icon-secondary" />
                       <span className={MENU_ITEM_SCALE_CLASS}>Match History</span>
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -7160,7 +7258,7 @@ export default function AITalentMatchPage({
                             title="No candidates matched — nothing to select"
                             className="inline-flex p-1.5 -ml-1.5 rounded flex-shrink-0 cursor-not-allowed"
                           >
-                            <Square className="w-4 h-4 text-muted-foreground dark:text-slate-600 bg-gray-100 dark:bg-slate-800 rounded-sm" />
+                            <Square className="w-4 h-4 text-muted-foreground dark:text-slate-400 bg-gray-100 dark:bg-slate-800 rounded-sm" />
                           </span>
                         )}
                         {hasMatches && (
@@ -7258,7 +7356,13 @@ export default function AITalentMatchPage({
                           if (!canRunAiMatch) return;
                           handleRunAIMatch(session.jd_id || item.jobId);
                         }}
-                        runMatchDisabledReason={!canRunAiMatch ? 'You do not have permission to run AI Talent Match' : undefined}
+                        runMatchDisabledReason={(session) => {
+                          if (!canRunAiMatch) return 'You do not have permission to run AI Talent Match';
+                          const st = jdStatusOf(session.jd_id || item.jobId)?.toLowerCase();
+                          return st === 'disabled' || st === 'archived'
+                            ? `This job is ${st} — ${st === 'archived' ? 'unarchive' : 'enable'} it to run AI Talent Match`
+                            : undefined;
+                        }}
                       />
                     </div>
                   );
@@ -7561,7 +7665,7 @@ export default function AITalentMatchPage({
                           {isSelected ? <CheckSquare className="w-4 h-4 text-brand-blue" /> : isPartlySelected ? <MinusSquare className="w-4 h-4 text-brand-blue" /> : <Square className="w-4 h-4 text-gray-500" />}
                         </IconButton>
                       ) : (
-                        <Square className="w-4 h-4 text-muted-foreground dark:text-slate-600" />
+                        <Square className="w-4 h-4 text-muted-foreground dark:text-slate-400" />
                       )}
                     </td>
                     <td className="tf-td">
@@ -7702,6 +7806,8 @@ export default function AITalentMatchPage({
           );
         })() : jobsList.loading ? (
           <MatchTableSkeleton cols={['w-24', 'w-48', 'w-24', 'w-32', 'w-24']} rows={5} />
+        ) : jobsList.error ? (
+          <LoadErrorState what="matched jobs" error={jobsList.error} onRetry={jobsList.refresh} retrying={jobsList.refreshing} />
         ) : (matchStats?.matched_jobs ?? 0) === 0 && !historySearch.isNarrowed && !candidateRatingBand ? (
           <IllustratedEmptyState
             illustration={<FolderIconIllustration icon={Sparkles} badge="search" />}
@@ -7747,6 +7853,7 @@ export default function AITalentMatchPage({
           candidate={selectedVersionsCandidate}
           versions={realVersionsData}
           loading={loadingVersions}
+          expectedCount={selectedVersionsCandidate.attachmentCount}
           onClose={() => {
             setSelectedVersionsCandidate(null);
             setRealVersionsData([]);
@@ -7845,21 +7952,25 @@ export default function AITalentMatchPage({
 
         // Rating Breakdown donut — every version, or the one picked in its
         // own dropdown. The distribution bars stay all-versions, so the two
-        // cards answer different questions. A picked version that's gone
-        // (refresh) falls back to all.
-        const breakdownVersion = historyBreakdownVersion === 'all'
-          ? undefined
-          : versionList.find(v => v.session.id === historyBreakdownVersion);
-        const breakdownResults = breakdownVersion ? (breakdownVersion.session.results || []) : allResults;
-        const breakdownTotal = breakdownVersion
-          ? (breakdownVersion.session.total_matches ?? breakdownResults.length)
+        // cards answer different questions. A picked version with no match
+        // run yet shows an empty donut (0).
+        const breakdownPicked = historyBreakdownVersion !== 'all';
+        const breakdownVersion = breakdownPicked
+          ? versionList.find(v => String(v.versionNumber) === historyBreakdownVersion)
+          : undefined;
+        const breakdownResults = breakdownPicked ? (breakdownVersion?.session.results || []) : allResults;
+        const breakdownTotal = breakdownPicked
+          ? (breakdownVersion?.session.total_matches ?? breakdownResults.length)
           : totalMatched;
         const breakdownRows = distributionRows.map(row => ({
           ...row,
-          value: breakdownVersion
+          value: breakdownPicked
             ? breakdownResults.filter(r => matchBandForRating(ratingFor(r)) === row.band).length
             : row.value,
         }));
+        // Both Version dropdowns list every version a job can have (v1 – v5),
+        // not only the ones that have a match run.
+        const versionOptions = Array.from({ length: MAX_ENTITY_VERSIONS }, (_, i) => ({ value: String(i + 1), label: `v${i + 1}` }));
         const pieSegments = breakdownRows.filter(row => row.value > 0);
         const breakdownPct = (value: number) => breakdownTotal > 0 ? Math.round((value / breakdownTotal) * 100) : 0;
 
@@ -7942,7 +8053,7 @@ export default function AITalentMatchPage({
                       ))}
                     </div>
                     <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-3 mb-3">
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2 sm:overflow-x-auto py-1 -my-1">
+                      <div className="flex flex-col lg:flex-row items-stretch lg:items-end gap-2 lg:overflow-x-auto py-1 -my-1">
                         {Array.from({ length: 5 }).map((_, i) => (
                           <div key={i} className="flex-1 min-w-[8rem] space-y-1.5">
                             <Skeleton className="h-3 w-16" />
@@ -7952,11 +8063,32 @@ export default function AITalentMatchPage({
                         <Skeleton className="h-9 w-9 rounded-lg" />
                       </div>
                     </div>
-                    {/* Version history: Version, Matched By, Date, Candidates,
-                        Rating (10 / 9-7 / Below 7), Status, Action. */}
-                    <MatchTableSkeleton
-                      cols={['w-16', 'w-24', 'w-20', 'w-16', 'w-10', 'w-10', 'w-10', 'w-16', 'w-16']}
-                    />
+                    {/* Same grid as the loaded view: version table + Rating
+                        Distribution on the left (xl: 2 of 3), Rating Breakdown
+                        card on the right. Version history: Version, Matched By,
+                        Date, Candidates, Rating (10 / 9-7 / Below 7), Status, Action. */}
+                    <div className="tf-grid-3 items-stretch">
+                      <div className="xl:col-span-2">
+                        <MatchTableSkeleton
+                          cols={['w-16', 'w-24', 'w-20', 'w-16', 'w-10', 'w-10', 'w-10', 'w-16', 'w-16']}
+                        />
+                        <div className="mt-4 rounded-xl border border-gray-200 dark:border-slate-700 p-4 space-y-3">
+                          <Skeleton className="h-4 w-48" />
+                          {Array.from({ length: 3 }).map((_, i) => (
+                            <Skeleton key={i} className="h-3 w-full rounded-full" />
+                          ))}
+                        </div>
+                      </div>
+                      <div className="rounded-xl border border-gray-200 dark:border-slate-700 p-4 flex flex-col items-center gap-4">
+                        <Skeleton className="h-4 w-32 self-start" />
+                        <Skeleton className="h-36 w-36 rounded-full" />
+                        <div className="w-full space-y-2">
+                          {Array.from({ length: 3 }).map((_, i) => (
+                            <Skeleton key={i} className="h-3.5 w-full" />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
                   </>
                 ) : (
                   <>
@@ -8023,14 +8155,14 @@ export default function AITalentMatchPage({
                           />
                         </div>
                         <div className="flex-1 min-w-[7rem]">
-                          <label className={filterLabelClass}>Version</label>
+                          <label className={filterLabelClass}>Job Version</label>
                           <FilterSelect
                             value={historyModalFilter.version === 'all' ? 'all' : String(historyModalFilter.version)}
                             onChange={(val) => setHistoryModalFilter(prev => ({ ...prev, version: val === 'all' ? 'all' : Number(val) }))}
-                            ariaLabel="Version"
+                            ariaLabel="Job Version"
                             options={[
                               { value: 'all', label: 'All Versions' },
-                              ...versionList.filter(v => isAllowedVersion(v.versionNumber)).map(v => ({ value: String(v.versionNumber), label: `v${v.versionNumber}` })),
+                              ...versionOptions,
                             ]}
                             className={FIELD_SELECT_CLASS}
                           />
@@ -8136,14 +8268,13 @@ export default function AITalentMatchPage({
                                       </span>
                                     </td>
                                     <td className="tf-td whitespace-nowrap text-gray-700 dark:text-slate-300">
-                                      <span className="inline-flex items-center gap-1.5 max-w-[11rem]" title={version.session.run_by_email || matchedBy}>
-                                        <Sparkles className="w-3.5 h-3.5 text-brand-cyan flex-shrink-0" />
+                                      <span className="inline-flex items-center max-w-[11rem]" title={version.session.run_by_email || matchedBy}>
                                         <span className="truncate">{matchedBy}</span>
                                       </span>
                                     </td>
                                     <td className="tf-td whitespace-nowrap text-gray-600 dark:text-slate-400">
                                       <div>{formatISTDate(version.lastMatchedAt)}</div>
-                                      <div className="text-gray-500 dark:text-slate-600">{formatISTTime(version.lastMatchedAt)}</div>
+                                      <div className="text-gray-500 dark:text-slate-400">{formatISTTime(version.lastMatchedAt)}</div>
                                     </td>
                                     <td className="tf-td">
                                       <div className="flex items-center gap-2">
@@ -8268,12 +8399,12 @@ export default function AITalentMatchPage({
                             <span className="tf-row-title truncate">Rating Breakdown</span>
                           </div>
                           <FilterSelect
-                            value={breakdownVersion ? String(breakdownVersion.session.id) : 'all'}
+                            value={historyBreakdownVersion}
                             onChange={(v) => setHistoryBreakdownVersion(v)}
-                            ariaLabel="Rating breakdown version"
+                            ariaLabel="Rating breakdown job version"
                             options={[
                               { value: 'all', label: 'All Versions' },
-                              ...versionList.filter(v => isAllowedVersion(v.versionNumber)).map(v => ({ value: String(v.session.id), label: `v${v.versionNumber}` })),
+                              ...versionOptions,
                             ]}
                             className="w-auto sm:w-auto text-xs px-2 sm:pl-2 sm:pr-2 py-1.5 sm:py-1.5 rounded-lg sm:rounded-lg dark:text-slate-100 flex-shrink-0"
                           />
@@ -8347,6 +8478,7 @@ export default function AITalentMatchPage({
 
       {createSendDialogEl}
       {scoringReviewDialog}
+      {rescoreReview.dialog}
       {/* Preview Resume from a row's ⋮ menu (View by Job / View by Candidates) —
           this view returns early, so the results view's copy below never rendered here. */}
       {previewResume && (
@@ -8399,7 +8531,7 @@ export default function AITalentMatchPage({
       || '';
     const resultsJobCode = selectedJobData?.jobId || resultsLineageEntry?.job_id;
     const resultsVersionNumber = resultsLineageEntry?.version_number ?? selectedJobData?.currentVersion;
-    const resultsJobStatus = (resultsLineageEntry?.status || selectedJobData?.status || jdStatusOf(selectedJob) || '').toLowerCase();
+    const resultsJobStatus = (liveJdStatus[selectedJob] || resultsLineageEntry?.status || selectedJobData?.status || jdStatusOf(selectedJob) || '').toLowerCase();
     const canRunAgainHere = resultsJobStatus !== 'disabled' && resultsJobStatus !== 'archived';
 
     const matchedVersionOptions: { jdId: string; number: number; matchedAt?: Date; session?: AIMatchSessionVersion['session'] }[] = (historyVersionsByJob[resultsHistoryKey] ?? [])
@@ -8557,6 +8689,8 @@ export default function AITalentMatchPage({
     // comes back when the filter is cleared) but never acted on.
     const visibleSelectedCandidates = filteredCandidates.filter(c => selectedCandidates.includes(c.id));
     const visibleSelectedCount = visibleSelectedCandidates.length;
+    // Archived resumes are never scored, so they need no units.
+    const activeSelectedCount = visibleSelectedCandidates.filter(c => !c.isArchived).length;
     const hiddenSelectedCount = selectedCandidates.length - visibleSelectedCount;
     const candidatesToExport = selectedCandidates.length > 0
       ? visibleSelectedCandidates
@@ -8632,6 +8766,7 @@ export default function AITalentMatchPage({
       <>
       {createSendDialogEl}
       {scoringReviewDialog}
+      {rescoreReview.dialog}
       <ExportFormatModal
         open={showCandidateExportModal}
         onClose={() => setShowCandidateExportModal(false)}
@@ -8887,8 +9022,8 @@ export default function AITalentMatchPage({
           {!isLoadingResultsFromHistory && matchedCandidates.length > 0 && (
           /* Phones / tablets: the Job Openings list's toolbar card; phones get its
              line layout (globals.css, `.tf-jobs-toolbar`): search · filter icon ·
-             List / Grid, the panel under it, then Actions on a line of its own. */
-          <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card mb-4 space-y-3">
+             List / Grid, the panel under it, then Select All, then Actions. */
+          <div className="tf-jobs-toolbar tf-rs-toolbar tf-toolbar-card mb-4 space-y-3 max-sm:[&_.tf-tb-lead]:contents sm:max-lg:[&_[data-tb-filters]]:!grow-0 sm:max-lg:[&_[data-tb-reset]]:!grow-0">
             {/* Stats strip: counts for this job's whole result (not the
                 filtered view); each chip applies its filter, a lit chip clicked
                 again takes it off. Same rules as the list filter below. */}
@@ -8924,6 +9059,22 @@ export default function AITalentMatchPage({
               );
             })()}
             <ListToolbar
+              beforeSearch={filteredCandidates.length > 0 ? (
+                <div className="tf-jobs-select max-sm:min-w-full">
+                  <SelectAllMenu
+                    selectedCount={visibleSelectedCount}
+                    pageCount={paginatedCandidates.length}
+                    totalCount={filteredCandidates.length}
+                    noun="candidates"
+                    allSelected={visibleSelectedCount === filteredCandidates.length}
+                    pageSelected={paginatedCandidates.every(c => selectedCandidates.includes(c.id))}
+                    onSelectPage={() => setSelectedCandidates(prev => Array.from(new Set([...prev, ...paginatedCandidates.map(c => c.id)])))}
+                    onDeselectPage={() => setSelectedCandidates(prev => prev.filter(id => !paginatedCandidates.some(c => c.id === id)))}
+                    onSelectAll={() => setSelectedCandidates(prev => Array.from(new Set([...prev, ...filteredCandidates.map(c => c.id)])))}
+                    onClear={() => setSelectedCandidates([])}
+                  />
+                </div>
+              ) : undefined}
               searchValue={searchQuery}
               onSearchChange={setSearchQuery}
               searchPlaceholder="Search by name, email, phone, location or skills..."
@@ -9118,124 +9269,135 @@ export default function AITalentMatchPage({
                 </div>
               }
             >
-              {/* One Actions dropdown (matching Resume Scoring's bulk bar):
-                  Score, Export and Invite live inside it — shown only once
-                  candidates are ticked — instead of three separate buttons. */}
-              {selectedCandidates.length > 0 && (() => {
-                const resultsSessionId = selectedHistoryItem?.id ?? historyItemForSelectedJob?.id ?? '';
-                const rows = visibleSelectedCandidates
-                  .map(c => toInviteRow(resultsSessionId, selectedJob, c));
-                const noneVisible = visibleSelectedCount === 0
-                  ? 'The selected candidates are hidden by the current search or filters'
-                  : null;
-                const target = [inviteTargetJobOf(selectedJob, resultsJobTitle)];
-                // Archived/Disabled → every Create/Send item below goes
-                // disabled with that as the reason, whatever the permission
-                // or the job's existing Assessment/AI Interview setup.
-                const jobLockOnly = resolveSelectionJobLock(target);
-                // Any archived resume in the selection blocks scoring and
-                // both invites too — same lockout the per-row menus use.
-                const archivedCount = rows.filter(r => r.isArchived).length;
-                const jobLock = noneVisible ?? jobLockOnly ?? (archivedCount > 0 ? ARCHIVED_ACTION_MESSAGE : null);
-                const unitsShort = availableUnits !== null && visibleSelectedCount > availableUnits;
-                return (
-                  <div className="tf-jobs-actions-line contents">
-                    <span aria-hidden className="hidden sm:block h-6 w-px bg-gray-300 dark:bg-slate-600 mx-1" />
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className="relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 shadow-sm animate-in fade-in zoom-in-95 duration-300"
-                          aria-label={`Actions for ${visibleSelectedCount} selected`}
-                        >
-                          <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
-                            <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
-                            <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
-                          </span>
-                          Actions ({visibleSelectedCount})
-                          <ChevronDown className="w-4 h-4" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
-                        {/* Light grey header strip: how many the actions run on. */}
-                        <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
-                          {visibleSelectedCount} selected
-                          {hiddenSelectedCount > 0 && (
-                            <span className="block normal-case font-normal tracking-normal text-gray-500">
-                              {hiddenSelectedCount} more hidden by filters — not included
-                            </span>
-                          )}
-                        </div>
-                        {/* Score — the shared Score Resume dialog for the ticked candidates. */}
-                        <DropdownMenuItem
-                          className={`${actionsMenuItemClass} ${(!canRunScoring || unitsShort || jobLock) ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
-                          aria-disabled={!canRunScoring || undefined}
-                          // A Disabled / Archived JD can't be scored against — same as Resume Scoring.
-                          disabled={canRunScoring && (unitsShort || !!jobLock)}
-                          title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Not enough Resume Scoring units for this selection — select fewer or add units.' : undefined}
-                          onSelect={(e) => {
-                            if (!canRunScoring || jobLock) { e.preventDefault(); return; }
-                            void handleSubmitToScoring(visibleSelectedCandidates.map(c => c.id), undefined, () => setSelectedCandidates([]));
-                          }}
-                        >
-                          <ClipboardList className="w-4 h-4 text-menu-icon-score" />
-                          <span className={MENU_ITEM_SCALE_CLASS}>Score Resumes</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          className={`${actionsMenuItemClass} ${!canExport ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
-                          aria-disabled={!canExport || undefined}
-                          title={!canExport ? 'You do not have permission to export' : undefined}
-                          onSelect={(e) => {
-                            if (!canExport) { e.preventDefault(); return; }
-                            if (candidatesToExport.length === 0) { toast.error('No candidates to export'); return; }
-                            setShowCandidateExportModal(true);
-                          }}
-                        >
-                          <FileDown className="w-4 h-4 text-menu-icon-download" />
-                          <span className={MENU_ITEM_SCALE_CLASS}>Export</span>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator className="my-1 bg-gray-100" />
-                        {/* Create / Send — the one popup for both (it offers
-                            Create when the job has none yet, else Send). */}
-                        {(() => {
-                          const asmtDisabled = !canInviteAssessmentFromMatch || !!jobLock;
-                          const intvDisabled = !canInviteAIInterviewFromMatch || !!jobLock;
-                          return (
-                            <>
-                              <DropdownMenuItem
-                                className={`${actionsMenuItemClass} ${asmtDisabled ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
-                                aria-disabled={asmtDisabled || undefined}
-                                title={!canInviteAssessmentFromMatch ? ASSESSMENT_INVITE_DENIED : jobLock || undefined}
-                                onSelect={(e) => {
-                                  if (asmtDisabled) { e.preventDefault(); return; }
-                                  openInviteForRows('assessment', selectedJob, rows, () => setSelectedCandidates([]));
-                                }}
-                              >
-                                <ClipboardList className="w-4 h-4 text-menu-icon-view" />
-                                <span className={MENU_ITEM_SCALE_CLASS}>Create / Send Assessment</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className={`${actionsMenuItemClass} ${intvDisabled ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
-                                aria-disabled={intvDisabled || undefined}
-                                title={!canInviteAIInterviewFromMatch ? AI_INTERVIEW_INVITE_DENIED : jobLock || undefined}
-                                onSelect={(e) => {
-                                  if (intvDisabled) { e.preventDefault(); return; }
-                                  openInviteForRows('interview', selectedJob, rows, () => setSelectedCandidates([]));
-                                }}
-                              >
-                                <Video className="w-4 h-4 text-menu-icon-ai" />
-                                <span className={MENU_ITEM_SCALE_CLASS}>Create / Send AI Interview</span>
-                              </DropdownMenuItem>
-                            </>
-                          );
-                        })()}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                );
-              })()}
               <ListViewToggle value={resultsDisplayMode} onChange={setDisplayModeEverywhere} className="tf-jobs-viewtoggle h-9 [&>button]:p-[7px]" />
             </ListToolbar>
+            {/* One Actions dropdown (matching Resume Scoring's bulk bar):
+                Score, Export and Invite live inside it — shown only once
+                candidates are ticked — instead of three separate buttons.
+                On a row of its own under the toolbar, with Clear, as on View by Job. */}
+            {selectedCandidates.length > 0 && (() => {
+              const resultsSessionId = selectedHistoryItem?.id ?? historyItemForSelectedJob?.id ?? '';
+              const rows = visibleSelectedCandidates
+                .map(c => toInviteRow(resultsSessionId, selectedJob, c));
+              const noneVisible = visibleSelectedCount === 0
+                ? 'The selected candidates are hidden by the current search or filters'
+                : null;
+              const target = [inviteTargetJobOf(selectedJob, resultsJobTitle)];
+              // Archived/Disabled → every Create/Send item below goes
+              // disabled with that as the reason, whatever the permission
+              // or the job's existing Assessment/AI Interview setup.
+              const jobLockOnly = resolveSelectionJobLock(target);
+              // Archived resumes are left out of scoring and both invites;
+              // those lock only when every selected resume is archived.
+              const activeRows = rows.filter(r => !r.isArchived);
+              const archivedCount = rows.length - activeRows.length;
+              const jobLock = noneVisible ?? jobLockOnly ?? (archivedCount > 0 && activeRows.length === 0 ? ARCHIVED_ACTION_MESSAGE : null);
+              const unitsShort = availableUnits !== null && activeSelectedCount > availableUnits;
+              return (
+                <StickyBulkBar className="mt-3 max-sm:mt-0 basis-full order-last flex flex-wrap items-center gap-2 animate-in fade-in slide-in-from-top-1 duration-200 motion-reduce:animate-none">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className="relative h-9 px-3 rounded-lg font-medium text-sm whitespace-nowrap inline-flex items-center justify-center gap-2 transition-all bg-gray-100 text-gray-700 border border-gray-200 hover:bg-gray-200 hover:border-gray-300 data-[state=open]:bg-gray-200 shadow-sm animate-in fade-in zoom-in-95 duration-300"
+                        aria-label={`Actions for ${visibleSelectedCount} selected`}
+                      >
+                        <span aria-hidden className="absolute -top-1 -right-1 flex h-3 w-3">
+                          <span className="absolute inline-flex h-full w-full rounded-full bg-brand-orange opacity-75 animate-ping [animation-iteration-count:4]" />
+                          <span className="relative inline-flex h-3 w-3 rounded-full bg-brand-orange ring-2 ring-white dark:ring-[var(--surface)]" />
+                        </span>
+                        Actions ({visibleSelectedCount})
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-60 overflow-hidden !rounded-lg !bg-white dark:!bg-[var(--surface)] !pt-0 !pb-1 !px-0 !shadow-xl [&_[role=menuitem][data-highlighted]]:!bg-gray-100 dark:[&_[role=menuitem][data-highlighted]]:!bg-[var(--surface-hover)] [&_[role=menuitem]:hover]:!bg-gray-100 dark:[&_[role=menuitem]:hover]:!bg-[var(--surface-hover)]">
+                      {/* Light grey header strip: how many the actions run on. */}
+                      <div className="px-4 py-2 bg-gray-50 border-b border-gray-100 text-2xs font-semibold uppercase tracking-wide text-gray-500">
+                        {visibleSelectedCount} selected
+                        {hiddenSelectedCount > 0 && (
+                          <span className="block normal-case font-normal tracking-normal text-gray-500">
+                            {hiddenSelectedCount} more hidden by filters — not included
+                          </span>
+                        )}
+                        <ArchivedResumesNote count={archivedCount} />
+                      </div>
+                      {/* Score — the shared Score Resume dialog for the ticked candidates. */}
+                      <DropdownMenuItem
+                        className={`${actionsMenuItemClass} ${(!canRunScoring || unitsShort || jobLock) ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                        aria-disabled={!canRunScoring || undefined}
+                        // A Disabled / Archived JD can't be scored against — same as Resume Scoring.
+                        disabled={canRunScoring && (unitsShort || !!jobLock)}
+                        title={!canRunScoring ? 'You do not have permission to score resumes' : jobLock ? jobLock : unitsShort ? 'Not enough Resume Scoring units for this selection — select fewer or add units.' : undefined}
+                        onSelect={(e) => {
+                          if (!canRunScoring || jobLock) { e.preventDefault(); return; }
+                          void handleSubmitToScoring(visibleSelectedCandidates.filter(c => !c.isArchived).map(c => c.id), undefined, () => setSelectedCandidates([]));
+                        }}
+                      >
+                        <ClipboardList className="w-4 h-4 text-menu-icon-score" />
+                        <span className={MENU_ITEM_SCALE_CLASS}>Score Resumes</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={`${actionsMenuItemClass} ${!canExport ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                        aria-disabled={!canExport || undefined}
+                        title={!canExport ? 'You do not have permission to export' : undefined}
+                        onSelect={(e) => {
+                          if (!canExport) { e.preventDefault(); return; }
+                          if (candidatesToExport.length === 0) { toast.error('No candidates to export'); return; }
+                          setShowCandidateExportModal(true);
+                        }}
+                      >
+                        <FileDown className="w-4 h-4 text-menu-icon-download" />
+                        <span className={MENU_ITEM_SCALE_CLASS}>Export</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator className="my-1 bg-gray-100" />
+                      {/* Create / Send — the one popup for both (it offers
+                          Create when the job has none yet, else Send). */}
+                      {(() => {
+                        const asmtDisabled = !canInviteAssessmentFromMatch || !!jobLock;
+                        const intvDisabled = !canInviteAIInterviewFromMatch || !!jobLock;
+                        return (
+                          <>
+                            <DropdownMenuItem
+                              className={`${actionsMenuItemClass} ${asmtDisabled ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                              aria-disabled={asmtDisabled || undefined}
+                              title={!canInviteAssessmentFromMatch ? ASSESSMENT_INVITE_DENIED : jobLock || undefined}
+                              onSelect={(e) => {
+                                if (asmtDisabled) { e.preventDefault(); return; }
+                                openInviteForRows('assessment', selectedJob, activeRows, () => setSelectedCandidates([]));
+                              }}
+                            >
+                              <ClipboardList className="w-4 h-4 text-menu-icon-view" />
+                              <span className={MENU_ITEM_SCALE_CLASS}>Create / Send Assessment</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className={`${actionsMenuItemClass} ${intvDisabled ? '!text-gray-400 opacity-60 cursor-not-allowed' : ''}`}
+                              aria-disabled={intvDisabled || undefined}
+                              title={!canInviteAIInterviewFromMatch ? AI_INTERVIEW_INVITE_DENIED : jobLock || undefined}
+                              onSelect={(e) => {
+                                if (intvDisabled) { e.preventDefault(); return; }
+                                openInviteForRows('interview', selectedJob, activeRows, () => setSelectedCandidates([]));
+                              }}
+                            >
+                              <Video className="w-4 h-4 text-menu-icon-ai" />
+                              <span className={MENU_ITEM_SCALE_CLASS}>Create / Send AI Interview</span>
+                            </DropdownMenuItem>
+                          </>
+                        );
+                      })()}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCandidates([])}
+                    title="Clear the selection"
+                    className={TOOLBAR_BUTTON_CLASS}
+                  >
+                    <X className="w-4 h-4" />
+                    Clear
+                  </button>
+                </StickyBulkBar>
+              );
+            })()}
             {/* Active filter tags kept in view under the toolbar (the hover
                 popup on More Filters only shows them on demand). */}
             <FilterChips
@@ -9253,8 +9415,8 @@ export default function AITalentMatchPage({
               }}
             />
 
-            {visibleSelectedCount > 0 && availableUnits !== null && visibleSelectedCount > availableUnits && (
-              <UnitsNotice kind="short" module="Resume Scoring" available={availableUnits} need={visibleSelectedCount} className="basis-full order-last" />
+            {availableUnits !== null && activeSelectedCount > availableUnits && (
+              <UnitsNotice kind="short" module="Resume Scoring" available={availableUnits} need={activeSelectedCount} className="basis-full order-last" />
             )}
           </div>
           )}
@@ -9284,14 +9446,18 @@ export default function AITalentMatchPage({
               <Button
                 variant="primary"
                 onClick={() => {
-                  if (!canRunAiMatch) {
+                  if (!canRunAiMatch || !canRunAgainHere) {
                     return;
                   }
                   handleRunAIMatch(selectedJob);
                 }}
-                aria-disabled={!canRunAiMatch}
-                className={`${(!canRunAiMatch ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
-                title={!canRunAiMatch ? 'You do not have permission to run AI Talent Match' : ''}
+                aria-disabled={!canRunAiMatch || !canRunAgainHere}
+                className={`${(!canRunAiMatch || !canRunAgainHere ? 'opacity-50 cursor-not-allowed' : '')} disabled:opacity-50`}
+                title={!canRunAiMatch
+                  ? 'You do not have permission to run AI Talent Match'
+                  : !canRunAgainHere
+                    ? `This job is ${resultsJobStatus} — ${resultsJobStatus === 'archived' ? 'unarchive' : 'enable'} it to run AI Talent Match`
+                    : ''}
               >
                 <Sparkles className="w-4 h-4" />
                 Run AI Match
@@ -9300,6 +9466,7 @@ export default function AITalentMatchPage({
           ) : (
           /* Below lg the panel chrome is dropped so the cards sit straight on the page,
              as on the JD details AI Talent Match tab (no card inside a card). */
+          <>
           <div className="tf-card overflow-hidden max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:shadow-none max-lg:ring-0 max-lg:dark:bg-transparent">
             {/* Bounded viewport so only the rows scroll — pagination below stays put. */}
             <div className={`${resultsDisplayMode === 'grid' ? 'hidden' : 'hidden lg:block'} max-h-[calc(100dvh-20rem)] overflow-auto tf-table-shell`}>
@@ -9426,7 +9593,10 @@ export default function AITalentMatchPage({
                       <div className="flex items-center gap-3">
                         <NameAvatar name={candidate.name} fallback={candidate.email} size="lg" />
                         <div className="min-w-0">
-                          <div className="tf-row-name">{candidate.name || 'Unknown'}</div>
+                          <div className="flex items-center gap-2">
+                            <div className="tf-row-name">{candidate.name || 'Unknown'}</div>
+                            {candidate.isArchived && <ResumeArchivedBadge />}
+                          </div>
                           {(() => {
                             const email = isResultColumnVisible('email') ? candidate.email : '';
                             const numbers = isResultColumnVisible('phone') ? splitPhoneNumbers(candidate.phone, 2) : [];
@@ -9661,6 +9831,7 @@ export default function AITalentMatchPage({
                         <p className="tf-meta truncate mt-0.5" title={candidate.email || ''}>
                           {candidate.email || '—'}
                         </p>
+                        {candidate.isArchived && <div className="mt-1.5"><ResumeArchivedBadge /></div>}
                       </div>
                       <div className="flex flex-col items-center flex-shrink-0">
                         <span className={`inline-flex items-center justify-center w-9 h-9 rounded-full text-sm font-bold border ${rankBadgeClass(candidate.rank || 0)}`}>
@@ -9870,20 +10041,17 @@ export default function AITalentMatchPage({
             </MobileRecordList>
             )}
 
-            {/* Pagination Controls — its own bordered card below lg, where the panel is dropped. */}
-            {totalFilteredCandidates > 0 && (
-              <div className="max-lg:mt-3 max-lg:overflow-hidden max-lg:rounded-xl max-lg:border max-lg:border-gray-200 max-lg:dark:border-slate-700">
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                totalItems={totalFilteredCandidates}
-                itemsPerPage={itemsPerPage}
-                onPageChange={handlePageChange}
-                onItemsPerPageChange={handleItemsPerPageChange}
-              />
-              </div>
-            )}
           </div>
+          {/* Pagination — the shared control in its own card under the list, as on Job Openings. */}
+          <ListPagination
+            currentPage={currentPage}
+            itemsPerPage={itemsPerPage}
+            totalItems={totalFilteredCandidates}
+            onPageChange={handlePageChange}
+            onItemsPerPageChange={handleItemsPerPageChange}
+            itemLabel="candidates"
+          />
+          </>
           )}
           </div>
         </div>
@@ -9897,6 +10065,7 @@ export default function AITalentMatchPage({
           candidate={selectedVersionsCandidate}
           versions={realVersionsData}
           loading={loadingVersions}
+          expectedCount={selectedVersionsCandidate.attachmentCount}
           onClose={() => {
             setSelectedVersionsCandidate(null);
             setRealVersionsData([]);
@@ -9950,6 +10119,7 @@ export default function AITalentMatchPage({
           candidate={selectedVersionsCandidate}
           versions={realVersionsData}
           loading={loadingVersions}
+          expectedCount={selectedVersionsCandidate.attachmentCount}
           onClose={() => {
             setSelectedVersionsCandidate(null);
             setRealVersionsData([]);
@@ -9970,6 +10140,7 @@ export default function AITalentMatchPage({
 
       {createSendDialogEl}
       {scoringReviewDialog}
+      {rescoreReview.dialog}
 
 
       {showVersionSelectForScoring && scoringCandidate && (
@@ -9977,6 +10148,7 @@ export default function AITalentMatchPage({
           candidate={scoringCandidate}
           versions={scoringVersions}
           loading={loadingVersions}
+          expectedCount={scoringCandidate.attachmentCount}
           selectionMode={true}
           onClose={() => {
             setShowVersionSelectForScoring(false);
@@ -9988,7 +10160,18 @@ export default function AITalentMatchPage({
             if (!jobId || !scoringCandidate) return;
 
             try {
-              const response = await scoringService.startBulkScoringAsync(jobId, [version.id]);
+              const jobRecord = jobs.find(j => j.id === jobId);
+              const lineageEntry = Object.values(lineageByJob).flat().find(v => v.id === jobId);
+              const reviewed = await rescoreReview.review(
+                { id: jobId, title: jobRecord?.title || lineageEntry?.title || 'Selected Job', jobCode: jobRecord?.jobId || lineageEntry?.job_id, version: lineageEntry?.version_number ?? jobRecord?.currentVersion },
+                [version.id],
+              );
+              if (!reviewed || reviewed.length === 0) {
+                if (reviewed) toast.info('Not scored — the resume was set to Skip');
+                return;
+              }
+              const { response, started } = await startScoringNewOnly(jobId, jobRecord?.title || lineageEntry?.title || 'Selected Job', [version.id], 'ai_talent_match');
+              if (started.length === 0) return;
               const scoringData = {
                 batchId: response.batch_id,
                 jobId: response.jd_id,

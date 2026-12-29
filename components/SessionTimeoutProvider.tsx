@@ -163,7 +163,8 @@ export function SessionTimeoutProvider({ children, skipSettingsLoad = false }: S
     const post = () => {
       if (loggingOutRef.current || !getTokens().accessToken) return;
       lastHeartbeatRef.current = Date.now();
-      api.post('/auth/activity').catch(() => { /* network / 5xx: try again on the next activity */ });
+      // Changes no listed data: must not make every open list re-read.
+      api.post('/auth/activity', undefined, { invalidatesLists: false }).catch(() => { /* network / 5xx: try again on the next activity */ });
     };
     const wait = HEARTBEAT_EVERY_MS - (Date.now() - lastHeartbeatRef.current);
     if (!force && wait > 0) {

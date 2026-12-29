@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import SettingsPageHeader, { SettingsIconTile } from '@/components/settings/SettingsPageHeader';
 import { Lock, Shield, Smartphone, Tablet, Monitor, Clock, MapPin, Save, Check, Loader2, X, AlertTriangle, Eye, EyeOff, CheckCircle, KeyRound, Info, AlertCircle, ArrowLeft, ArrowRight, RefreshCw, Mail } from 'lucide-react';
@@ -21,7 +22,7 @@ import { useLeaveGuard } from '@/lib/hooks/useLeaveGuard';
 import { MiniPagination } from '@/components/ui/mini-pagination';
 
 // Neutral-gray skeleton that mirrors the Security page: password form card,
-// 2FA card, session-timeout card and active-sessions list.
+// 2FA card, session-timeout card, security alert emails and active-sessions list.
 function SecuritySkeleton() {
   return (
     <main className="tf-page">
@@ -74,6 +75,28 @@ function SecuritySkeleton() {
               </div>
             </div>
             <Skeleton className="h-10 w-full rounded-lg" />
+          </div>
+
+          {/* Security Alert Emails — header + 4 on/off rows. */}
+          <div className="tf-card-soft p-4 sm:p-6 mb-4 sm:mb-6">
+            <div className="flex items-center gap-3 mb-4">
+              <Skeleton className="h-10 w-10 rounded-lg shrink-0" />
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-56 max-w-full" />
+              </div>
+            </div>
+            <div className="space-y-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="flex items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="h-3 w-64 max-w-full" />
+                  </div>
+                  <Skeleton className="h-6 w-12 shrink-0 rounded-full" />
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="tf-card-soft p-4 sm:p-6">
@@ -495,6 +518,7 @@ export default function SecurityPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Profile Settings', href: '/settings/general-settings' }, { label: 'Security Settings' }]} />
+        <PageHelp id="settings-security" summary="Protect your account: password, two-factor login, session timeout and signed-in devices." tips={["Turn on two-factor authentication: you will need a code from your phone app as well as your password.", "Sign out devices you don't recognise from Active Sessions, then change your password."]} guideArticle="security-settings" />
 
         <SettingsPageHeader
           className="mb-4 sm:mb-6"

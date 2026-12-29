@@ -15,6 +15,8 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/components/providers/AuthProvider';
 import RecordPager from '@/components/RecordPager';
 import PageBreadcrumb, { BreadcrumbCrumb } from '@/components/PageBreadcrumb';
+import InfoHint from '@/components/help/InfoHint';
+import { HELP_TEXT } from '@/lib/help/recruitmentGuides';
 import ResumeTextPreviewModal from '@/components/ResumeTextPreviewModal';
 import LanguageLogo, { logoLabelForId } from '@/components/assessments/LanguageLogo';
 import ViewResumeButton from '@/components/ui/view-resume-button';
@@ -3165,7 +3167,7 @@ export default function CandidateResultDetails({
                   <div className="space-y-4 sm:space-y-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 pb-3 sm:pb-4 border-b border-gray-100">
                       <div className="min-w-0">
-                        <h3 className="tf-section-title sm:text-xl tracking-tight">Proctoring Violations</h3>
+                        <h3 className="tf-section-title sm:text-xl tracking-tight inline-flex items-center gap-1.5">Proctoring Violations <InfoHint text={HELP_TEXT.proctoring} label="What proctoring violations mean" /></h3>
                         <p className="tf-body-secondary mt-1">
                           {detailedResult.proctoring_stats.total_violations} total violation{detailedResult.proctoring_stats.total_violations !== 1 ? 's' : ''} detected during the assessment
                         </p>

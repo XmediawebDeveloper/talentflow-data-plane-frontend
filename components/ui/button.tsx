@@ -78,7 +78,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({
       destructive: 'tf-btn-destructive',
     },
     onColor: {
-      primary: 'bg-white text-[var(--brand-blue)] hover:bg-white/90 shadow-sm hover:shadow-md active:shadow-sm focus-visible:ring-white',
+      primary: 'bg-white dark:!bg-white text-[var(--brand-blue)] hover:bg-white/90 shadow-sm hover:shadow-md active:shadow-sm focus-visible:ring-white',
       secondary: 'bg-white/10 text-white hover:bg-white/20 border border-white/25 backdrop-blur-sm focus-visible:ring-white',
       destructive: 'bg-[var(--destructive)] text-white hover:opacity-90 shadow-sm hover:shadow-md ring-1 ring-white/20 focus-visible:ring-white',
     },

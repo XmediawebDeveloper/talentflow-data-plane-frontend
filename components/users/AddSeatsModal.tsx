@@ -176,6 +176,7 @@ export default function AddSeatsModal({
           orderId: orderData.order_id,
           amount: orderData.amount,
           currency: orderData.currency,
+          breakdown: orderData.breakdown,
           planName: 'User Seats',
           userName: u.name || '',
           userEmail: u.email || '',

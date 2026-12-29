@@ -1,5 +1,7 @@
 'use client';
 
+import { InfoHint } from '@/components/help/InfoHint';
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { AlertTriangle, Clock, CheckCircle2, XCircle, Loader2, AlertCircle, Download, ExternalLink, MessageSquare, RefreshCw, Shield, X, HelpCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -344,6 +346,7 @@ export default function DisputeHistoryPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Payment Disputes' }]} />
+        <PageHelp id="subscription-payment-disputes" summary="A read-only record of chargebacks and payment disputes raised against your account, and their status." tips={["Nothing is filed from this page. If you have a concern about a payment, contact support.", "For units used by a failed interview or assessment, use Unit Disputes instead."]} guideArticle="subscription-billing" />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -447,7 +450,7 @@ export default function DisputeHistoryPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="tf-eyebrow tracking-wider">Open Disputes</p>
+                  <p className="tf-eyebrow tracking-wider inline-flex items-center gap-1">Open Disputes <InfoHint text="Chargebacks still being decided by the bank or payment provider." /></p>
                   <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums break-words text-brand-orange-deep">{stats.open_count}</p>
                   <p className="mt-1 tf-meta">Under review</p>
                 </div>
@@ -514,10 +517,11 @@ export default function DisputeHistoryPage() {
               ))}
             </div>
             <div className={`overflow-x-auto ${DESKTOP_TABLE_ONLY}`}>
-              <div className="min-w-[800px]">
-                <div className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
+              <div className="min-w-[920px]">
+                <div className="grid grid-cols-[160px_110px_150px_150px_180px_110px_120px_140px] gap-4 border-b border-gray-100 dark:border-slate-700/60 bg-gray-50/80 dark:bg-slate-800/50 px-4 py-3.5">
                   <Skeleton className="h-3 w-20" />
                   <Skeleton className="h-3 w-12" />
+                  <Skeleton className="h-3 w-16" />
                   <Skeleton className="h-3 w-24" />
                   <Skeleton className="h-3 w-16" />
                   <Skeleton className="ml-auto h-3 w-16" />
@@ -526,12 +530,13 @@ export default function DisputeHistoryPage() {
                 </div>
                 <div className="divide-y divide-gray-100">
                   {Array.from({ length: 6 }).map((_, r) => (
-                    <div key={r} className="grid grid-cols-[160px_110px_150px_180px_110px_120px_140px] items-center gap-4 px-4 py-4">
+                    <div key={r} className="grid grid-cols-[160px_110px_150px_150px_180px_110px_120px_140px] items-center gap-4 px-4 py-4">
                       <div className="flex items-center gap-2">
                         <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
                         <Skeleton className="h-4 w-24" />
                       </div>
                       <Skeleton className="h-4 w-20" />
+                      <Skeleton className="h-4 w-24" />
                       <Skeleton className="h-4 w-28" />
                       <Skeleton className="h-4 w-32" />
                       <Skeleton className="ml-auto h-4 w-16" />

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { X, Clock, User, FileText, History, Loader2, ArrowLeft, Eye, Download, Calendar, MapPin, Briefcase } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { useRouter } from 'next/navigation';
 import { jdService, JDLineageVersion, JDResponse } from '@/lib/services/jdService';
 import { formatIST } from '@/lib/utils/dateUtils';
@@ -12,7 +13,7 @@ import remarkGfm from 'remark-gfm';
 import { NEW_TAB_LINK_COMPONENTS } from '@/components/ui/linkified-text';
 import remarkBreaks from 'remark-breaks';
 import VersionCompareModal, { type CompareVersion } from './VersionCompareModal';
-import { formatEmploymentType, formatIndustryType } from '@/lib/utils/jobOpeningDisplay';
+import { formatEmploymentType, formatIndustryType, getStatusConfig } from '@/lib/utils/jobOpeningDisplay';
 import { formatSalaryRange } from '@/lib/utils/salary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -121,30 +122,11 @@ const versionStatusLabel = (version: JDHistoryVersion): string => {
 };
 
 /**
- * Status pill colours for the version header card.
- *
- * Deliberately the same palette as the Job Details page's own header card
- * (JobDetailView's getStatusBadgeClass), keyed on the label versionStatusLabel
- * already produces — so a version reads the same in this popup as the JD does
- * on the page behind it. Copied rather than imported because that helper is
- * local to JobDetailView and this change is not meant to touch that file.
+ * Status pill colours for the version header card: the Job Openings status
+ * pill's own colours, border and dot (getStatusConfig, as JobStatusBadge uses),
+ * so Disabled / Archived / Draft … read here exactly as they do on Job Openings.
  */
-const versionStatusBadgeClass = (label: string) => {
-  switch (label) {
-    case 'Published':
-      return 'bg-success-subtle text-success border-success-line';
-    case 'Republished':
-      return 'bg-blue-100 text-blue-700 border-blue-200';
-    case 'Draft':
-      return 'bg-warning-subtle text-warning border-warning-line';
-    case 'Disabled':
-      return 'bg-destructive-subtle text-destructive border-destructive-line';
-    case 'Archived':
-      return 'bg-purple-100 text-purple-700 border-purple-200';
-    default:
-      return 'bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700';
-  }
-};
+const versionStatusTone = (label: string) => getStatusConfig(label);
 
 /**
  * A version's pay, formatted the way the Job Details header card formats it:
@@ -237,16 +219,23 @@ const mapVersion = (lineageVersion: JDLineageVersion, detail?: JDResponse): JDHi
  * side in roughly half the width the page card gets. Colours, structure and chip
  * vocabulary are untouched, so it still reads as the same card.
  */
-function VersionHeaderCard({ version, action }: { version: JDHistoryVersion; action?: ReactNode }) {
+function VersionHeaderCard({ version, action, compact = false }: {
+  version: JDHistoryVersion;
+  action?: ReactNode;
+  /** The comparison popup's two cards: less padding and a smaller title, so
+   *  they leave more of the popup to the comparison itself. */
+  compact?: boolean;
+}) {
   const statusText = versionStatusLabel(version);
+  const statusTone = versionStatusTone(statusText);
   const salaryText = formatVersionSalary(version);
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-xl border border-brand-blue/30 dark:border-brand-blue/40 ring-1 ring-brand-blue/10 dark:ring-brand-blue/20 shadow-sm shadow-brand-blue/10 p-3">
+    <div className={`bg-white dark:bg-slate-900 rounded-xl border border-brand-blue/30 dark:border-brand-blue/40 ring-1 ring-brand-blue/10 dark:ring-brand-blue/20 shadow-sm shadow-brand-blue/10 ${compact ? 'px-2.5 py-2' : 'p-3'}`}>
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
           {/* Row 1: JD ID + Job Title + Status */}
-          <div className="flex flex-wrap items-center gap-1.5 mb-1">
+          <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'mb-0.5' : 'mb-1'}`}>
             {version.job_id && (
               <span className="inline-flex items-center px-2 py-0.5 bg-blue-600 text-white rounded-md text-xs font-semibold font-mono tracking-wide">
                 {version.job_id}
@@ -254,12 +243,13 @@ function VersionHeaderCard({ version, action }: { version: JDHistoryVersion; act
             )}
             <h3
               // Wraps below sm: truncated, a phone showed only "Senior Backe…".
-              className="font-normal text-gray-900 dark:text-slate-50 text-base [overflow-wrap:anywhere] sm:truncate min-w-0"
+              className={`font-normal text-gray-900 dark:text-slate-50 ${compact ? 'text-sm' : 'text-base'} [overflow-wrap:anywhere] sm:truncate min-w-0`}
               title={version.title}
             >
               {version.title}
             </h3>
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs border whitespace-nowrap ${versionStatusBadgeClass(statusText)}`}>
+            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap ${statusTone.bg} ${statusTone.text} ${statusTone.border}`}>
+              <span className={`w-1.5 h-1.5 shrink-0 rounded-full ${statusTone.dot}`} aria-hidden="true" />
               {statusText}
             </span>
             {version.is_latest_version && (
@@ -273,7 +263,7 @@ function VersionHeaderCard({ version, action }: { version: JDHistoryVersion; act
               Type + Work Mode + Posted On / By + Version */}
           {/* Phones: the "•" separators are hidden (a wrapped line began with
               one) and the items get an even gap instead. */}
-          <div className="flex flex-wrap items-center gap-x-1.5 max-sm:gap-x-2 gap-y-1 max-sm:gap-y-1.5 tf-meta">
+          <div className={`flex flex-wrap items-center gap-x-1.5 max-sm:gap-x-2 ${compact ? 'gap-y-0.5 max-sm:gap-y-1' : 'gap-y-1 max-sm:gap-y-1.5'} tf-meta`}>
             <span className="inline-flex items-center gap-1 min-w-0">
               <MapPin className="w-3 h-3 text-purple-600 shrink-0" />
               <span className="truncate max-w-[180px]" title={version.location || undefined}>
@@ -356,6 +346,7 @@ export default function JDVersionHistoryModal({
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [versions, setVersions] = useState<JDHistoryVersion[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [selectedVersion, setSelectedVersion] = useState<JDHistoryVersion | null>(null);
   const [compareChecked, setCompareChecked] = useState<string[]>([]);
   const [comparePair, setComparePair] = useState<{ older: JDHistoryVersion; newer: JDHistoryVersion } | null>(null);
@@ -403,6 +394,7 @@ export default function JDVersionHistoryModal({
       );
 
       setVersions(sortedVersions);
+      setLoadError(null);
       if (initialVersionNumber != null) {
         setSelectedVersion(
           sortedVersions.find((version) => version.version_number === initialVersionNumber) || null
@@ -410,6 +402,7 @@ export default function JDVersionHistoryModal({
       }
     } catch (error) {
       console.error('Failed to fetch JD version lineage:', error);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load version history", { id: `jd-${jdId}-versions` });
       setVersions([]);
     } finally {
@@ -455,7 +448,7 @@ export default function JDVersionHistoryModal({
     label: `Version ${version.version_number}.0`,
     name: `${version.title} - ${formatVersionDate(versionDate(version))}`,
     text: version.description || '',
-    card: <VersionHeaderCard version={version} />,
+    card: <VersionHeaderCard version={version} compact />,
   });
 
   const compareSelected = () => {
@@ -883,6 +876,8 @@ export default function JDVersionHistoryModal({
                 );
               })}
             </div>
+          ) : loadError ? (
+            <LoadErrorState what="the version history" error={loadError} onRetry={() => { void fetchVersionHistory(); }} />
           ) : (
             <div className="flex flex-col items-center justify-center py-12">
               <div className="w-16 h-16 bg-gray-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4">

@@ -82,6 +82,7 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { noUnitsReason } from '@/components/ui/units';
 import { IconButton } from '@/components/ui/icon-button';
 import { Collapse } from '@/components/ui/collapse';
+import { formatOverallScore } from '@/lib/utils/matchStatus';
 
 interface PendingConfirm {
   title: string;
@@ -1189,7 +1190,7 @@ export default function VersionInviteDialog({
       const hit = res.value.items.find((r) => sameEmail(r, email));
       if (!hit) continue;
       const detail = hit.score
-        ? `${hit.score.percent}% · ${SERVER_MATCH_LABEL[hit.score.match_status]}`
+        ? `${formatOverallScore(null, hit.score.percent)} · ${SERVER_MATCH_LABEL[hit.score.match_status]}`
         : hit.rating ? `rating ${hit.rating}` : undefined;
       return {
         match: {

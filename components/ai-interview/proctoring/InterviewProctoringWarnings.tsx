@@ -159,9 +159,9 @@ const WarningCard = memo(function WarningCard({
               {EVENT_NAMES[warning.type] || 'Warning'}
             </h4>
             <span className={`flex-shrink-0 text-2xs px-1.5 py-0.5 rounded-full font-medium ${
-              warning.severity === 'severe'   ? 'bg-red-200 text-red-800' :
-              warning.severity === 'moderate' ? 'bg-orange-200 text-orange-800' :
-              'bg-yellow-200 text-yellow-800'
+              warning.severity === 'severe'   ? 'bg-red-200 dark:bg-red-500/20 text-red-800' :
+              warning.severity === 'moderate' ? 'bg-orange-200 dark:bg-orange-500/20 text-orange-800' :
+              'bg-yellow-200 dark:bg-yellow-500/20 text-yellow-800'
             }`}>
               {warning.severity.charAt(0).toUpperCase() + warning.severity.slice(1)}
             </span>

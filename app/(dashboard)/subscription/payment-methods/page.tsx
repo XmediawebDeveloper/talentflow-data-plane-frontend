@@ -1,7 +1,9 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Wallet, Plus, CreditCard, Trash2, Building2, X, Loader2, Sparkles, ArrowUpRight, ShieldCheck, Wifi } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { useState, useEffect } from 'react';
 import { handleUnauthorized } from '@/lib/services/api';
 import { toast } from 'sonner';
@@ -108,6 +110,7 @@ export default function PaymentMethodsPage() {
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -170,9 +173,14 @@ export default function PaymentMethodsPage() {
         const data = await response.json();
         const apiMethods: PaymentMethod[] = Array.isArray(data) ? data : [];
         setPaymentMethods([...localMethods, ...apiMethods]);
+        setLoadError(null);
+      } else {
+        // Read as a failed load below, not as "No payment methods".
+        throw Object.assign(new Error(''), { status: response.status });
       }
     } catch (error) {
       console.error('Error fetching payment methods:', error);
+      setLoadError(error);
       /* Saved cards are already on screen; only nag when there's nothing. */
       if (localMethods.length === 0) {
         showErrorToast(error, "Couldn't load payment methods", { id: 'payment-methods-load', retry: fetchPaymentMethods });
@@ -376,6 +384,7 @@ export default function PaymentMethodsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Payment Methods' }]} />
+        <PageHelp id="subscription-payment-methods" summary="The cards and other payment methods saved for your account." tips={["Cards saved here stay in this browser only (type, last 4 digits, expiry) — never the full number or CVV.", "Plan and add-on payments are made in the secure Razorpay checkout."]} guideArticle="subscription-billing" />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -420,7 +429,11 @@ export default function PaymentMethodsPage() {
           </div>
         )}
 
-        {!loading && paymentMethods.length === 0 && (
+        {!loading && loadError != null && paymentMethods.length === 0 && (
+          <LoadErrorState what="payment methods" error={loadError} onRetry={() => { void fetchPaymentMethods(); }} className="tf-card-soft" />
+        )}
+
+        {!loading && loadError == null && paymentMethods.length === 0 && (
           <div className="tf-card-soft p-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-blue/10 ring-1 ring-brand-blue/15">
               <CreditCard className="h-7 w-7 text-brand-blue" />

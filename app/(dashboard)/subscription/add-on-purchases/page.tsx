@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Loader2, AlertCircle, CheckCircle2, Clock, XCircle, RefreshCw, FileText, Calendar, RotateCcw, Package, Info, ChevronDown } from 'lucide-react';
 import { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
@@ -305,6 +306,7 @@ export default function AddonPurchasesPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Current Plan', href: '/subscription/current-plan' }, { label: 'Add-on Purchases' }]} />
+        <PageHelp id="subscription-add-ons" summary="Every extra unit pack you have bought, and how much of each is left." tips={["Units: RU = Resume Upload, RS = Resume Scoring, AS = Assessment, AIU = AI Interview.", "Add-ons activate straight away and stay valid until your plan expires.", "Add-ons need a paid plan: trial accounts must choose a plan first."]} guideArticle="subscription-billing" />
 
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

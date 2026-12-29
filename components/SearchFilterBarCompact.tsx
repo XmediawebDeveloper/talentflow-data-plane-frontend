@@ -9,6 +9,8 @@ import ListToolbarCard from '@/components/ui/list-toolbar-card';
 import FilterChips, { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
 import { Button } from '@/components/ui/button';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
+import ResumeLocationFilter from '@/components/resumes/ResumeLocationFilter';
+import type { ResumeSearchParams } from '@/lib/services/resumeService';
 
 // More Filters panel fields — the Job Openings panel's labels and 36px controls.
 const PANEL_LABEL = 'mb-1.5 block tf-label';
@@ -16,7 +18,7 @@ const PANEL_INPUT = 'w-full h-9 px-3 text-sm text-black dark:text-slate-100 plac
 const PANEL_SELECT = 'w-full sm:w-full data-[size=default]:h-9 sm:data-[size=default]:h-9 py-0 sm:py-0 pl-3 sm:pl-3 pr-2.5 sm:pr-2.5 rounded-lg sm:rounded-lg text-sm';
 
 /** The filters the More Filters popup owns — its Clear all empties only these. */
-const POPUP_FILTER_KEYS = ['experienceRange', 'location', 'education', 'currentCompany', 'noticePeriod', 'uploadedBy', 'uploadDateRange'] as const;
+const POPUP_FILTER_KEYS = ['experienceRange', 'education', 'currentCompany', 'noticePeriod', 'uploadedBy', 'uploadDateRange'] as const;
 
 /* Half-open ranges — the server keeps min <= years < max — so a boundary
    value (exactly 2, 5 or 10 years) falls in one range only; labels say so. */
@@ -105,6 +107,8 @@ interface SearchFilterBarProps {
    *  of the filter panel below lg). Defaults to `getResumeFilterChips`; a page
    *  with extra filters of its own passes the full list. */
   filterChips?: FilterChip[];
+  /** The list on screen (tab / folder) — the Location dropdown offers its candidates' locations. */
+  locationScope: ResumeSearchParams;
   /** Rendered right after the search box (e.g. the Resume Database's Versions dropdown). */
   afterSearch?: React.ReactNode;
   /** Rendered right before the search box (e.g. the Resume Database's Select All menu). */
@@ -123,6 +127,7 @@ export default function SearchFilterBarCompact({
   onFiltersChange,
   sortBy,
   onSortChange,
+  locationScope,
   afterSearch,
   beforeSearch,
   searchSlot,
@@ -245,17 +250,6 @@ export default function SearchFilterBarCompact({
           />
         </div>
         <div>
-          <label className={PANEL_LABEL} htmlFor="sfb-location">Location</label>
-          <input
-            id="sfb-location"
-            type="text"
-            placeholder="e.g., San Francisco"
-            value={draft.location || ''}
-            onChange={(e) => setDraft((d) => ({ ...d, location: e.target.value || null }))}
-            className={PANEL_INPUT}
-          />
-        </div>
-        <div>
           <span className={PANEL_LABEL}>Education</span>
           <FilterSelect
             value={mapBackendCodeToDisplay(draft.education)}
@@ -362,7 +356,16 @@ export default function SearchFilterBarCompact({
           searchSlot={searchSlot}
           // Phones: the search on its own line, the controls under it.
           searchClassName="max-sm:basis-full"
-          leadingActions={afterSearch ? <div className="tf-jobs-filter-pills contents">{afterSearch}</div> : undefined}
+          leadingActions={
+            <div className="tf-jobs-filter-pills contents">
+              <ResumeLocationFilter
+                value={filters.location || ''}
+                onChange={(v) => onFiltersChange({ ...filters, location: v || null })}
+                scope={locationScope}
+              />
+              {afterSearch}
+            </div>
+          }
           onFiltersOpenChange={(open) => {
             if (open) setDraft(filters);
             setShowAdvancedFilters(open);
@@ -393,7 +396,8 @@ export default function SearchFilterBarCompact({
                 type="button"
                 size="sm"
                 onClick={() => {
-                  onFiltersChange(draft);
+                  // Location is set beside the search, not in this popup.
+                  onFiltersChange({ ...draft, location: filters.location });
                   setShowAdvancedFilters(false);
                 }}
               >

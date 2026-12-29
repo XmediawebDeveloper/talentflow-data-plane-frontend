@@ -1734,7 +1734,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                   <div className="pointer-events-none absolute -bottom-16 left-16 h-36 w-36 rounded-full bg-white/[0.07] blur-2xl" />
                   <div className="relative flex items-center gap-4">
                     <div className="relative shrink-0">
-                      <NameAvatar name={user.name} fallback={user.email} src={user.avatarUrl} size="xl" className="bg-white dark:bg-white dark:text-brand-blue" />
+                      <NameAvatar name={user.name} fallback={user.email} src={user.avatarUrl} size="xl" className="bg-white dark:!bg-white dark:text-brand-blue" />
                       {/* Presence dot, ringed in the banner's own blue rather
                           than white, so it reads as cut out of the avatar
                           instead of floating over it. */}
@@ -1860,7 +1860,7 @@ function HeaderBody({ onLogout, user, tenant, onOpenTour, onOpenShortcuts, onOpe
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-medium text-destructive">Sign Out</span>
-                      <span className="block text-2xs leading-tight text-destructive/80">You will be signed out of your account</span>
+                      <span className="block text-2xs leading-tight text-destructive/80 dark:text-destructive">You will be signed out of your account</span>
                     </span>
                   </button>
                 </div>

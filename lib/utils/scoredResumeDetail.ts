@@ -18,6 +18,8 @@ export function toScoredResumeDetail(item: any, jobTitle: string): any {
     id: item.id,
     resume_id: item.resume_id || '',
     resumeId: item.resume_id || '',
+    // Locks Invite on the scorecard (CandidateScoringDetailPage) and shows the badge.
+    isArchived: !!item.is_archived,
     candidateName: item.candidate_name || 'Unknown',
     email: item.candidate_email || '',
     phone: item.phone || '',
@@ -31,6 +33,7 @@ export function toScoredResumeDetail(item: any, jobTitle: string): any {
     scoredBy: item.scored_by_name || item.scored_by || 'System',
     batchId: item.batch_id || item.scoring_batch_id || undefined,
     source: item.source || 'database',
+    scoringSource: item.scoring_source ?? null,
     experience: item.experience_years ? `${item.experience_years} years` : undefined,
     education: item.education,
     certifications: item.certifications || [],

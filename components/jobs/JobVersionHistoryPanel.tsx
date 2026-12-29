@@ -199,6 +199,13 @@ interface JobVersionHistoryPanelProps {
    * read there — in a popup, without leaving the page.
    */
   plainTitle?: boolean;
+  /**
+   * With `onSelectVersion`: clicking a version's row — its job title included —
+   * picks that version, exactly as its radio does, instead of the title
+   * linking to the JD page. For a picker page where the rows ARE the choice
+   * (AI Talent Match's job picker). An unpickable version's row does nothing.
+   */
+  selectOnRowClick?: boolean;
   /** Host-specific columns, inserted after the shared ones and before Action. */
   extraColumns?: ExtraVersionColumn[];
   /**
@@ -263,6 +270,7 @@ export default function JobVersionHistoryPanel({
   publishedOnly = false,
   includeInactiveVersions = false,
   plainTitle = false,
+  selectOnRowClick = false,
   extraColumns = [],
   stickyVersionColumn = false,
   hideJdDetails = false,
@@ -375,6 +383,16 @@ export default function JobVersionHistoryPanel({
     return { isChecked, version, isLatest, versionStatus, versionStatusConfig, versionPlainStatus, versionJob, detail, experienceText, postedOn, lastUpdated, locationText, isSelected, selectable, notSelectableReason };
   });
 
+  /* What a click on a version's row does: the host's onRowClick, or — under
+     selectOnRowClick — pick that version as its radio would (pickable ones
+     only). Undefined = the row is not clickable. */
+  const selectsOnRowClick = selectOnRowClick && !!onSelectVersion;
+  const titleIsPlain = plainTitle || selectsOnRowClick;
+  const rowActivation = (versionId: string, versionJob: Job, selectable: boolean): (() => void) | undefined =>
+    onRowClick ? () => onRowClick(versionId)
+      : selectsOnRowClick && selectable ? () => onSelectVersion?.(versionJob)
+      : undefined;
+
   /* Same Square / CheckSquare icons as the job rows' own checkbox. */
   const renderVersionCheckbox = (versionJob: Job, isChecked: boolean) => onToggleVersionChecked && (
     <button
@@ -434,6 +452,7 @@ export default function JobVersionHistoryPanel({
           }`}
         >
           {rowModels.map(({ isChecked, version, isLatest, versionStatus, versionStatusConfig, versionJob, detail, experienceText, postedOn, lastUpdated, locationText, isSelected, selectable, notSelectableReason }) => {
+            const activateRow = rowActivation(version.id, versionJob, selectable);
             const scoredInfo = versionScoredBy ? versionScoredBy[version.id] : undefined;
             const scoredLoaded = !!versionScoredBy && Object.prototype.hasOwnProperty.call(versionScoredBy, version.id);
             const dash = <span className="text-gray-400 dark:text-slate-500">—</span>;
@@ -471,14 +490,14 @@ export default function JobVersionHistoryPanel({
             return (
               <div
                 key={version.id}
-                role={onRowClick ? 'button' : undefined}
-                tabIndex={onRowClick ? 0 : undefined}
-                onClick={onRowClick ? () => onRowClick(version.id) : undefined}
-                onKeyDown={onRowClick ? (e) => {
+                role={activateRow ? 'button' : undefined}
+                tabIndex={activateRow ? 0 : undefined}
+                onClick={activateRow}
+                onKeyDown={activateRow ? (e) => {
                   if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRowClick(version.id); }
+                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateRow(); }
                 } : undefined}
-                className={`tf-ver-card ${isSelected ? 'tf-ver-card-selected' : isLatest ? 'tf-ver-card-latest' : ''} ${onRowClick ? 'cursor-pointer' : ''}`}
+                className={`tf-ver-card ${isSelected ? 'tf-ver-card-selected' : isLatest ? 'tf-ver-card-latest' : ''} ${activateRow ? 'cursor-pointer' : ''}`}
               >
                 <div className="tf-ver-card-top">
                   {onSelectVersion && (
@@ -521,7 +540,7 @@ export default function JobVersionHistoryPanel({
                   )}
                 </div>
                 <div className="tf-ver-card-title" title={titleText}>
-                  {plainTitle ? titleText : (
+                  {titleIsPlain ? titleText : (
                     <Link
                       href={versionHref(version.id)}
                       target={openInNewTab ? '_blank' : undefined}
@@ -584,12 +603,13 @@ export default function JobVersionHistoryPanel({
             </thead>
             <tbody className="divide-y divide-gray-200 dark:divide-slate-700">
               {rowModels.map(({ isChecked, version, isLatest, versionStatus, versionStatusConfig, versionPlainStatus, versionJob, detail, experienceText, postedOn, lastUpdated, locationText, isSelected, selectable, notSelectableReason }) => {
+                const activateRow = rowActivation(version.id, versionJob, selectable);
                 return (
                   /* NO transform on the row itself: a transformed <tr> becomes
                      the containing block for its cells, which silently kills
                      position:sticky on the pinned Action cell. The hover pop
                      lives on the Job Title text instead (group-hover below). */
-                  <tr key={version.id} {...((onRowClick) ? clickableRowProps : {})}
+                  <tr key={version.id} {...(activateRow ? clickableRowProps : {})}
                     /* The latest version carries a faint brand tint, so it
                        reads as the live one among the superseded rows. Kept
                        below the selected tint, which is the state the user just
@@ -601,8 +621,8 @@ export default function JobVersionHistoryPanel({
                         : isLatest
                           ? 'bg-brand-blue/[0.025] hover:bg-brand-blue/[0.05] dark:bg-brand-blue/[0.06] dark:hover:bg-brand-blue/[0.1]'
                           : 'hover:bg-brand-blue/[0.03] dark:hover:bg-brand-blue/[0.08]'
-                    } ${onRowClick ? 'cursor-pointer' : ''}`}
-                    onClick={onRowClick ? () => onRowClick(version.id) : undefined}
+                    } ${activateRow ? 'cursor-pointer' : ''}`}
+                    onClick={activateRow}
                   >
                     {onSelectVersion && (
                       /* Pinned left, mirroring the Action column's treatment on
@@ -690,7 +710,7 @@ export default function JobVersionHistoryPanel({
                           Under `plainTitle` the same cell renders without the
                           link: identical padding and truncation, so the column
                           keeps its metrics and only the navigation goes. */}
-                      {plainTitle ? (
+                      {titleIsPlain ? (
                         <span className="block h-full w-full py-2.5 px-3">
                           <span className={`inline-block max-w-full truncate ${
                             staticRows ? '' : 'transform-gpu transition-transform duration-200 ease-out origin-left group-hover:scale-105'

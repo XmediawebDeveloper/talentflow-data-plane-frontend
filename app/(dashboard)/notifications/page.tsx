@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { useState, useEffect, useCallback, useRef, Fragment, type ReactNode, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -19,6 +20,7 @@ import {
   X,
   ArrowUp,
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import notificationService, { Notification, NotificationListResponse } from '@/lib/services/notificationService';
 import { canOpenActionUrl } from '@/lib/navigation/routeAccess';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
@@ -100,6 +102,7 @@ export default function NotificationsPage() {
   const canOpen = (n: Notification) => canOpenActionUrl(n.action_url, { isTenantAdmin, hasPermission });
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
   /** Rows matching the current tab + category + search (drives pagination). */
   const [total, setTotal] = useState(0);
   /** Every notification (All tab, no filter) — null until such a response lands. */
@@ -203,6 +206,7 @@ export default function NotificationsPage() {
         return;
       }
       setNotifications(response.notifications);
+      setLoadError(null);
       setRangeStart(offset);
       setTotal(response.total);
       applyCounts(response);
@@ -218,6 +222,7 @@ export default function NotificationsPage() {
         console.warn('Could not refresh notifications:', error);
       } else {
         console.error('Error fetching notifications:', error);
+        setLoadError(error);
         showErrorToast(error, "Couldn't load notifications", {
           id: 'notifications-load',
           retry: () => setReloadKey((k) => k + 1),
@@ -481,6 +486,7 @@ export default function NotificationsPage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
       <PageBreadcrumb className="mb-4 md:mb-6" barRef={crumbRef} items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Notifications' }]} />
+      <PageHelp id="notifications" summary="All your alerts in one place: billing, units, invites, results and messages." tips={["Click a notification to open the related page. Mark items read to clear the bell count.", "You get alerts when units are running low or used up, so you can top up in time.", "Choose which alerts you get in Profile Settings."]} />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-3 min-w-0">
           <div className="h-9 w-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 flex items-center justify-center flex-shrink-0">
@@ -674,6 +680,8 @@ export default function NotificationsPage() {
               </div>
             ))}
           </div>
+        ) : loadError && notifications.length === 0 ? (
+          <LoadErrorState what="notifications" error={loadError} onRetry={() => setReloadKey((k) => k + 1)} />
         ) : notifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 sm:py-16 text-center px-4">
             <div className="w-14 h-14 sm:w-16 sm:h-16 mb-3 sm:mb-4 rounded-full bg-muted/50 border border-border flex items-center justify-center">

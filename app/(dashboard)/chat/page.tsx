@@ -46,6 +46,7 @@ import type { Attachment, Conversation, Message, Person } from '@/components/tea
 import { registerPeople, titleOf } from '@/components/team-chat/people';
 import ChatNav, { type NavCounts, type NavSection } from '@/components/team-chat/ChatNav';
 import ConversationList from '@/components/team-chat/ConversationList';
+import TeamChatIllustration from '@/components/teams/TeamChatIllustration';
 import ChatHeader from '@/components/team-chat/ChatHeader';
 import MessageList, { QUICK_EMOJIS } from '@/components/team-chat/MessageList';
 import Composer, { type ComposerHandle } from '@/components/team-chat/Composer';
@@ -1886,6 +1887,7 @@ export default function TeamChatPage() {
           <div className="min-h-0 flex-1">
             <ConversationList
               title={SECTION_TITLE[section]}
+              section={section}
               conversations={listed}
               hasAnyConversations={conversations.length > 0}
               me={me}
@@ -1933,10 +1935,18 @@ export default function TeamChatPage() {
             </>
           ) : !active || !selectedChannel ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-blue/10 text-brand-blue"><MessageSquareText className="h-7 w-7" /></span>
+              {conversations.length > 0 ? (
+                <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-blue/10 text-brand-blue"><MessageSquareText className="h-7 w-7" /></span>
+              ) : <TeamChatIllustration />}
               <div>
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-50">Hiring chat</h2>
-                <p className="mx-auto mt-1 max-w-sm tf-body-secondary">Pick a team or a conversation, create a team, or message any active user from User Management.</p>
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-slate-50">{conversations.length > 0 ? 'Select a conversation' : 'Start your first chat'}</h2>
+                <p className="mx-auto mt-1 max-w-sm tf-body-secondary">
+                  {conversations.length > 0
+                    ? 'Choose a team or person from the list to read and send messages.'
+                    : permissions.can_create_channel
+                      ? 'Create a team or message a teammate to get started.'
+                      : 'Message a teammate to get started.'}
+                </p>
               </div>
             </div>
           ) : (
@@ -1963,7 +1973,7 @@ export default function TeamChatPage() {
                 selection={{
                   count: selected.size,
                   onClear: clearSelection,
-                  onPin: canManageActive ? () => void handleTogglePinSelected() : undefined,
+                  onPin: (canManageActive || (active?.kind === 'direct' && !openDeleted)) ? () => void handleTogglePinSelected() : undefined,
                   onDelete: handleDeleteSelected,
                 }}
                 statusExtra={openDeleted ? (
@@ -1982,11 +1992,11 @@ export default function TeamChatPage() {
                 ) : null}
                 extraMenu={(
                   <>
-                    <DropdownMenuItem onSelect={() => void handleRefreshChat()}><RefreshCw className="h-4 w-4" />Refresh chat</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void handleRefreshChat()}><RefreshCw className="h-4 w-4 text-menu-icon-share" />Refresh chat</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     {isTeam ? (
                       <>
-                        <DropdownMenuItem onSelect={() => void handleLeaveChannel()}><LogOut className="h-4 w-4" />Leave team</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => void handleLeaveChannel()}><LogOut className="h-4 w-4 text-menu-icon-archive" />Leave team</DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-destructive"
                           disabled={!canManageActive}

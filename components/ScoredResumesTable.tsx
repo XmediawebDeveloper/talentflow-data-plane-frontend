@@ -37,8 +37,9 @@ import { Button } from '@/components/ui/button';
 import { MobileRecordCard, MobileStatChip, type MobileStatTone } from '@/components/ui/mobile-record-card';
 import SkillsList from '@/components/ui/SkillsList';
 import VersionEyeBadge from '@/components/ui/version-eye-badge';
+import { ScoringSourceBadge } from '@/components/scoring/ScoringSourceBadge';
 import FilterSelect from '@/components/ui/filter-select';
-import { ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
+import { ArchivedResumesNote, ResumeArchivedBadge } from '@/components/ui/resume-archived-badge';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import SearchableSelect from '@/components/ui/searchable-select';
 import { DateField } from '@/components/ui/date-field';
@@ -69,6 +70,7 @@ import { SelectAllMenu, SortByControl, PhoneSortMenu } from '@/components/ui/sel
 import { ScoredResumesIllustration } from '@/components/jobs/JobResultsIllustrations';
 import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { ModalA11y } from '@/components/ui/modal-a11y';
+import MessageCandidateModal, { messageCandidateBlockedReason, type MessageCandidateTarget } from '@/components/MessageCandidateModal';
 import { IconButton } from '@/components/ui/icon-button';
 
 /* Action menu item styling — cloned from the Job Openings page's three-dot
@@ -201,6 +203,7 @@ const TABLE_COLUMNS = [
   { id: 'scorePercentage', label: 'Score out of 10' },
   { id: 'version', label: 'Resume Version' },
   { id: 'scoredDate', label: 'Scored By / Date' },
+  { id: 'scoringSource', label: 'Source' },
 ];
 
 /** Upper-cases only the first letter; the rest is left as typed. */
@@ -315,6 +318,8 @@ export interface ScoredResume {
   // where the same job title can repeat once per JD version.
   jobVersion?: number;
   source?: 'my-resumes' | 'database' | string;
+  // Where the score was started from (lib/utils/scoringSource.ts); null on older scores.
+  scoringSource?: string | null;
   status?: 'completed' | 'failed' | 'processing' | 'queued' | string;
   // The underlying resume was archived after being scored — Invite/Score
   // must be blocked for it, same rule every other resume action follows.
@@ -896,6 +901,9 @@ export default function ScoredResumesTable({
      CandidateScoringDetailPage's Score Table tab shows, in a popup rather
      than navigating away. */
   const [scoreTableCandidate, setScoreTableCandidate] = useState<ScoredResume | null>(null);
+  /* Message — email the scored candidate. Same permission rule as Share (the
+     server checks whose resume it is). */
+  const [messageTarget, setMessageTarget] = useState<MessageCandidateTarget | null>(null);
   /* Scorecard side of the same dialog — the resume and the scorecard are the
      two files this page can send, so the eye beside each opens that one. */
   const [scorecardPreviewUrl, setScorecardPreviewUrl] = useState<string | null>(null);
@@ -1512,6 +1520,9 @@ Best regards`);
   // ticked rows minus any "Resume deleted" one — its score was erased, so
   // there is no scorecard, export row or candidate left to invite.
   const bulkRows = useMemo(() => effectiveSelectedRows.filter((r) => !r.resumeDeleted), [effectiveSelectedRows]);
+  /** `bulkRows` minus archived resumes — the ones an invite can go to. */
+  const activeBulkRows = useMemo(() => bulkRows.filter((r) => !r.isArchived), [bulkRows]);
+  const archivedBulkCount = bulkRows.length - activeBulkRows.length;
 
   /** A row's JD status: the host's lookup when it has one (rows spanning several
    *  versions), else `jobStatus` — which only speaks for this table's own host
@@ -2155,6 +2166,13 @@ Best regards`);
         </td>
       );
     }
+    if (col.id === 'scoringSource') {
+      return (
+        <td key={col.id} className="tf-td whitespace-nowrap">
+          <ScoringSourceBadge source={resume.scoringSource} />
+        </td>
+      );
+    }
     return null;
   };
 
@@ -2366,6 +2384,29 @@ Best regards`);
           <span className={MENU_ITEM_SCALE_CLASS}>Share via Email</span>
         </DropdownMenuItem>
     );
+    const messageBlockedReason = messageCandidateBlockedReason(canShareResume, resume.email);
+    const messageCandidate = (
+      <DropdownMenuItem
+        className={`${scoredResumesMenuItemClass} ${messageBlockedReason ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
+        aria-disabled={!!messageBlockedReason}
+        title={messageBlockedReason ?? undefined}
+        onSelect={(e) => {
+          if (messageBlockedReason) {
+            e.preventDefault();
+            return;
+          }
+          setMessageTarget({
+            scoreId: resume.id,
+            candidateName: resume.candidateName,
+            email: resume.email,
+            jobTitle: resume.jobTitle || jobTitle || undefined,
+          });
+        }}
+      >
+        <Mail className="w-4 h-4 text-menu-icon-share" />
+        <span className={MENU_ITEM_SCALE_CLASS}>Message</span>
+      </DropdownMenuItem>
+    );
     const downloadScorecard = (
       <DropdownMenuItem
         className={`${scoredResumesMenuItemClass} ${!canDownloadScorecard ? 'text-gray-500 cursor-not-allowed opacity-60' : ''}`}
@@ -2400,6 +2441,7 @@ Best regards`);
           {viewResults}
           {viewScoreTable}
           {shareViaEmail}
+          {messageCandidate}
           {withInvites && (
             <>
               <DropdownMenuSeparator className="my-1 bg-gray-100" />
@@ -2417,6 +2459,7 @@ Best regards`);
         {viewScoreTable}
         {viewResume}
         {shareViaEmail}
+        {messageCandidate}
         {downloadScorecard}
       </>
     );
@@ -2635,20 +2678,20 @@ Best regards`);
         // permission reason with why — same as Job Details' JobActionLock,
         // for the one host job this table itself knows the status of.
         const selectionJobLock = resolveSelectionJobLock(selectionJobs);
-        // Same rule as a single row's Invite — an archived resume anywhere in
-        // the selection blocks the whole batch rather than silently dropping it.
-        const selectionArchivedCount = bulkRows.filter((r) => r.isArchived).length;
+        // Archived resumes are left out of both invites (the menu's header says
+        // how many); those lock only when every selected resume is archived.
+        const onlyArchived = bulkRows.length > 0 && activeBulkRows.length === 0;
         // Only deleted resumes ticked: nobody left to invite.
         const onlyDeleted = bulkRows.length === 0;
         // Candidates from two or more jobs (e.g. Select all on the cross-job
         // list): both invites go to one job, so they stay greyed with why.
         const multiJob = selectionJobs.length > 1;
-        const baseAssessmentAllowed = canCreateAssessments && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const baseAssessmentAllowed = canCreateAssessments && !selectionJobLock && !onlyArchived && !onlyDeleted;
         const assessmentAllowed = baseAssessmentAllowed && !multiJob;
-        const assessmentReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseAssessmentAllowed ? MULTI_JOB_INVITE_MESSAGE.assessment : assessmentDeniedReason));
-        const baseInterviewAllowed = mayInviteAIInterview && !selectionJobLock && selectionArchivedCount === 0 && !onlyDeleted;
+        const assessmentReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : onlyArchived ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseAssessmentAllowed ? MULTI_JOB_INVITE_MESSAGE.assessment : assessmentDeniedReason));
+        const baseInterviewAllowed = mayInviteAIInterview && !selectionJobLock && !onlyArchived && !onlyDeleted;
         const interviewAllowed = baseInterviewAllowed && !multiJob;
-        const interviewReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : selectionArchivedCount > 0 ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseInterviewAllowed ? MULTI_JOB_INVITE_MESSAGE.interview : aiInterviewDeniedReason));
+        const interviewReason = onlyDeleted ? RESUME_DELETED_ROW_MESSAGE : onlyArchived ? ARCHIVED_RESUME_MESSAGE : (selectionJobLock ?? (baseInterviewAllowed ? MULTI_JOB_INVITE_MESSAGE.interview : aiInterviewDeniedReason));
         return (
           <>
             {/* Always offered (permission aside): THE invite popup with the ticked
@@ -2667,7 +2710,7 @@ Best regards`);
                   e.preventDefault();
                   return;
                 }
-                openRowsInvite('assessment', bulkRows, true);
+                openRowsInvite('assessment', activeBulkRows, true);
               },
             })}
             {renderInviteTargetItems({
@@ -2682,7 +2725,7 @@ Best regards`);
                   e.preventDefault();
                   return;
                 }
-                openRowsInvite('interview', bulkRows, true);
+                openRowsInvite('interview', activeBulkRows, true);
               },
             })}
           </>
@@ -2720,6 +2763,7 @@ Best regards`);
           {isGrouped
             ? `${new Set(effectiveSelectedRows.map(candidateGroupKey)).size.toLocaleString()} candidates (${effectiveSelectedRows.length.toLocaleString()} scores) selected`
             : `${effectiveSelectedRows.length.toLocaleString()} selected`}
+          <ArchivedResumesNote count={archivedBulkCount} cannot="invited" />
         </div>
         {/* Job Details (embedded): Create / Send Assessment, Create / Send AI
             Interview, Download All Scorecards, Export. Elsewhere Export and
@@ -3540,6 +3584,12 @@ Best regards`);
                       </dd>
                     </>
                   )}
+                  {!hiddenColumnIds?.includes('scoringSource') && (
+                    <>
+                      <dt className="text-gray-500">Source</dt>
+                      <dd className="min-w-0"><ScoringSourceBadge source={resume.scoringSource} /></dd>
+                    </>
+                  )}
                   </dl>
 
                   {/* The rest of the list's columns, so the card carries what a
@@ -4291,6 +4341,7 @@ Best regards`);
                 { label: 'Scored by', value: <span title={resume.scoredBy || undefined}>{resume.scoredBy}</span> },
                 { label: 'Date', value: <>{formatISTDate(resume.scoredDate)}{' '}<span className="text-gray-500">{formatISTTime(resume.scoredDate)}</span></> },
               ] : []),
+              ...(!hiddenColumnIds?.includes('scoringSource') ? [{ label: 'Source', value: <ScoringSourceBadge source={resume.scoringSource} /> }] : []),
             ]}
             /* Invite / Share, then the table row's ⋮ menu (renderRowMenuItems),
                so phones reach the same per-row actions (Create / Send AI
@@ -4456,6 +4507,8 @@ Best regards`);
           }}
         />
       )}
+
+      <MessageCandidateModal target={messageTarget} onClose={() => setMessageTarget(null)} />
 
       {/* Share Resume — the same dialog the resume table and the resume page
           open: the attachment with an eye to read it, then recipient, subject

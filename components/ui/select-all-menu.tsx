@@ -201,7 +201,10 @@ export function PhoneSortMenu<T extends string>({
   orderLabels,
   onChange,
   onOrderChange,
+  disabled = false,
 }: {
+  /** Greyed and closed: an empty list has nothing to sort. */
+  disabled?: boolean;
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -217,7 +220,8 @@ export function PhoneSortMenu<T extends string>({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="tf-jobs-sortmenu sm:hidden inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 hover:border-brand-blue/40 hover:text-brand-blue data-[state=open]:border-brand-blue/40 data-[state=open]:text-brand-blue dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          disabled={disabled}
+          className="tf-jobs-sortmenu disabled:opacity-50 disabled:cursor-not-allowed sm:hidden inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 hover:border-brand-blue/40 hover:text-brand-blue data-[state=open]:border-brand-blue/40 data-[state=open]:text-brand-blue dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
           aria-label={`Sort: ${options.find((o) => o.value === value)?.label ?? ''}${labels && order ? `, ${labels[order]}` : ''}`}
         >
           <ArrowUpDown className="w-4 h-4 text-brand-blue" />

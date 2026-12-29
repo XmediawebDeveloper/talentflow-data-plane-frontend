@@ -7,10 +7,11 @@
  * - Billing Manager: Billing summary (filtered)
  */
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { useAuth } from '@/lib/hooks/useAuth';
 import TenantUnitPool from '@/components/usage/TenantUnitPool';
 import { BarChart3 } from 'lucide-react';
-import { PageSkeleton } from '@/components/ui/skeleton';
+import Loading from './loading';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { PageHeader } from '@/components/ui/page-header';
 import { useScrollRestoration } from '@/lib/hooks/useListViewPersistence';
@@ -23,7 +24,7 @@ export default function UsagePage() {
   const rootRef = useScrollRestoration<HTMLElement>('org-usage', !isLoading);
 
   if (isLoading) {
-    return <PageSkeleton variant="cards" showStats />;
+    return <Loading />;
   }
 
   if (!user) {
@@ -47,6 +48,7 @@ export default function UsagePage() {
       <div className="tf-page-sheet flex flex-col gap-6">
         <PageBreadcrumb className="mb-0" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Usage' }]} />
 
+        <PageHelp id="org-usage" summary="Your organisation's unit balance and who is using units." tips={["Units: RU = Resume Upload, RS = Resume Scoring, AS = Assessment, AIU = AI Interview.", "When a unit type is low or used up, buy an add-on or upgrade from Current Plan."]} guideArticle="subscription-billing" />
         <PageHeader
           className="mb-0"
           icon={<BarChart3 className="h-5 w-5" />}

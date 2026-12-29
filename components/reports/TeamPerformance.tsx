@@ -1,14 +1,18 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Trophy } from 'lucide-react';
+import { ArrowUpDown, Download, Trophy, UsersRound } from 'lucide-react';
 import ListToolbar from '@/components/ui/list-toolbar';
 import SearchableSelect from '@/components/ui/searchable-select';
+import FilterSelect from '@/components/ui/filter-select';
+import { SortableHeader, ariaSort, type TableSort } from '@/components/ui/sortable-header';
+import NameAvatar from '@/components/ui/name-avatar';
 import { IconButton } from '@/components/ui/icon-button';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import ExportFormatModal from '@/components/ExportFormatModal';
 import { Skeleton } from '@/components/ui/skeleton';
+import { IconTileIllustration, IllustratedEmptyState } from '@/components/ui/illustrated-empty-state';
 import { MobileRecordList, MobileRecordCard, DESKTOP_TABLE_ONLY } from '@/components/ui/mobile-record-card';
 import {
   reportsService,
@@ -31,6 +35,13 @@ const COLUMNS: { key: TeamPerformanceMetric; label: string; hint: string }[] = [
 
 /** Candidates who finished an assessment or AI interview this recruiter sent. */
 const completed = (r: TeamPerformanceRow) => r.assessments_completed + r.ai_interviews_completed;
+const hasActivity = (r: TeamPerformanceRow) => COLUMNS.some((c) => r[c.key] > 0) || completed(r) > 0;
+const COMPLETED_HINT = 'Candidates who finished an assessment or AI interview this recruiter sent';
+
+/** Header cell — the Teams table's (TeamListTable). */
+const TH = 'px-4 py-3 text-xs font-semibold text-gray-600 dark:text-slate-300';
+/** A zero is greyed so the real numbers stand out. */
+const metricTone = (n: number) => (n === 0 ? 'text-gray-500' : 'text-gray-900 dark:text-slate-100');
 
 type SortKey = TeamPerformanceMetric | 'completed' | 'name';
 
@@ -86,7 +97,7 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
       if (teamFilter === '__none__' ? r.teams.length > 0 : teamFilter && !r.teams.includes(teamFilter)) return false;
       if (statusFilter === 'active' && !r.is_active) return false;
       if (statusFilter === 'inactive' && r.is_active) return false;
-      const busy = COLUMNS.some((c) => r[c.key] > 0) || completed(r) > 0;
+      const busy = hasActivity(r);
       if (activityFilter === 'with' && !busy) return false;
       if (activityFilter === 'none' && busy) return false;
       return true;
@@ -133,26 +144,8 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
     toast.success(`Team performance (${rangeLabel}) downloaded`);
   };
 
-  const sortHeader = (key: SortKey, label: string, hint: string, align: 'left' | 'right') => {
-    const active = sortKey === key;
-    const Icon = !active ? ArrowUpDown : sortDesc ? ArrowDown : ArrowUp;
-    return (
-      <th
-        className={`tf-th pb-2 ${align === 'right' ? 'text-right' : 'text-left'}`}
-        aria-sort={active ? (sortDesc ? 'descending' : 'ascending') : 'none'}
-      >
-        <button
-          type="button"
-          onClick={() => sortBy(key)}
-          title={hint}
-          className={`inline-flex items-center gap-1 rounded hover:text-gray-900 ${align === 'right' ? 'flex-row-reverse' : ''}`}
-        >
-          {label}
-          <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-brand-blue' : 'text-gray-500'}`} aria-hidden />
-        </button>
-      </th>
-    );
-  };
+  /* The shared click-to-sort headings (SortableHeader) — same state as the Sort by pill. */
+  const tableSort: TableSort<SortKey> = { sortKey, sortDir: sortDesc ? 'desc' : 'asc', toggleSort: sortBy };
 
   if (loading) {
     return (
@@ -173,6 +166,9 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
       </div>
     );
   }
+
+  /* Everyone at 0 (or no one at all): nothing to search, sort or export. */
+  const noActivity = !report.rows.some(hasActivity);
 
   return (
     <div className="space-y-4">
@@ -200,10 +196,10 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
           <div className="min-w-0">
             <h2 className="tf-subsection-title">Recruiter Performance</h2>
             <p className="tf-meta">
-              {report.scope === 'all' ? 'Everyone in your organization' : 'Members of the teams you lead'} · {rangeLabel}. Click a column to sort.
+              {report.scope === 'all' ? 'Everyone in your organization' : 'Members of the teams you lead'} · {rangeLabel}{noActivity ? '' : '. Click a column to sort.'}
             </p>
           </div>
-          <Button
+          {!noActivity && <Button
             variant="primary"
             size="sm"
             icon={<Download className="h-4 w-4" />}
@@ -213,11 +209,10 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
             className={!canExport || !rows.length ? 'cursor-not-allowed opacity-50' : ''}
           >
             Export
-          </Button>
+          </Button>}
         </header>
 
-        {/* No recruiters in the report at all → no toolbar: nothing to search. */}
-        {(report.rows.length > 0 || filtersApplied) && (
+        {!noActivity && (
         <div className="mb-4">
           <ListToolbar
             searchValue={search}
@@ -260,37 +255,48 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
                   searchPlaceholder="Search..."
                   ariaLabel="Filter by activity"
                 />
-                <div className="flex w-full items-center gap-1 sm:w-auto">
-                  <SearchableSelect
-                    className="w-full sm:w-48"
-                    value={sortKey}
-                    onChange={(v) => { if (v) { setSortKey(v as SortKey); setSortDesc(v !== 'name'); } }}
-                    options={[
-                      { value: 'name', label: 'Sort: Name' },
-                      ...COLUMNS.map((c) => ({ value: c.key, label: `Sort: ${c.label}` })),
-                      { value: 'completed', label: 'Sort: Completed' },
-                    ]}
-                    placeholder="Sort by"
-                    searchPlaceholder="Search..."
-                    ariaLabel="Sort by"
-                  />
-                  <IconButton
-                    label={sortDesc ? 'Sorted high to low — click for low to high' : 'Sorted low to high — click for high to low'}
-                    onClick={() => setSortDesc((d) => !d)}
-                    className="tf-btn tf-btn-secondary h-9 w-9 shrink-0 border border-gray-200 bg-white"
-                  >
-                    {sortDesc ? <ArrowDown className="h-4 w-4" /> : <ArrowUp className="h-4 w-4" />}
-                  </IconButton>
-                </div>
               </>
             }
             filtersApplied={filtersApplied}
             onClearFilters={clearFilters}
+            // Sort by — the Job Openings control: label, then field + order in one pill.
+            afterFiltersActions={
+              <div className="flex items-center gap-2">
+                <span className="tf-body">Sort by</span>
+                <div className="inline-flex items-center bg-brand-blue/5 rounded-lg p-1 transition-all">
+                  <FilterSelect
+                    value={sortKey}
+                    onChange={(v) => { setSortKey(v as SortKey); setSortDesc(v !== 'name'); }}
+                    ariaLabel="Sort recruiters by"
+                    className="w-auto data-[size=default]:h-7 sm:data-[size=default]:h-7 py-0 sm:py-0 pl-2.5 sm:pl-2.5 pr-2 sm:pr-2 bg-transparent dark:bg-transparent border-0 shadow-none rounded-md sm:rounded-md text-gray-700"
+                    options={[
+                      { value: 'name', label: 'Name' },
+                      ...COLUMNS.map((c) => ({ value: c.key, label: c.label })),
+                      { value: 'completed', label: 'Completed' },
+                    ]}
+                  />
+                  <IconButton bare label={sortDesc ? 'Sort Ascending' : 'Sort Descending'}
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setSortDesc((d) => !d); }}
+                    className="ml-0.5 h-7 w-7 flex items-center justify-center rounded-md bg-white text-gray-700 hover:bg-brand-blue/10 hover:text-brand-blue transition-colors cursor-pointer"
+                  >
+                    <ArrowUpDown className={`w-3.5 h-3.5 transition-transform motion-reduce:transition-none ${sortDesc ? 'rotate-180' : ''}`} />
+                  </IconButton>
+                </div>
+              </div>
+            }
           />
         </div>
         )}
 
-        {rows.length === 0 ? (
+        {noActivity ? (
+          <IllustratedEmptyState
+            bordered={false}
+            illustration={<IconTileIllustration icon={UsersRound} />}
+            title="No team activity in this period"
+            description="Each recruiter's numbers will appear here once they create jobs, score resumes or send invites."
+          />
+        ) : rows.length === 0 ? (
           <p className="tf-meta py-6 text-center">
             {filtersApplied ? 'No recruiters match these filters.' : 'No recruiters to show.'}
           </p>
@@ -298,38 +304,52 @@ export default function TeamPerformance({ range, rangeLabel, canExport }: {
           <>
             <div className={`tf-table-shell overflow-x-auto ${DESKTOP_TABLE_ONLY}`}>
               <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-200">
-                    {sortHeader('name', 'Recruiter', 'Sort by name', 'left')}
-                    {COLUMNS.map((c) => sortHeader(c.key, c.label, c.hint, 'right'))}
-                    {sortHeader('completed', 'Completed', 'Candidates who finished an assessment or AI interview this recruiter sent', 'right')}
+                <thead className="bg-white dark:bg-slate-900">
+                  <tr className="text-left">
+                    <th className={`${TH} pl-5`} aria-sort={ariaSort(tableSort, 'name')}>
+                      <SortableHeader label="Recruiter" column="name" sort={tableSort} />
+                    </th>
+                    {COLUMNS.map((c) => (
+                      <th key={c.key} className={`${TH} text-right`} aria-sort={ariaSort(tableSort, c.key)}>
+                        <SortableHeader label={<span title={c.hint}>{c.label}</span>} column={c.key} sort={tableSort} align="right" />
+                      </th>
+                    ))}
+                    {/* pr-5 on the last column also keeps it clear of the table's overlay scrollbar. */}
+                    <th className={`${TH} pr-5 text-right`} aria-sort={ariaSort(tableSort, 'completed')}>
+                      <SortableHeader label={<span title={COMPLETED_HINT}>Completed</span>} column="completed" sort={tableSort} align="right" />
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-gray-100 dark:divide-slate-700/60">
                   {rows.map((r) => (
-                    <tr key={r.user_id} className="hover:bg-gray-50">
-                      <td className="max-w-xs py-2.5 pr-3">
-                        <span className="tf-cell-name block truncate" title={r.name}>
-                          {r.name}
-                          {!r.is_active && <span className="tf-badge ml-2 bg-gray-100 text-gray-700">Inactive</span>}
-                        </span>
-                        {r.email && <span className="tf-meta block truncate" title={r.email}>{r.email}</span>}
-                        {r.teams.length > 0 && <span className="tf-meta block truncate" title={r.teams.join(', ')}>Team: {r.teams.join(', ')}</span>}
+                    <tr key={r.user_id} className="transition-colors hover:bg-brand-blue/[0.04]">
+                      <td className="tf-td pl-5 pr-4">
+                        <div className="flex max-w-xs items-center gap-3">
+                          <NameAvatar name={r.name} fallback={r.email} userId={r.user_id} size="sm" />
+                          <div className="min-w-0">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span className="truncate text-sm font-semibold text-gray-900 dark:text-slate-50" title={r.name}>{r.name}</span>
+                              {!r.is_active && <span className="tf-badge shrink-0 bg-gray-100 text-gray-700">Inactive</span>}
+                            </span>
+                            {r.email && <span className="tf-meta block truncate" title={r.email}>{r.email}</span>}
+                            {r.teams.length > 0 && <span className="tf-meta block truncate" title={r.teams.join(', ')}>Team: {r.teams.join(', ')}</span>}
+                          </div>
+                        </div>
                       </td>
                       {COLUMNS.map((c) => (
-                        <td key={c.key} className="tf-td py-2.5 text-right tabular-nums">{r[c.key]}</td>
+                        <td key={c.key} className={`tf-td text-right tabular-nums ${metricTone(r[c.key])}`}>{r[c.key]}</td>
                       ))}
-                      <td className="tf-cell-name py-2.5 text-right tabular-nums">{completed(r)}</td>
+                      <td className={`tf-td pr-5 text-right tabular-nums font-semibold ${metricTone(completed(r))}`}>{completed(r)}</td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="border-t border-gray-200">
-                    <td className="tf-cell-name py-2.5">Total{filtersApplied ? ' (filtered)' : ''}</td>
+                  <tr className="border-t border-gray-200 bg-gray-50 dark:border-slate-700 dark:bg-slate-800/50">
+                    <td className="tf-td pl-5 text-sm font-semibold text-gray-900 dark:text-slate-50">Total{filtersApplied ? ' (filtered)' : ''}</td>
                     {COLUMNS.map((c) => (
-                      <td key={c.key} className="tf-cell-name py-2.5 text-right tabular-nums">{totals[c.key]}</td>
+                      <td key={c.key} className="tf-td text-right text-sm font-semibold tabular-nums text-gray-900 dark:text-slate-50">{totals[c.key]}</td>
                     ))}
-                    <td className="tf-cell-name py-2.5 text-right tabular-nums">{totals.completed}</td>
+                    <td className="tf-td pr-5 text-right text-sm font-semibold tabular-nums text-gray-900 dark:text-slate-50">{totals.completed}</td>
                   </tr>
                 </tfoot>
               </table>

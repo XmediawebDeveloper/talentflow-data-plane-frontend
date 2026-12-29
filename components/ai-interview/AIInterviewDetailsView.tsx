@@ -49,6 +49,8 @@ import { formatIST, parseIST } from '@/lib/utils/dateUtils';
 import { getPriorityLabel } from '@/lib/constants/aiInterviewPriority';
 import { modeFromConfig, modeFromDuration } from '@/lib/constants/aiInterviewMode';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 import RecordPager from '@/components/RecordPager';
 import { Skeleton } from '@/components/ui/skeleton';
 import { VersionMenuSkeleton } from '@/components/ui/version-list-skeleton';
@@ -1406,6 +1408,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
               />
             ) : undefined}
           />
+          <PageHelp id="aiInterviewDetail" title={PAGE_HELP.aiInterviewDetail.title} tips={PAGE_HELP.aiInterviewDetail.tips} guideHref="/help?article=ai-interviews" className="mb-4" />
       {candidateLoading && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-white/60">
           {/* The candidate result screen it opens: identity banner, tabs, report blocks. */}
@@ -1418,15 +1421,20 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                 <Skeleton className="h-4 w-40" />
               </div>
             </div>
-            <div className="mb-5 flex gap-2 overflow-hidden">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
-              ))}
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <Skeleton className="h-40 rounded-xl lg:col-span-2" />
-              <Skeleton className="h-40 rounded-xl" />
-              <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+            {/* Tab rail on the left from lg (9 tabs for a completed interview), wrapping pills above the report below lg. */}
+            <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+              <div className="tf-card-soft p-2 sm:p-3">
+                <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+                  {Array.from({ length: 9 }).map((_, i) => (
+                    <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+                <Skeleton className="h-40 rounded-xl" />
+                <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+              </div>
             </div>
           </div>
         </div>
@@ -1646,7 +1654,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
                     title="View interview versions"
                   >
                     Interview Version
-                    <span aria-hidden className="text-white/50">&middot;</span>
+                    <span aria-hidden className="text-white/50 dark:text-white/80">&middot;</span>
                     V{interviewVersionOrdinal}
                     <ChevronDown className={`w-3 h-3 transition-transform ${showInterviewVersionMenu ? 'rotate-180' : ''}`} />
                   </button>
@@ -1863,7 +1871,7 @@ export default function AIInterviewDetailsView({ config, onBack, onRefresh, curr
       {/* A DRAFT: no tabs — just a short, greyed-out note in their place. */}
       {draftLocked && (
         <div className="rounded-xl border border-dashed border-gray-200 dark:border-slate-700 bg-gray-50/60 dark:bg-slate-800/30 px-6 py-12 text-center opacity-70 select-none">
-          <FileText className="w-8 h-8 text-muted-foreground dark:text-slate-600 mx-auto mb-3" aria-hidden="true" />
+          <FileText className="w-8 h-8 text-muted-foreground dark:text-slate-400 mx-auto mb-3" aria-hidden="true" />
           <p className="tf-label">This AI interview is still a draft</p>
           <p className="tf-hint mt-1">Details, invitations and results appear here once it&apos;s published.</p>
         </div>

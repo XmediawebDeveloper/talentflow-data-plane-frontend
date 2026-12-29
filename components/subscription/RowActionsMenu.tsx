@@ -31,6 +31,11 @@ import { IconButton } from '@/components/ui/icon-button';
 
 export type RowActionVariant = "primary" | "default" | "destructive";
 
+/** Phone ⋮ menu icon colour: View blue, Download cyan, others secondary;
+ *  destructive items keep the red text colour. */
+const menuIconTone = (a: { key: string; variant?: RowActionVariant }) =>
+  a.variant === "destructive" ? "" : a.variant === "primary" ? "text-menu-icon-view" : /download/i.test(a.key) ? "text-menu-icon-download" : "text-menu-icon-secondary";
+
 export type RowAction = {
   /** Stable key for React lists. */
   key: string;
@@ -122,7 +127,7 @@ export function RowActions({
                   onSelect={() => a.onClick()}
                   className="gap-2 tf-body"
                 >
-                  <Icon className={`h-4 w-4 ${a.loading ? "animate-spin" : ""}`} />
+                  <Icon className={`h-4 w-4 ${a.loading ? "animate-spin" : menuIconTone(a)}`} />
                   {a.label}
                 </DropdownMenuItem>
               );
