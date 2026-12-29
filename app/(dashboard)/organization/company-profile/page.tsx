@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { Building2, Save, Edit2, Loader2, X, AlertCircle, CheckCircle2, MapPin, FileText, Globe, Mail, Phone, Briefcase, Users, CalendarDays, ExternalLink, Check, Navigation, Map as MapIcon, LocateFixed, ChevronRight, RefreshCw, type LucideIcon } from 'lucide-react';
 import { CopyIcon } from '@/components/ui/copy-icon';
 import { useState, useEffect, useRef } from 'react';
@@ -9,7 +10,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { useAuth } from '@/lib/hooks/useAuth';
 import authService from '@/lib/services/authService';
 import { handleUnauthorized, getAccessToken } from '@/lib/services/api';
-import { PageSkeleton } from '@/components/ui/skeleton';
+import Loading from './loading';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -137,6 +138,7 @@ interface OrganizationProfile {
   state?: string;
   country?: string;
   zip_code?: string;
+  gstin?: string | null;
 }
 
 interface ValidationErrors {
@@ -146,6 +148,7 @@ interface ValidationErrors {
   phone?: string;
   founded?: string;
   zipCode?: string;
+  gstin?: string;
   description?: string;
   industry?: string;
 }
@@ -185,6 +188,11 @@ function validate(data: typeof initialFormState): ValidationErrors {
     errors.zipCode = 'Enter a valid ZIP / postal code.';
   }
 
+  // GSTIN: 2-digit state code + 13 letters/digits (same lenient check as the server).
+  if (data.gstin && !/^[0-9]{2}[A-Z0-9]{13}$/.test(data.gstin.replace(/[\s-]/g, '').toUpperCase())) {
+    errors.gstin = 'Enter a valid 15-character GSTIN (e.g. 33ABCDE1234F1Z5).';
+  }
+
   if (data.description && data.description.length > 2000) {
     errors.description = 'Description must be under 2000 characters.';
   }
@@ -210,6 +218,7 @@ const initialFormState = {
   founded: '',
   description: '',
   zipCode: '',
+  gstin: '',
 };
 
 const READ_ONLY_TITLE = "You can view the company profile, but your role can't change it";
@@ -229,6 +238,7 @@ const FIELD_INFO: Record<keyof typeof initialFormState, { label: string; section
   state: { label: 'State', section: 'cp-edit-address' },
   country: { label: 'Country', section: 'cp-edit-address' },
   zipCode: { label: 'ZIP / postal code', section: 'cp-edit-address' },
+  gstin: { label: 'GSTIN', section: 'cp-edit-address' },
 };
 
 // Company Size field: dropdown + manual input fallback
@@ -408,6 +418,7 @@ export default function CompanyProfilePage() {
           founded: data.founded_year || '',
           description: data.description || '',
           zipCode: data.zip_code || '',
+          gstin: data.gstin || '',
         };
         setCompanyData(form);
         setSavedData(form);
@@ -465,6 +476,8 @@ export default function CompanyProfilePage() {
           state: companyData.state || null,
           country: companyData.country || null,
           zip_code: companyData.zipCode || null,
+          // '' clears it; the server syncs GSTIN + address to billing for invoices
+          gstin: companyData.gstin.replace(/[\s-]/g, '').toUpperCase(),
         }),
       });
 
@@ -570,7 +583,7 @@ export default function CompanyProfilePage() {
   );
 
   if (isLoading) {
-    return <PageSkeleton variant="form" showStats={false} />;
+    return <Loading />;
   }
 
   const industryLabel = companyData.industry === '__other__' ? '' : companyData.industry;
@@ -610,6 +623,7 @@ export default function CompanyProfilePage() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'Company Profile' }]} />
+        <PageHelp id="org-company-profile" summary="Your organisation's name, contact details, address and tax details (GSTIN, PAN)." tips={["Your GSTIN and billing state are used on your invoices, so keep them correct before you pay.", "Only people whose role allows it can edit these details."]} guideArticle="company-profile" />
 
         {/* Title — the same icon header card as the Settings pages */}
         <section className="mb-4 flex items-start justify-between gap-3 tf-card-soft p-4 sm:mb-6 sm:p-6">
@@ -869,6 +883,7 @@ export default function CompanyProfilePage() {
                 {field('State', 'state', { placeholder: 'Tamil Nadu' })}
                 {field('Country', 'country', { placeholder: 'India' })}
                 {field('ZIP / Postal Code', 'zipCode', { placeholder: '600001' })}
+                {field('GSTIN (for invoices)', 'gstin', { placeholder: '33ABCDE1234F1Z5', maxLength: 15 })}
               </div>
             </Section>
 
@@ -1095,6 +1110,7 @@ export default function CompanyProfilePage() {
                     {(cityLine || companyData.zipCode) && (
                       <p>{[cityLine, companyData.zipCode].filter(Boolean).join(' ')}</p>
                     )}
+                    {companyData.gstin && <p>GSTIN: {companyData.gstin}</p>}
                     {companyData.country && (
                       <p className="flex items-center gap-1.5 pt-0.5 font-medium text-gray-800 dark:text-slate-200">
                         <span className="inline-block h-2 w-2 rounded-full bg-gray-400" />
@@ -1327,8 +1343,8 @@ function MobileRow({
         >
           {body}
           {!trailing && (external
-            ? <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
-            : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground dark:text-slate-600" />)}
+            ? <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-400" />
+            : <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground dark:text-slate-400" />)}
         </a>
       ) : (
         <div className={`${rowClass} min-w-0 flex-1`}>{body}</div>

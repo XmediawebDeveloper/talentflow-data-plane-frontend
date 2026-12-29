@@ -247,6 +247,36 @@ const helpArticles: Record<string, Article> = {
           </Tip>
         </Section>
 
+        <Section title="First-time setup for the account admin" icon={Building2}>
+          <P>If you are the person who opened the account, do these once, in this order. Each step links to its page.</P>
+          <Step number={1} title="Fill in your company details">
+            <NavPath items={['Profile menu', 'Company Profile']} href="/organization/company-profile" />
+            <p>Add your company name, contact details and address, plus your GSTIN and billing state. These are printed on your invoices, so set them before your first payment.</p>
+          </Step>
+          <Step number={2} title="Check the roles">
+            <NavPath items={['Organization', 'Role Management']} href="/organization/role-management" />
+            <p>A role is a set of permissions. Use a built-in role, or create a custom role if someone needs different access (for example, billing only).</p>
+          </Step>
+          <Step number={3} title="Invite your users and make teams">
+            <NavPath items={['Organization', 'User Management']} href="/organization/user-management" />
+            <p>Click <strong>“Invite User”</strong>, enter the email and pick a role. Then group people into teams under <Link href="/organization/team-management" className="text-brand-blue hover:underline">Teams</Link>. Your plan decides how many users and teams you can have.</p>
+          </Step>
+          <Step number={4} title="Choose a plan">
+            <NavPath items={['Profile menu', 'Upgrade Plans']} href="/subscription/current-plan" />
+            <p>Compare plans, pick Monthly or Yearly and pay. You always see a price breakdown (price + 18% GST) before you pay.</p>
+          </Step>
+          <Step number={5} title="Buy extra units when you need them">
+            <NavPath items={['Current Plan', 'Usage & Quotas']} href="/subscription/usage-quotas" />
+            <p>When a unit type runs low you get an alert. Buy an add-on pack there. (Trial accounts must choose a plan before buying add-ons.)</p>
+          </Step>
+          <Step number={6} title="Know where billing lives">
+            <p><strong>Billing History</strong> has your invoices and the status of each purchase; <strong>Usage History</strong> shows who used which units. Turn on two-factor login in <Link href="/settings/security" className="text-brand-blue hover:underline">Security Settings</Link>.</p>
+          </Step>
+          <Tip type="info">
+            Units in plain words: <strong>RU</strong> = Resume Upload, <strong>RS</strong> = Resume Scoring, <strong>AS</strong> = Assessment, <strong>AIU</strong> = AI Interview. AI Talent Match is free.
+          </Tip>
+        </Section>
+
         <Section title="Quick start">
           <Step number={1} title="Complete your company profile">
             <NavPath items={['Profile menu', 'Company Profile']} href="/organization/company-profile" />
@@ -1202,9 +1232,9 @@ const helpArticles: Record<string, Article> = {
           </Tip>
           <NavPath items={['Subscription & Billing', 'Current Plan']} href="/subscription/current-plan" />
           <RefTable head={['Area', 'What you see']} rows={[
-            ['Your Current Plan', 'Plan name, a status badge (for example Free Trial), tier, isolation (Dedicated Server, Dedicated Database or Schema Isolation), price, “Valid till” / “Trial ends”, Plan Start, Plan Expires, “Renews in” and a progress bar.'],
+            ['Your Current Plan', 'Plan name, a status badge (for example Free Trial), tier, isolation (Dedicated Server, Dedicated Database or Schema Isolation), price, “Ends on” / “Trial ends”, Plan Start, “Ends on” or “Expired on”, “Ends in” and a progress bar.'],
             ['Your Plan Limits', 'Team Seats, Job Postings, Resume Storage, Resume Scores, Assessments and AI Interviews — plus the Plan Features you have and those Not included.'],
-            ['Plan Expiring Soon · Plan Expired', 'A banner counts down the days. A plan can be renewed once it expires.'],
+            ['Plan Expiring Soon · Plan Expired', 'Plans are prepaid; nothing is charged automatically. From 30 days before the end, click “Renew now” to continue. When the period ends the plan expires; buy it again to continue.'],
             ['Account Locked', 'Shown when a trial ended and payment was not completed — choose a plan and pay to continue.'],
             ['Payment Pending', 'Payment was received or started but the plan is not active yet (“Plan activation needs attention” / “Your new plan is being set up”).'],
             ['Pending Plan Changes', 'A paid plan change waiting to start: it shows Scheduled / Queued, Amount Paid, Billing and “Auto-applies: On plan expiry”.'],
@@ -1229,8 +1259,27 @@ const helpArticles: Record<string, Article> = {
           </Tip>
           <Features items={[
             'While a plan change is queued, apply it or let it activate before choosing a different plan (“A plan change is already in progress”).',
-            'Choosing the same plan while it is still active is refused before any charge (“Renewal not available yet”).',
+            '“Renew now” buys the same plan early. The new period starts when the current one ends, so no days are lost. A renewal cannot be applied early.',
             'A downgrade fails if you have more active users than the new plan allows — deactivate the stated number of users in User Management, then retry.',
+          ]} />
+        </Section>
+
+        <Section title="Paying: price breakdown, past-due invoices and purchase status">
+          <Features items={[
+            <><strong>Price breakdown before every payment.</strong> Before you pay for a plan or add-on you see the price, GST (shown as 18% in total) and the total. Your invoice splits the GST into CGST + SGST (same state) or IGST (other state), based on your billing state in Company Profile.</>,
+            <><strong>Past due.</strong> If an invoice is not paid on time, a red banner shows the invoice and amount with a <strong>“Pay now”</strong> button. Pay it to avoid suspension. While an invoice is past due, new plan and add-on purchases are blocked.</>,
+            <><strong>Trial accounts</strong> can’t buy add-ons. Choose a plan first, then add units.</>,
+            <><strong>One charge per action.</strong> Each upload, score, assessment or interview is charged once. If something fails and you retry, you are not charged twice.</>,
+          ]} />
+          <RefTable head={['Purchase status (Billing History)', 'What it means', 'What to do']} rows={[
+            ['Paid', 'Payment done and the plan or units are added.', 'Nothing.'],
+            ['Waiting to apply', 'We have your payment; the plan or units are still being added.', 'Wait a few minutes, or click Retry. A retry never charges you again.'],
+            ['Failed — contact support', 'The purchase could not be completed.', 'If money was taken, contact support with your payment ID. Our team will either add what you bought or refund you. Refunds are not automatic.'],
+            ['Refunded', 'The money has been sent back to you.', 'Banks can take a few working days to show it.'],
+          ]} />
+          <RefTable head={['Alert', 'Meaning']} rows={[
+            ['Running low', 'A unit type is nearly used up. Buy an add-on or upgrade soon.'],
+            ['No units left / used up', 'That feature stops until you add units. Other unit types still work.'],
           ]} />
         </Section>
 
@@ -1322,6 +1371,38 @@ const helpArticles: Record<string, Article> = {
           <Features items={[
             <>You get a <strong>Reference</strong> to quote to support. The list shows All Disputes, Under Review and Decided cards; statuses are Under review, Approved or Not approved, with any review note and the units restored.</>,
             'A dispute that is already open for the same charge can’t be filed again.',
+          ]} />
+        </Section>
+      </>
+    ),
+  },
+
+  'notifications-chat': {
+    id: 'notifications-chat',
+    title: 'Notifications & Team Chat',
+    subtitle: 'Your alerts, and chatting with your team',
+    category: 'support',
+    readTime: '3 min',
+    icon: MessageCircle,
+    keywords: 'notifications bell alerts unread mark read delete chat team chat direct message units low billing',
+    content: (
+      <>
+        <Section title="Notifications">
+          <NavPath items={['Header', 'Bell', 'View all']} href="/notifications" />
+          <P>The bell shows new alerts; the Notifications page keeps all of them.</P>
+          <Features items={[
+            'Filter by category: Resumes, Assessments, Candidates, Team, Chat, System and Billing.',
+            'Click a notification to open the page it is about. “Mark all read” clears the unread count; you can also delete notifications one by one or in bulk.',
+            'Billing alerts (payments, plan changes, units running low or used up) go to the account owner and people whose role covers billing.',
+          ]} />
+          <Tip type="tip">Choose which alerts you get under Profile Settings → Notifications.</Tip>
+        </Section>
+        <Section title="Team Chat" last>
+          <NavPath items={['Header', 'Chat icon']} href="/chat" />
+          <Features items={[
+            <><strong>Teams</strong> are group chats for each team. <strong>Direct messages</strong> are one-to-one chats with a colleague.</>,
+            'Messages arrive instantly; the chat icon in the header shows how many are unread.',
+            'You can delete your own message for everyone within 24 hours of sending it.',
           ]} />
         </Section>
       </>

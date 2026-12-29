@@ -7,6 +7,8 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useEffect, useState, Suspense, useRef } from 'react';
 import Header from '@/components/Header';
 import FeatureTour from '@/components/FeatureTour';
+import OfflineBanner from '@/components/OfflineBanner';
+import PageTitle from '@/components/PageTitle';
 import { SessionTimeoutProvider } from '@/components/SessionTimeoutProvider';
 import { toast } from 'sonner';
 import { scoringService } from '@/lib/services/scoringService';
@@ -46,6 +48,7 @@ const TermsAcceptanceModal = dynamic(() => import('@/components/terms/TermsAccep
 const PlanChangeReviewBanner = dynamic(() => import('@/components/plan-change/PlanChangeReviewBanner'), { ssr: false });
 const PlanChangeReviewModal = dynamic(() => import('@/components/plan-change/PlanChangeReviewModal'), { ssr: false });
 const AdminAssignedPlanBanner = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanBanner'), { ssr: false });
+const OverdueInvoiceBanner = dynamic(() => import('@/components/subscription/OverdueInvoiceBanner'), { ssr: false });
 const AdminAssignedPlanModal = dynamic(() => import('@/components/admin-assigned-plan/AdminAssignedPlanModal'), { ssr: false });
 import { useOptionalActivityFeed } from '@/contexts/ActivityFeedContext';
 import { BackToTop } from '@/components/BackToTop';
@@ -461,7 +464,9 @@ export default function DashboardLayout({
             {/* First thing Tab reaches: jump past the header and banners
                 (a11y §14). Hidden until focused; out of the flex flow. */}
             <SkipLink />
+            <PageTitle />
             <div className="flex-1 flex flex-col overflow-hidden">
+              <OfflineBanner />
               <Header
                 user={user}
                 tenant={tenant}
@@ -480,6 +485,7 @@ export default function DashboardLayout({
               <FeatureTour isOpen={tourOpen} onClose={() => setTourOpen(false)} />
               <TermsReminderBanner />
               <PlanChangeReviewBanner />
+              <OverdueInvoiceBanner />
               <AdminAssignedPlanBanner />
               {/* tf-page-scroll: the page's real scroller (not <body>), so
                   globals.css locks it while a modal overlay is open. */}

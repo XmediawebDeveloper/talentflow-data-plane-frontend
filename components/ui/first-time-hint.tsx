@@ -25,26 +25,27 @@ export function wasHintSeen(key: string): boolean {
 /**
  * A one-time tip for a first-time user: shown until it is dismissed (✕ or
  * "Got it"), or until the host marks it seen because the user did the thing
- * it explains. Remembered per browser.
+ * it explains. Remembered per browser. Without a `hintKey` it has no close
+ * buttons and stays until the host stops rendering it.
  */
 export default function FirstTimeHint({
   hintKey,
   children,
   className = '',
 }: {
-  hintKey: string;
+  hintKey?: string;
   children: ReactNode;
   className?: string;
 }) {
-  const [show, setShow] = useState(false);
+  const [show, setShow] = useState(!hintKey);
   useEffect(() => {
     // localStorage is browser-only, so it is read after the first render.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setShow(!wasHintSeen(hintKey));
+    setShow(!hintKey || !wasHintSeen(hintKey));
   }, [hintKey]);
   if (!show) return null;
   const dismiss = () => {
-    markHintSeen(hintKey);
+    if (hintKey) markHintSeen(hintKey);
     setShow(false);
   };
   return (
@@ -54,20 +55,24 @@ export default function FirstTimeHint({
     >
       <Lightbulb className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-blue" />
       <div className="min-w-0 flex-1">{children}</div>
-      <button
-        type="button"
-        onClick={dismiss}
-        className="flex-shrink-0 text-xs font-medium text-brand-blue hover:underline"
-      >
-        Got it
-      </button>
-      <IconButton bare label="Dismiss tip"
-        type="button"
-        onClick={dismiss}
-        className="-m-0.5 flex-shrink-0 rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-slate-800"
-      >
-        <X className="h-3.5 w-3.5" />
-      </IconButton>
+      {hintKey && (
+        <>
+          <button
+            type="button"
+            onClick={dismiss}
+            className="flex-shrink-0 text-xs font-medium text-brand-blue hover:underline"
+          >
+            Got it
+          </button>
+          <IconButton bare label="Dismiss tip"
+            type="button"
+            onClick={dismiss}
+            className="-m-0.5 flex-shrink-0 rounded p-0.5 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-slate-800"
+          >
+            <X className="h-3.5 w-3.5" />
+          </IconButton>
+        </>
+      )}
     </div>
   );
 }

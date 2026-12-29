@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import AssessmentResults from '@/components/AssessmentResults';
 import AssessmentResultsSkeleton from '@/components/AssessmentResultsSkeleton';
@@ -12,7 +13,10 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { useInviteDialog } from '@/components/talent-match-invite/InviteDialogProvider';
 import { checkAssessmentJobLock } from '@/lib/utils/assessmentJobLock';
 import { Button } from '@/components/ui/button';
-import { UserPlus } from 'lucide-react';
+import { Radar, UserPlus } from 'lucide-react';
+
+// The invite status tracker the Assessments page's Track opens - loaded on first open.
+const TrackInvitesModal = dynamic(() => import('@/components/TrackInvitesModal'), { ssr: false });
 
 export default function AssessmentResultsPage() {
   const params = useParams();
@@ -169,6 +173,24 @@ export default function AssessmentResultsPage() {
     </Button>
   );
 
+  /* Track - the invite status tracker on this job (every assessment of it,
+     every job version), the same popup the Assessments page's Track opens. */
+  const [showTrack, setShowTrack] = useState(false);
+  const trackAction = (
+    <Button
+      variant="primary"
+      size="sm"
+      onClick={() => { if (jdId) setShowTrack(true); }}
+      aria-haspopup="dialog"
+      aria-disabled={!jdId || undefined}
+      title={jdId ? 'Track invite status for this job' : 'This assessment is not linked to a job'}
+      className={`whitespace-nowrap !h-[38px] !text-sm ${jdId ? '' : 'opacity-60 cursor-not-allowed'}`}
+      icon={<Radar className="w-4 h-4" />}
+    >
+      Track
+    </Button>
+  );
+
   const handleBack = () => {
     if (fromSource === 'jd' && fromJdId) {
       router.push(`/recruitment/job-details?id=${fromJdId}`);
@@ -227,7 +249,27 @@ export default function AssessmentResultsPage() {
         currentIndex={currentIndex}
         totalCount={allAssessmentIds.length}
         toolbarActions={inviteAction}
+        trackAction={trackAction}
       />
+      {showTrack && jdId && (
+        <TrackInvitesModal
+          isOpen
+          onClose={() => setShowTrack(false)}
+          jdId={jdId}
+          jdTitle={jdTitle || assessmentTitle}
+          jdShortId={jdShortId || undefined}
+          jdDisabled={!!jobLockMessage}
+          onInviteMore={inviteBlocked ? undefined : () => {
+            setShowTrack(false);
+            openInvite({
+              kind: 'assessment',
+              job: { jdId, jdTitle: jdTitle || assessmentTitle, jdCode: jdShortId || undefined, versionNumber: jdVersion ?? undefined },
+              preselect: false,
+            });
+          }}
+          inviteMoreDeniedReason={inviteBlocked ?? undefined}
+        />
+      )}
     </FeatureGate>
   );
 }

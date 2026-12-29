@@ -7,6 +7,7 @@ import { Download, FileDown, FileSpreadsheet, FileText, Info } from 'lucide-reac
 import { Button } from '@/components/ui/button';
 import { formatOverallScoreValue } from '@/lib/utils/matchStatus';
 import { formatIST } from '@/lib/utils/dateUtils';
+import { scoringSourceLabel } from '@/lib/utils/scoringSource';
 import { scoringService } from '@/lib/services/scoringService';
 import type { ScoredResume } from './ScoredResumesTable';
 import { ModalA11y } from '@/components/ui/modal-a11y';
@@ -35,6 +36,7 @@ const EXPORT_COLUMN_OPTIONS = [
   { id: 'scorePercentage', label: 'Score out of 10', enabled: true },
   { id: 'version', label: 'Resume Version', enabled: true },
   { id: 'scoredDate', label: 'Scored By / Date', enabled: true },
+  { id: 'scoringSource', label: 'Source', enabled: true },
   { id: 'phone', label: 'Phone', enabled: false },
   { id: 'experience', label: 'Experience', enabled: false },
   { id: 'education', label: 'Education', enabled: false },
@@ -152,6 +154,8 @@ export default function ScoredResumesExportModal({
         ).join(', ') || '';
       case 'scoredDate':
         return `${resume.scoredBy || ''} — ${formatIST(resume.scoredDate)}`;
+      case 'scoringSource':
+        return scoringSourceLabel(resume.scoringSource) || '';
       default:
         return '';
     }

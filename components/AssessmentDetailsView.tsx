@@ -19,6 +19,8 @@ import { toast } from 'sonner';
 import { showErrorToast } from '@/lib/utils/errorToast';
 import { formatIST } from '@/lib/utils/dateUtils';
 import PageBreadcrumb, { type BreadcrumbCrumb } from '@/components/PageBreadcrumb';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 import RecordPager from '@/components/RecordPager';
 import { useArchiveAssessmentConfirm } from '@/components/assessments/ArchiveAssessmentModal';
 import AssessmentConfigureModal from '@/components/AssessmentConfigureModal';
@@ -1650,6 +1652,7 @@ export default function AssessmentDetailsView({
           />
         ) : undefined}
       />
+      <PageHelp id="assessmentDetail" title={PAGE_HELP.assessmentDetail.title} tips={PAGE_HELP.assessmentDetail.tips} guideHref="/help?article=invite-candidates" className="mb-4" />
 
       {/* Assessment summary — the Job Details page's first card, in the slot
           the original header occupied: under the breadcrumb, above the

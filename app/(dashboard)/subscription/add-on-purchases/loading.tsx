@@ -1,7 +1,8 @@
 import { Skeleton } from '@/components/ui/skeleton';
 
-// Neutral-gray skeleton for the Add-on Purchases page (header, cards, list) —
-// same layout as the Refund History loading state.
+// Neutral-gray skeleton for the Add-on Purchases page: header, the collapsed
+// "How this page works" bar, and the 6-column purchases table (Invoice, Date,
+// Description, Amount, Activation, Action). The page has no stat cards.
 export default function Loading() {
   return (
     <main className="tf-page">
@@ -18,46 +19,28 @@ export default function Loading() {
             </div>
           </div>
 
-          <div className="tf-grid-3 mb-6">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="tf-panel p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-2">
-                    <Skeleton className="h-3 w-24" />
-                    <Skeleton className="h-7 w-20" />
-                    <Skeleton className="h-3 w-20" />
-                  </div>
-                  <Skeleton className="h-11 w-11 rounded-xl" />
-                </div>
-              </div>
-            ))}
-          </div>
+          {/* "How this page works" bar (collapsed by default). */}
+          <Skeleton className="mb-5 h-12 w-full rounded-xl" />
 
           <div className="tf-panel overflow-hidden">
-            <div className="border-b border-gray-100 bg-gray-50 px-4 py-4 sm:px-6">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="mt-1.5 h-3 w-32" />
-            </div>
             <div className="overflow-x-auto">
               <div className="min-w-[800px]">
-                <div className="grid grid-cols-[160px_110px_150px_180px_110px_110px_140px] gap-4 border-b border-gray-100 px-5 py-4">
+                <div className="grid grid-cols-[160px_110px_minmax(180px,1fr)_110px_130px_150px] gap-4 border-b border-gray-100 px-5 py-4">
                   <Skeleton className="h-3 w-20" />
                   <Skeleton className="h-3 w-12" />
                   <Skeleton className="h-3 w-24" />
-                  <Skeleton className="h-3 w-16" />
                   <Skeleton className="ml-auto h-3 w-16" />
                   <Skeleton className="mx-auto h-3 w-14" />
                   <Skeleton className="ml-auto h-3 w-16" />
                 </div>
                 <div>
                   {Array.from({ length: 6 }).map((_, r) => (
-                    <div key={r} className="grid grid-cols-[160px_110px_150px_180px_110px_110px_140px] items-center gap-4 px-5 py-5 even:bg-gray-50/60 dark:even:bg-gray-800/60">
+                    <div key={r} className="grid grid-cols-[160px_110px_minmax(180px,1fr)_110px_130px_150px] items-center gap-4 px-5 py-5 even:bg-gray-50/60 dark:even:bg-gray-800/60">
                       <div className="flex items-center gap-2.5">
                         <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
                         <Skeleton className="h-4 w-24" />
                       </div>
                       <Skeleton className="h-4 w-20" />
-                      <Skeleton className="h-4 w-28" />
                       <Skeleton className="h-4 w-32" />
                       <Skeleton className="ml-auto h-4 w-16" />
                       <Skeleton className="mx-auto h-6 w-20 rounded-full" />

@@ -28,7 +28,7 @@ export const can = {
   /** Own messages anywhere; others' only by a team admin. */
   delete: (me: Person, c: Conversation, m: Message) =>
     !m.deleted && (m.authorId === me.id || (c.kind === 'team' && isTeamAdmin(me, c))),
-  /** Teams only (never direct chats), by those who manage the team. */
-  pin: (me: Person, c: Conversation) => isTeamAdmin(me, c),
+  /** Teams: by those who manage the team. Direct chats: either participant. */
+  pin: (me: Person, c: Conversation) => (c.kind === 'direct' ? canView(me, c) : isTeamAdmin(me, c)),
   forward: () => true,
 };

@@ -4,7 +4,7 @@
 import {
   LayoutDashboard,
   FileSignature,
-  Users,
+  UserCog,
   Database,
   ClipboardList,
   Video,
@@ -111,7 +111,7 @@ export function buildMenuSections(isTenantAdmin: boolean): NavSection[] {
       id: 'user-management-section',
       label: 'USER MANAGEMENT',
       items: [
-        { id: 'user-management', label: 'User Management', icon: Users, href: '/organization/user-management', permission: 'canManageUsers' },
+        { id: 'user-management', label: 'User Management', icon: UserCog, href: '/organization/user-management', permission: 'canManageUsers' },
         // Usage History and Roles & Permissions are tabs on the Users (/organization/user-management) page;
         // Teams and Chat have their own tab pair, opened from the dashboard's "Teams" Quick Access tile.
       ],

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { Download, Plus, Edit2, Trash2, X, Check, Power, PowerOff, Info, Clock, GraduationCap, Factory, Sparkles, ArrowUpRight, Loader2, MoreVertical, ArrowUpDown } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +34,8 @@ import ListToolbar from '@/components/ui/list-toolbar';
 import SearchableSelect from '@/components/ui/searchable-select';
 import FilterSelect from '@/components/ui/filter-select';
 import { formatDateTimeIST } from '@/lib/utils/timezone';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 type MasterDataType = 'experience' | 'education' | 'industry';
 
@@ -258,6 +261,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
   );
   const itemLabel = type === 'industry' ? 'types' : 'levels';
 
+  const [loadError, setLoadError] = useState<unknown>(null);
   const fetchData = async () => {
     setLoading(true);
     masterDataService.getUsage(type).then(setUsageCounts).catch(() => setUsageCounts(null));
@@ -272,7 +276,9 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
         const response = await masterDataService.listIndustryTypes(true);
         setItems(response.items);
       }
+      setLoadError(null);
     } catch (error) {
+      setLoadError(error);
       console.error('Failed to fetch data:', error);
       toast.error({ title: 'Failed to load data', description: 'Please try again.' });
     } finally {
@@ -514,6 +520,7 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
           { label: type === 'experience' ? 'Experience Levels' : type === 'education' ? 'Education Levels' : 'Industry Types' },
         ]}
       />
+      <PageHelp id="masters" title={PAGE_HELP.masters.title} tips={PAGE_HELP.masters.tips} className="mb-4" />
       <section className="relative mb-6 overflow-hidden rounded-2xl bg-gradient-to-br from-brand-blue via-brand-blue-2 to-brand-teal p-5 text-white shadow-xl shadow-brand-blue/20 ring-1 ring-white/10 sm:p-6 lg:p-7">
         <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-brand-cyan/25 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-brand-orange/15 blur-3xl" />
@@ -775,6 +782,8 @@ export default function MasterDataManagement({ type, embedded = false }: MasterD
             <h3 className="tf-section-title">No matching {config.title.toLowerCase()}</h3>
             <p className="mt-1 tf-body-muted">Try a different search or clear the filters.</p>
           </div>
+        ) : loadError && items.length === 0 ? (
+          <LoadErrorState what={config.title.toLowerCase()} error={loadError} onRetry={() => { void fetchData(); }} />
         ) : items.length === 0 ? (
           <div className="p-12 text-center">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-blue/10 ring-1 ring-brand-blue/15">

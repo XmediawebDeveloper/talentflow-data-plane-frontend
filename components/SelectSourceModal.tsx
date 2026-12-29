@@ -1,6 +1,7 @@
 'use client';
 
 import { X, Database, FolderOpen, Search, Loader2, ClipboardList, Upload, ChevronDown, ChevronRight, FolderInput, Download, Archive, ArchiveRestore, Trash2 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { SelectAllMenu } from '@/components/ui/select-all-menu';
 import { RESUME_TAB_LABEL } from '@/lib/constants/resumePools';
 import JobIdBadge from '@/components/jobs/JobIdBadge';
@@ -26,6 +27,7 @@ import ApplyToJobModal from './ApplyToJobModal';
 import type { ScoringUnitsHandoff } from '@/lib/utils/scoringUnitsHandoff';
 import type { Job as SharedJob, Resume as SharedResume } from '@/lib/types/types';
 import { convertApiResumeToRow, convertApiFolderToTree } from '@/lib/utils/resumeMappers';
+import { getDisplaySkills } from '@/lib/utils/resumeSkills';
 import { scoringService, normalizeScoringStatus, type BatchScoringStatus } from '@/lib/services/scoringService';
 import { formatOverallScore } from '@/lib/utils/matchStatus';
 import { dispatchUnitsConsumed } from '@/lib/services/api';
@@ -45,6 +47,7 @@ import { RESUME_DELETE_OWNER_ONLY_REASON, canDeleteResumes } from '@/lib/permiss
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import DeleteFolderDialog, { type DeleteFolderTarget } from '@/components/resumes/DeleteFolderDialog';
 import { IconButton } from '@/components/ui/icon-button';
+import { useRescoreReview } from '@/components/scoring/RescoreReview';
 
 // Folder-tree pane sizing. Kept in step with FolderTree's own clamp
 // (200–400px) so a width restored from storage is one the tree will honour.
@@ -232,6 +235,7 @@ export default function SelectSourceModal({
     unitsBack?.tab ?? (hasMyResumesScoreAccess ? 'my-resumes' : (hasInternalDBAccess ? 'internal-db' : 'my-resumes'))
   );
   const [resumes, setResumes] = useState<Resume[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
   /* Every row either tab has loaded, by id. The selection is kept across the
      My Resumes / Shared Database tabs, so ticked resumes are read from here
      rather than from the list currently on screen. A stable Map (never
@@ -437,6 +441,7 @@ export default function SelectSourceModal({
       const items = [resumeResponse, ...rest].flatMap(r => r.items || []);
       items.forEach(r => rowTabs.set(r.id, tab));
       setResumes(items);
+      setLoadError(null);
 
       /* The list we just loaded is the freshest count this tab has. */
       const loadedTotal = resumeResponse.total ?? (resumeResponse.items || []).length;
@@ -462,6 +467,7 @@ export default function SelectSourceModal({
     } catch (error) {
       if (stale()) return;
       console.error('Failed to fetch resumes:', error);
+      setLoadError(error);
       showErrorToast(error, "Couldn't load resumes", { id: 'select-source-load', retry: fetchData });
       setResumes([]);
       setFoldersLoaded(true);
@@ -469,6 +475,10 @@ export default function SelectSourceModal({
       if (!stale()) setLoading(false);
     }
   };
+
+  /* Parsed skill lists can hold objects ({ name }) as well as strings. */
+  const skillName = (skill: unknown): string =>
+    typeof skill === 'string' ? skill : String((skill as { name?: unknown } | null)?.name ?? '');
 
   const getFilteredResumes = () => {
     let filtered = resumes;
@@ -485,11 +495,21 @@ export default function SelectSourceModal({
 
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
+      /* "98765 43210" should find "+91 9876543210": compare digits only when
+         the search looks like a phone number. */
+      const termDigits = /^[\d\s+\-().]+$/.test(term) ? term.replace(/\D/g, '') : '';
       filtered = filtered.filter(resume =>
         (resume.candidate_name || '').toLowerCase().includes(term) ||
         (resume.email || '').toLowerCase().includes(term) ||
         (resume.current_title || '').toLowerCase().includes(term) ||
-        (resume.skills || []).some(skill => skill.toLowerCase().includes(term))
+        (resume.candidate_cid || '').toLowerCase().includes(term) ||
+        (resume.phone || '').toLowerCase().includes(term) ||
+        (termDigits !== '' && (resume.phone || '').replace(/\D/g, '').includes(termDigits)) ||
+        getDisplaySkills({
+          skills: resume.skills,
+          technicalSkills: resume.technical_skills,
+          softSkills: resume.soft_skills,
+        }).some(skill => skillName(skill).toLowerCase().includes(term))
       );
     }
 
@@ -1044,6 +1064,7 @@ export default function SelectSourceModal({
   };
 
   const submitInFlightRef = useRef(false);
+  const rescoreReview = useRescoreReview();
 
   const handleSubmitForScoring = async (reviewedIds?: string[], reviewedVersions?: (number | undefined)[], reviewedRowIds?: string[]) => {
     if (submitInFlightRef.current) return;
@@ -1056,11 +1077,19 @@ export default function SelectSourceModal({
     setSubmitting(true);
 
     try {
+      const reviewed = await rescoreReview.review({ id: jobId, title: jobTitle, jobCode: jobShortId, version: jobVersion ?? undefined }, resumesToScore);
+      if (!reviewed || reviewed.length === 0) {
+        if (reviewed) toast.info('Nothing to score — every resume was set to Skip');
+        setSubmitting(false);
+        return;
+      }
+      resumesToScore = reviewed;
+
       /* One request (2026-11-20): the server leaves out the resumes already
          scored for this job (POST /scoring/check-existing's rule), runs the
          unit check on the ones left (POST /unit-pool/validate-before-action's
          rule) and starts the batch — it used to be three serial round trips. */
-      const response = await scoringService.startBulkScoringAsync(jobId, resumesToScore, { skipExisting: true, validateUnits: true });
+      const response = await scoringService.startBulkScoringAsync(jobId, resumesToScore, { skipExisting: true, validateUnits: true }, 'resume_scoring');
 
       // Already-scored resumes: a short count, the names (with scores) only for a few.
       if ((response.existing_count ?? 0) > 0 && response.existing_scores) {
@@ -1164,7 +1193,7 @@ export default function SelectSourceModal({
     setScoringStats(prev => ({ ...prev, failed: prev.failed - 1, processing: prev.processing + 1 }));
 
     try {
-      const result = await scoringService.scoreResume(jobId, resumeId);
+      const result = await scoringService.scoreResume(jobId, resumeId, 'resume_scoring');
       setProgressItems(prev => prev.map(i =>
         i.resumeId === resumeId
           ? { ...i, status: 'completed' as const, score: Math.round(result.overall_score), overallRating10: result.overall_rating_10, matchStatus: result.match_status }
@@ -1344,6 +1373,7 @@ export default function SelectSourceModal({
     // progressItems and the restore callback) but its overlay must not block the
     // page — hide it rather than unmounting, so "expand" can bring it straight back.
     <ModalA11y><div className={`fixed inset-0 bg-gray-900/50 dark:bg-black/70 backdrop-blur-sm ${isBulkProgressMinimized ? 'hidden' : 'flex'} items-center justify-center max-sm:items-end max-sm:p-0 z-50 p-3 sm:p-6`}>
+      {rescoreReview.dialog}
       <div className="max-sm:max-w-full max-sm:max-h-[92dvh] max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-in max-sm:slide-in-from-bottom max-sm:duration-200 motion-reduce:animate-none bg-white dark:bg-slate-900 rounded-xl shadow-2xl shadow-brand-blue/10 border border-gray-100 dark:border-slate-700/60 ring-1 ring-black/[0.02] dark:ring-white/[0.02] w-full max-w-[95vw] sm:max-w-[94vw] 2xl:max-w-[1680px] h-[calc(100dvh-1.5rem)] sm:h-[calc(100dvh-3rem)] [@media(max-height:820px)]:sm:h-[calc(100dvh-1.5rem)] flex flex-col overflow-hidden">
         <div className="flex items-start justify-between px-4 sm:px-6 py-3 sm:py-4 [@media(max-height:820px)]:sm:py-3 border-b border-gray-100 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-950 flex-shrink-0">
           <div className="flex items-start gap-2 sm:gap-4 min-w-0">
@@ -1789,7 +1819,7 @@ export default function SelectSourceModal({
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search by name, email, skills..."
+                    placeholder="Search name, CID, email, phone, skills..."
                     className="w-full h-9 pl-9 pr-4 border border-gray-300 dark:border-slate-700 rounded-lg text-sm bg-gray-50 dark:bg-slate-800 hover:bg-white dark:hover:bg-slate-800 placeholder:text-gray-500 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-transparent transition-colors"
                   />
                 </div>
@@ -1942,7 +1972,9 @@ export default function SelectSourceModal({
                   containerClassName="flex flex-col md:flex-1 md:min-h-0"
                   tableShellClassName="tf-table-shell--fill flex-1 min-h-0"
                   emptyState={
-                    activeTab === 'my-resumes'
+                    loadError ? (
+                      <LoadErrorState what="resumes" error={loadError} onRetry={() => { void fetchData(); }} />
+                    ) : activeTab === 'my-resumes'
                       /* Same call the My Resumes page makes: its illustrated
                          empty state for a genuinely empty folder, and the
                          table's own "no matches" copy while a search is
@@ -2147,6 +2179,7 @@ export default function SelectSourceModal({
       {showScoreReview && (
         <ApplyToJobModal
           mode="scoring"
+          showArchivedVersions
           resumes={selectedResumes.map(id => {
             const r = rowOf(id);
             return (r

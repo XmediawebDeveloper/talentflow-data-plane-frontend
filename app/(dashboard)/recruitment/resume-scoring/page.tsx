@@ -139,6 +139,7 @@ export default function ResumeScoringRoute() {
   const { loading: planFeatureLoading } = usePlanFeature('resume_scoring');
   const [pageMounted, setPageMounted] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState<unknown>(null);
   /* Lineages + archived/disabled version counts that came WITH the scored-JD
      index (include_lineages) — handed to the page so its View by Job rows do
      not ask /jd/lineages and then /scoring/jd/counts after the list. */
@@ -178,8 +179,119 @@ export default function ResumeScoringRoute() {
       overallRating10?: number;
       matchStatus?: string;
       errorMessage?: string;
+      source?: string | null;
+      scoredAt?: string | null;
     }[];
   } | null>(null);
+
+  /* Loads a run named by `?batch_id=` into the progress popup. Each load
+     bumps `batchOpenRequest`, which tells ResumeScoringPage to open the popup
+     again even for a job it already showed (a bell notification clicked while
+     already on this page). */
+  const loadBatchFromUrl = async (batchIdParam: string) => {
+    let storedResumeItems: { resumeId: string; candidateName: string }[] = [];
+    let alreadyScoredItems: { resumeId: string; candidateName: string; score?: number; matchStatus?: string }[] = [];
+    try {
+      const storedData = sessionStorage.getItem('pendingScoringBatch');
+      if (storedData) {
+        const data = JSON.parse(storedData);
+        storedResumeItems = data.resumeItems || [];
+        alreadyScoredItems = data.alreadyScoredItems || [];
+      }
+    } catch (e) {
+      console.error('[ResumeScoringRoute] Error reading sessionStorage:', e);
+    }
+
+    const candidateNameMap = new Map<string, string>();
+    storedResumeItems.forEach(item => {
+      candidateNameMap.set(item.resumeId, item.candidateName);
+    });
+
+    const alreadyScoredProgressItems = alreadyScoredItems.map(item => ({
+      resumeId: item.resumeId,
+      candidateName: item.candidateName || 'Unknown',
+      status: 'already_scored' as const,
+      score: item.score,
+      overallRating10: (item as { overallRating10?: number }).overallRating10,
+      matchStatus: item.matchStatus,
+    }));
+
+    try {
+      const status = await scoringService.getBatchStatus(batchIdParam);
+
+      let batchItems: { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string; source?: string | null; scoredAt?: string | null }[];
+
+      if (status.items && status.items.length > 0) {
+        batchItems = status.items.map((item: any) => ({
+          resumeId: item.resume_id,
+          candidateName: candidateNameMap.get(item.resume_id) || item.candidate_name || 'Unknown',
+          status: item.status,
+          score: item.overall_score,
+          overallRating10: item.overall_rating_10,
+          resumeDeleted: item.resume_deleted,
+          matchStatus: item.match_status,
+          errorMessage: item.error_message,
+              source: item.source,
+              scoredAt: item.scored_at,
+        }));
+      } else if (storedResumeItems.length > 0) {
+        batchItems = storedResumeItems.map(item => ({
+          resumeId: item.resumeId,
+          candidateName: item.candidateName || 'Unknown',
+          status: 'queued' as const,
+        }));
+      } else {
+        batchItems = [];
+      }
+
+      const allItems = [...alreadyScoredProgressItems, ...batchItems];
+
+      setBatchProgress({
+        batchId: status.batch_id,
+        jobId: status.jd_id,
+        jobTitle: status.jd_title,
+        total: (status.total || storedResumeItems.length) + alreadyScoredItems.length,
+        queued: status.queued,
+        processing: status.processing,
+        completed: status.completed,
+        failed: status.failed,
+        items: allItems,
+      });
+      setBatchOpenRequest((n) => n + 1);
+    } catch (e) {
+      console.error('[ResumeScoringRoute] Error fetching initial status:', e);
+      if (storedResumeItems.length > 0 || alreadyScoredItems.length > 0) {
+        try {
+          const storedData = sessionStorage.getItem('pendingScoringBatch');
+          if (storedData) {
+            const data = JSON.parse(storedData);
+            const batchItems = storedResumeItems.map(item => ({
+              resumeId: item.resumeId,
+              candidateName: item.candidateName || 'Unknown',
+              status: 'queued' as const,
+            }));
+            const allItems = [...alreadyScoredProgressItems, ...batchItems];
+            setBatchProgress({
+              batchId: batchIdParam,
+              jobId: data.jobId,
+              jobTitle: data.jobTitle,
+              total: data.totalResumes,
+              queued: data.totalResumes - alreadyScoredItems.length,
+              processing: 0,
+              completed: 0,
+              failed: 0,
+              items: allItems,
+            });
+            setBatchOpenRequest((n) => n + 1);
+          }
+        } catch (e2) {
+          console.error('[ResumeScoringRoute] Error reading stored data:', e2);
+        }
+      }
+    }
+  };
+  const [batchOpenRequest, setBatchOpenRequest] = useState(0);
+  const handledBatchIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     // Check if there's a jd_id in URL params
@@ -213,106 +325,8 @@ export default function ResumeScoringRoute() {
       console.log('[ResumeScoringRoute] Found batch_id:', batchIdParam);
       setPendingBatchId(batchIdParam);
 
-      // Immediately fetch current batch status from API (don't wait for poll interval)
-      const fetchInitialStatus = async () => {
-        let storedResumeItems: { resumeId: string; candidateName: string }[] = [];
-        let alreadyScoredItems: { resumeId: string; candidateName: string; score?: number; matchStatus?: string }[] = [];
-        try {
-          const storedData = sessionStorage.getItem('pendingScoringBatch');
-          if (storedData) {
-            const data = JSON.parse(storedData);
-            storedResumeItems = data.resumeItems || [];
-            alreadyScoredItems = data.alreadyScoredItems || [];
-          }
-        } catch (e) {
-          console.error('[ResumeScoringRoute] Error reading sessionStorage:', e);
-        }
-
-        const candidateNameMap = new Map<string, string>();
-        storedResumeItems.forEach(item => {
-          candidateNameMap.set(item.resumeId, item.candidateName);
-        });
-
-        const alreadyScoredProgressItems = alreadyScoredItems.map(item => ({
-          resumeId: item.resumeId,
-          candidateName: item.candidateName || 'Unknown',
-          status: 'already_scored' as const,
-          score: item.score,
-          overallRating10: (item as { overallRating10?: number }).overallRating10,
-          matchStatus: item.matchStatus,
-        }));
-
-        try {
-          const status = await scoringService.getBatchStatus(batchIdParam);
-
-          let batchItems: { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string }[];
-
-          if (status.items && status.items.length > 0) {
-            batchItems = status.items.map((item: any) => ({
-              resumeId: item.resume_id,
-              candidateName: candidateNameMap.get(item.resume_id) || item.candidate_name || 'Unknown',
-              status: item.status,
-              score: item.overall_score,
-              overallRating10: item.overall_rating_10,
-              resumeDeleted: item.resume_deleted,
-              matchStatus: item.match_status,
-              errorMessage: item.error_message,
-            }));
-          } else if (storedResumeItems.length > 0) {
-            batchItems = storedResumeItems.map(item => ({
-              resumeId: item.resumeId,
-              candidateName: item.candidateName || 'Unknown',
-              status: 'queued' as const,
-            }));
-          } else {
-            batchItems = [];
-          }
-
-          const allItems = [...alreadyScoredProgressItems, ...batchItems];
-
-          setBatchProgress({
-            batchId: status.batch_id,
-            jobId: status.jd_id,
-            jobTitle: status.jd_title,
-            total: (status.total || storedResumeItems.length) + alreadyScoredItems.length,
-            queued: status.queued,
-            processing: status.processing,
-            completed: status.completed,
-            failed: status.failed,
-            items: allItems,
-          });
-        } catch (e) {
-          console.error('[ResumeScoringRoute] Error fetching initial status:', e);
-          if (storedResumeItems.length > 0 || alreadyScoredItems.length > 0) {
-            try {
-              const storedData = sessionStorage.getItem('pendingScoringBatch');
-              if (storedData) {
-                const data = JSON.parse(storedData);
-                const batchItems = storedResumeItems.map(item => ({
-                  resumeId: item.resumeId,
-                  candidateName: item.candidateName || 'Unknown',
-                  status: 'queued' as const,
-                }));
-                const allItems = [...alreadyScoredProgressItems, ...batchItems];
-                setBatchProgress({
-                  batchId: batchIdParam,
-                  jobId: data.jobId,
-                  jobTitle: data.jobTitle,
-                  total: data.totalResumes,
-                  queued: data.totalResumes - alreadyScoredItems.length,
-                  processing: 0,
-                  completed: 0,
-                  failed: 0,
-                  items: allItems,
-                });
-              }
-            } catch (e2) {
-              console.error('[ResumeScoringRoute] Error reading stored data:', e2);
-            }
-          }
-        }
-      };
-      fetchInitialStatus();
+      handledBatchIdRef.current = batchIdParam;
+      void loadBatchFromUrl(batchIdParam);
     } else {
       // No batch_id in URL - clear any stale sessionStorage data to prevent modal from appearing
       try {
@@ -334,6 +348,22 @@ export default function ResumeScoringRoute() {
     // with it (see the render gate at the bottom).
     setParamsReady(true);
   }, []);
+
+  /* A `?batch_id=` that arrives after the first render (the bell's link
+     followed while already on this page): load that run and open its popup.
+     Cleared when the finished run leaves the URL, so the same link works again. */
+  const urlBatchId = searchParams.get('batch_id');
+  useEffect(() => {
+    if (!paramsReady) return;
+    if (!urlBatchId) {
+      handledBatchIdRef.current = null;
+      return;
+    }
+    if (urlBatchId === handledBatchIdRef.current) return;
+    handledBatchIdRef.current = urlBatchId;
+    setPendingBatchId(urlBatchId);
+    void loadBatchFromUrl(urlBatchId);
+  }, [urlBatchId, paramsReady]);
 
   // Poll for batch status when we have a pending batch
   useEffect(() => {
@@ -369,7 +399,7 @@ export default function ResumeScoringRoute() {
 
     // Accumulate items across poll cycles so completed items are never dropped
     // from the UI when the API stops returning them.
-    type BatchItem = { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string };
+    type BatchItem = { resumeId: string; candidateName: string; status: 'queued' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'already_scored'; score?: number; overallRating10?: number; matchStatus?: string; errorMessage?: string; source?: string | null; scoredAt?: string | null };
     const accumulatedItems = new Map<string, BatchItem>();
 
     // Seed the map from sessionStorage so all candidates are shown immediately
@@ -405,6 +435,8 @@ export default function ResumeScoringRoute() {
               overallRating10: item.overall_rating_10,
               matchStatus: item.match_status,
               errorMessage: item.error_message,
+              source: item.source,
+              scoredAt: item.scored_at,
             });
           });
         }
@@ -603,6 +635,7 @@ export default function ResumeScoringRoute() {
         { fresh: reloadScores, ttlMs: LIST_CACHE_TTL_MS },
       );
       if (isStale()) return;
+      setHistoryError(null);
       if (!res.versions) {
         // Older backend: no per-page versions to open the jobs with.
         legacyIndexRef.current = true;
@@ -637,6 +670,7 @@ export default function ResumeScoringRoute() {
       if (isStale()) return;
       console.error('Failed to load scored history from API:', error);
       // Without this the page reads "No Scoring History Yet" — wrong, it just failed to load.
+      setHistoryError(error);
       showErrorToast(error, "Couldn't load your scoring history", { id: 'scored-history-load', retry: loadScoredHistory });
       // Fallback to localStorage if API fails
       try {
@@ -783,6 +817,7 @@ export default function ResumeScoringRoute() {
           version: item.resume_version || 1,
           resumeVersion: item.resume_version || 1,
           source: item.source || 'database',
+          scoringSource: item.scoring_source ?? null,
           status: 'completed',
           errorReason: '',
           experience: item.experience_years ? `${item.experience_years} years` : undefined,
@@ -1012,6 +1047,8 @@ export default function ResumeScoringRoute() {
         folders={folders}
         scoredHistory={scoredHistory}
         historyLoading={historyLoading}
+        historyError={historyError}
+        onRetryHistory={loadScoredHistory}
         historyLineageSeed={historyLineageSeed}
         historyPage={historyPage}
         onQueryHistory={queryScoredHistory}
@@ -1029,6 +1066,7 @@ export default function ResumeScoringRoute() {
         initialShowProgress={showProgress}
         initialNewScoring={initialNewScoring}
         batchProgress={batchProgress}
+        batchOpenRequest={batchOpenRequest}
       />
       </div>
     </FeatureGate>

@@ -71,6 +71,8 @@ export interface UsePagedListResult<T, S> {
   loading: boolean;
   /** True while any request for the current query is in flight. */
   refreshing: boolean;
+  /** Why the last page read failed. Stays until a read succeeds, so a list
+   *  showing it doesn't flash "no records" while Retry runs. */
   error: unknown;
   /** Re-read from the server, bypassing the cache. */
   refresh: () => void;
@@ -120,7 +122,6 @@ export function usePagedList<T, S = unknown, Q extends PagedListQuery = PagedLis
     const q = JSON.parse(queryKey) as Q;
     const cacheOpts = { fresh, ttlMs: LIST_CACHE_TTL_MS };
     setRefreshing(true);
-    setError(null);
 
     const pageP = cachedList(listCacheKey(`${name}:page`, q as unknown as Record<string, unknown>), () => fetchPageRef.current(q), cacheOpts);
     const statsFn = fetchStatsRef.current;
@@ -140,6 +141,7 @@ export function usePagedList<T, S = unknown, Q extends PagedListQuery = PagedLis
         setItems(res.items || []);
         setTotal(res.total ?? (res.items || []).length);
         setLoaded(true);
+        setError(null);
         onPageRef.current?.(res);
         if (prefetchNext && q.page * q.page_size < (res.total ?? 0)) {
           const next = { ...q, page: q.page + 1 } as Q;

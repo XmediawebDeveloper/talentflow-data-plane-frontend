@@ -13,6 +13,8 @@ import { FROM_RESUME_DATABASE } from '@/lib/utils/resumeActivityTrail';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UnitsCost, UnitsNotice } from '@/components/ui/units';
+import { RescoreReviewList, applyRescoreChoices, limitRescoreReview, needsRescoreReview, useRescoreChoices } from '@/components/scoring/RescoreReview';
+import type { RescoreReviewData } from '@/lib/services/scoringService';
 
 export interface ScoringStartRequest {
   job: { id: string; title: string; jobCode?: string; version?: number };
@@ -37,6 +39,8 @@ type Check = {
   alreadyScored: string[];
   inProgress: string[];
   toScore: string[];
+  /** Candidates scored for this job before / several versions in this run: the recruiter decides. */
+  review: RescoreReviewData | null;
   /** Resume Scoring units left; null when the plan hides the figure or it could not be read. */
   unitsLeft: number | null;
 };
@@ -80,7 +84,12 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
         const toScore = resumeIds.filter(id => !scored.has(id) && !runningIds.has(id));
         // The figure is masked (a string) for users without unit visibility.
         const left = quota?.status === 'success' ? quota.data?.quotas?.RS?.total_remaining : undefined;
-        setCheck({ alreadyScored, inProgress, toScore, unitsLeft: typeof left === 'number' ? left : null });
+        const review = limitRescoreReview(existing, toScore);
+        setCheck({
+          alreadyScored, inProgress, toScore,
+          review: needsRescoreReview(review) ? review : null,
+          unitsLeft: typeof left === 'number' ? left : null,
+        });
       } catch (e) {
         if (!cancelled) setError(friendlyErrorMessage(e, "Couldn't check these resumes. Please try again."));
       }
@@ -90,8 +99,10 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.id, resumeIds]);
 
-  const notEnoughUnits = !!check && check.unitsLeft !== null && check.unitsLeft < check.toScore.length;
-  const canStart = !!check && check.toScore.length > 0 && !notEnoughUnits && !starting;
+  const rescore = useRescoreChoices(check?.review ?? null);
+  const finalIds = !check ? [] : check.review ? applyRescoreChoices(check.toScore, check.review, rescore.chosen) : check.toScore;
+  const notEnoughUnits = !!check && check.unitsLeft !== null && check.unitsLeft < finalIds.length;
+  const canStart = !!check && finalIds.length > 0 && !notEnoughUnits && !starting;
   const nameOf = (id: string) => names[id] || 'Unknown';
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -99,7 +110,7 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
     if (!check || !canStart) return;
     setStarting(true);
     try {
-      await onStart(check.toScore);
+      await onStart(finalIds);
     } finally {
       setStarting(false);
     }
@@ -150,7 +161,7 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
             <>
               <p className="flex items-center gap-2 tf-body">
                 <CheckCircle className="w-4 h-4 text-green-600 flex-shrink-0" />
-                <span><b className="font-semibold">{plural(check.toScore.length, 'resume')}</b> will be scored</span>
+                <span><b className="font-semibold">{plural(finalIds.length, 'resume')}</b> will be scored</span>
               </p>
 
               {check.alreadyScored.length > 0 && (
@@ -185,19 +196,21 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
                 </div>
               )}
 
+              {check.review && <RescoreReviewList choices={rescore} />}
+
               {check.unitsLeft !== null ? (
-                <UnitsCost module="Resume Scoring" uses={check.toScore.length} available={check.unitsLeft} />
+                <UnitsCost module="Resume Scoring" uses={finalIds.length} available={check.unitsLeft} />
               ) : (
                 <p className="flex items-start gap-2 rounded-lg px-3 py-2.5 text-sm bg-gray-50 dark:bg-slate-800/50 text-gray-700 dark:text-slate-300 ring-1 ring-gray-200 dark:ring-slate-700">
                   <Info className="w-4 h-4 mt-0.5 flex-shrink-0" aria-hidden />
-                  <span>Uses <b className="font-semibold">{plural(check.toScore.length, 'Resume Scoring unit')}</b></span>
+                  <span>Uses <b className="font-semibold">{plural(finalIds.length, 'Resume Scoring unit')}</b></span>
                 </p>
               )}
               {notEnoughUnits && check.unitsLeft !== null && (
-                <UnitsNotice kind="short" module="Resume Scoring" available={check.unitsLeft} need={check.toScore.length} />
+                <UnitsNotice kind="short" module="Resume Scoring" available={check.unitsLeft} need={finalIds.length} />
               )}
 
-              {check.toScore.length === 0 && (
+              {finalIds.length === 0 && (
                 <p className="tf-body-muted">
                   Nothing new to score for this job version.
                   {check.alreadyScored.length > 0 && (
@@ -224,7 +237,7 @@ export default function ScoringStartSummary({ request, onBack, onCancel, onStart
             <Button variant="secondary" onClick={onCancel} disabled={starting}>Cancel</Button>
             <Button variant="primary" onClick={start} disabled={!canStart}>
               {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-              {starting ? 'Starting…' : check ? `Start Scoring (${check.toScore.length})` : 'Start Scoring'}
+              {starting ? 'Starting…' : check ? `Start Scoring (${finalIds.length})` : 'Start Scoring'}
             </Button>
           </div>
         </div>

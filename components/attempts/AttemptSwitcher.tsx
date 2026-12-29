@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowUp, Columns3, Layers } from 'lucide-react';
 import { formatISTDate } from '@/lib/utils/dateUtils';
 import { formatScore } from '@/lib/utils/score';
+import InfoHint from '@/components/help/InfoHint';
+import { HELP_TEXT } from '@/lib/help/recruitmentGuides';
 
 /** One attempt as the switcher shows it — the same for AI Assessments and AI Interviews. */
 export interface AttemptOption {
@@ -118,6 +120,7 @@ export default function AttemptSwitcher({
           <span>
             {isLatest ? `Showing the latest attempt (${current} of ${total})` : `You're viewing Attempt ${current} of ${total} — not the latest`}
             {' · '}{completedAt ? `completed ${formatISTDate(completedAt)}` : 'not completed yet'}
+            {' '}<InfoHint text={HELP_TEXT.attempts} label="What attempts are" />
             {delta != null && delta !== 0 && (
               <span className={`ml-1.5 inline-flex items-center gap-0.5 font-medium ${delta > 0 ? 'text-success-strong' : 'text-destructive'}`}>
                 {delta > 0 ? <ArrowUp className="w-3.5 h-3.5" aria-hidden /> : <ArrowDown className="w-3.5 h-3.5" aria-hidden />}

@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
 import { TrendingUp, Zap, Calendar, Clock, DollarSign, X, AlertCircle, CheckCircle2, Loader2, AlertTriangle, ArrowUpRight, Plus, Minus, Sparkles, ShoppingCart, RefreshCw, BarChart3, Package, CreditCard, Info, Lock, FileText, Target, Users, Briefcase, PieChart, ShieldCheck, Check, XCircle, type LucideIcon } from 'lucide-react';
 import { CountUp } from '@/components/ui/count-up';
@@ -722,6 +723,18 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                 </div>
               </div>
 
+              {/* Usage & Quotas header card — icon, title, billing period, info strip. */}
+              <div className="tf-card-soft flex flex-col gap-3 p-4 sm:p-5">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="h-11 w-11 shrink-0 rounded-xl" />
+                  <div className="space-y-2">
+                    <Skeleton className="h-5 w-36" />
+                    <Skeleton className="h-3.5 w-56 max-w-full" />
+                  </div>
+                </div>
+                <Skeleton className="h-10 w-full rounded-lg" />
+              </div>
+
               <div className="tf-card-soft overflow-hidden">
                 <div className="px-4 sm:px-6 pt-4 sm:pt-6">
                   <div className="flex items-center gap-2.5">
@@ -733,8 +746,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </div>
                 </div>
                 <div className="p-4 sm:p-6">
-                  <div className="tf-grid-4">
-                    {Array.from({ length: 4 }).map((_, i) => (
+                  <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
+                    {Array.from({ length: 5 }).map((_, i) => (
                       <div key={i} className="flex flex-col rounded-xl bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 shadow-sm">
                         <div className="flex items-center gap-2 mb-2">
                           <Skeleton className="w-8 h-8 rounded-lg flex-shrink-0" />
@@ -765,8 +778,8 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
                   </div>
                 </div>
                 <div className="p-3 sm:p-4 md:p-6">
-                  <div className="tf-grid-4">
-                    {Array.from({ length: 4 }).map((_, i) => (
+                  <div className="tf-grid-stats-5 max-2xs:grid-cols-1">
+                    {Array.from({ length: 5 }).map((_, i) => (
                       <div key={i} className="flex flex-col rounded-xl bg-gray-50 dark:bg-slate-800/50 p-3 sm:p-4 shadow-sm">
                         <div className="flex items-center gap-2 mb-2">
                           <Skeleton className="w-8 h-8 rounded-lg flex-shrink-0" />
@@ -913,6 +926,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
           orderId: orderData.order_id,
           amount: orderData.amount,
           currency: orderData.currency,
+          breakdown: orderData.breakdown,
           planName: cleanName,
           userName: user?.name || '',
           userEmail: user?.email || '',
@@ -1012,6 +1026,7 @@ export default function UsageDashboard({ onBack, hideSubscriptionSummary = false
       <div className="tf-page-sheet">
         {/* Embedded in Upgrade Plans (hideSubscriptionSummary): that page's breadcrumb is the only one. */}
         {!hideSubscriptionSummary && <PageBreadcrumb className="mb-4 md:mb-6" items={breadcrumbItems} />}
+        {!hideSubscriptionSummary && <PageHelp id="subscription-usage-quotas" summary="How many units you have used and how many are left, per unit type." tips={["Units: RU = Resume Upload, RS = Resume Scoring, AS = Assessment, AIU = AI Interview.", "You get an alert when a unit type is running low and again when it is used up. Buy an add-on or upgrade to keep working.", "Each action is charged once. If something fails and is retried, you are not charged twice."]} guideArticle="subscription-billing" />}
 
         {inviteHandoff && inviteBackUrl && (
           <div

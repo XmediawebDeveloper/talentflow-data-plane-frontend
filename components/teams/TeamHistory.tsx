@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Users, UserPlus, UserMinus, Pencil, Trash2, Clock, Loader2, AlertCircle, Search, Download, RefreshCw, X, List, Table2, Crown, ChevronDown } from 'lucide-react';
+import { UsersRound, UserPlus, UserMinus, Pencil, Trash2, Clock, Loader2, AlertCircle, Search, Download, RefreshCw, X, List, Table2, Crown, ChevronDown } from 'lucide-react';
 import type { IconComponent } from '@/lib/types/icon';
 import teamService, { TeamHistoryEntry, type TeamHistoryFilterOptions, type TeamHistoryFilters, type TeamHistorySummary } from '@/lib/services/teamService';
 import { useDebounce } from '@/lib/hooks/useDebounce';
@@ -36,7 +36,7 @@ const EXPORT_HEADERS = ['Date & Time', 'Event', 'Team', 'Member', 'By', 'Details
 
 // Colour by what happened: created teal, updated blue, added green, removed / deleted red.
 export const EVENT_CONFIG: Record<string, { label: string; icon: IconComponent; color: string; bg: string; dot: string }> = {
-  TEAM_CREATED: { label: 'Team Created', icon: Users, color: 'text-brand-teal', bg: 'bg-brand-teal/10 ring-1 ring-brand-teal/20', dot: 'bg-brand-teal' },
+  TEAM_CREATED: { label: 'Team Created', icon: UsersRound, color: 'text-brand-teal', bg: 'bg-brand-teal/10 ring-1 ring-brand-teal/20', dot: 'bg-brand-teal' },
   TEAM_UPDATED: { label: 'Team Updated', icon: Pencil, color: 'text-brand-blue', bg: 'bg-brand-blue/10 ring-1 ring-brand-blue/15', dot: 'bg-brand-blue' },
   TEAM_DELETED: { label: 'Team Deleted', icon: Trash2, color: 'text-destructive', bg: 'bg-destructive-subtle ring-1 ring-destructive-line', dot: 'bg-destructive' },
   MEMBER_ADDED: { label: 'Member Added', icon: UserPlus, color: 'text-success', bg: 'bg-success-subtle ring-1 ring-success-line', dot: 'bg-success' },
@@ -707,6 +707,11 @@ export default function TeamHistory({ onOpenTeam, openableTeamIds, initialTeamId
             : filter === 'ALL'
               ? 'No activity recorded yet'
               : `No “${filterLabel}” activity`
+        }
+        description={
+          !advancedOn && filter === 'ALL'
+            ? 'Changes to teams, members and team leads will appear here.'
+            : undefined
         }
         action={
           advancedOn

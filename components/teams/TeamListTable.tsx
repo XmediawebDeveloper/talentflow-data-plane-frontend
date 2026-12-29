@@ -166,7 +166,7 @@ export default function TeamListTable({ teams, onViewDetails, footer, sortKey, s
                 <td className="tf-td pl-4 pr-5 text-right">
                   <ChevronRight
                     aria-hidden
-                    className="ml-auto h-4 w-4 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-brand-blue dark:text-slate-600"
+                    className="ml-auto h-4 w-4 text-muted-foreground transition-[color,transform] group-hover:translate-x-0.5 group-hover:text-brand-blue dark:text-slate-400"
                   />
                 </td>
               </tr>

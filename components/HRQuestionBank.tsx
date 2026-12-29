@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, ChevronDown, ChevronUp, Tag, Filter, X, Save, AlertCircle, MessageSquare, FileText, CheckCircle2, Upload, Download } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import api from '@/lib/services/api';
 import { cachedList, listCacheKey, listReadOptions, type ListReadOptions } from '@/lib/utils/listCache';
 import { toast } from '@/components/ui/enhanced-toast';
@@ -21,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { friendlyErrorMessage } from '@/lib/utils/friendlyError';
 import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 const HR_CATEGORIES = [
   'Communication Skills',
@@ -196,6 +199,7 @@ export default function HRQuestionBank() {
   const canDeleteHRQuestionBank = isTenantAdmin || !!user?.permissions?.canDeleteHRQuestionBank;
   const [questions, setQuestions] = useState<HRQuestion[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterDifficulty, setFilterDifficulty] = useState<string>('all');
@@ -282,9 +286,11 @@ export default function HRQuestionBank() {
         created_at: q.created_at,
       }));
       setQuestions(mapped.length > 0 ? mapped : DEFAULT_HR_QUESTIONS);
+      setLoadError(null);
     } catch (error: any) {
-      console.log('[HRQuestionBank] API error, loading defaults:', error?.message);
-      setQuestions(DEFAULT_HR_QUESTIONS);
+      // Not the defaults: they would read as this company's saved questions.
+      console.log('[HRQuestionBank] API error:', error?.message);
+      setLoadError(error);
     } finally {
       setLoading(false);
     }
@@ -457,6 +463,7 @@ export default function HRQuestionBank() {
               { label: 'HR Question Bank' },
             ]}
           />
+          <PageHelp id="hrQuestionBank" title={PAGE_HELP.hrQuestionBank.title} tips={PAGE_HELP.hrQuestionBank.tips} guideHref="/help?article=hr-question-bank" className="mb-4" />
           <div className="space-y-3 sm:space-y-5">
       {!canViewHRQuestionBank ? (
         <div className="rounded-xl border border-gray-200 bg-white p-8 text-center tf-body-muted shadow-sm">
@@ -714,6 +721,8 @@ export default function HRQuestionBank() {
             </div>
           ))}
         </div>
+      ) : loadError && questions.length === 0 ? (
+        <LoadErrorState what="questions" error={loadError} onRetry={() => { void loadQuestions(); }} className="tf-card-soft" />
       ) : filteredQuestions.length === 0 ? (
         <div className="tf-card-soft flex flex-col items-center justify-center py-16 px-4">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-blue/10 ring-1 ring-brand-blue/20 mb-4">

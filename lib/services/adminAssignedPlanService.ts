@@ -1,4 +1,5 @@
 import api from './api';
+import type { PriceBreakdownData } from '@/components/billing/PriceBreakdown';
 
 /**
  * Admin-Assigned Plan Service
@@ -76,6 +77,7 @@ export interface CreateOrderResponse {
   order_id: string;
   amount: number;
   currency: string;
+  breakdown?: PriceBreakdownData;
   key_id: string;
   plan_name?: string;
   plan_id: number;

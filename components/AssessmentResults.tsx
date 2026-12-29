@@ -73,6 +73,8 @@ import { IconButton } from '@/components/ui/icon-button';
 import AttemptTag from '@/components/attempts/AttemptTag';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 /** Attempts that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['Completed', 'Terminated', 'In Progress']);
@@ -177,6 +179,9 @@ interface AssessmentResultsProps {
   /** Job Details: the invite button, placed right after More Filters so it
    *  is on the toolbar whatever the list holds. */
   toolbarActions?: React.ReactNode;
+  /** Standalone results page: its Track button (opens the invite status
+   *  tracker), placed before the icon-only Customize Columns. */
+  trackAction?: React.ReactNode;
   /** Job Details: the no-results state's action (the same invite button) and
    *  its supporting line. Unset = the standalone page's wording, no action. */
   emptyStateAction?: React.ReactNode;
@@ -294,7 +299,7 @@ interface QuestionResult {
 const resultOrderTime = (c: { completed_at?: string; created_at?: string }) =>
   new Date(c.completed_at || c.created_at || 0).getTime();
 
-export default function AssessmentResults({ onBack, assessmentId, assessmentTitle, assessmentVersion, jdTitle, jdId, jdShortId, jdVersion, jobVersionScope = null, assessmentVersionScope = null, embedded = false, openOnTotalCandidates = false, canDownloadPDF = false, canBatchDownload = false, prevId, nextId, currentIndex, totalCount, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange, onViewCandidate, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration }: AssessmentResultsProps) {
+export default function AssessmentResults({ onBack, assessmentId, assessmentTitle, assessmentVersion, jdTitle, jdId, jdShortId, jdVersion, jobVersionScope = null, assessmentVersionScope = null, embedded = false, openOnTotalCandidates = false, canDownloadPDF = false, canBatchDownload = false, prevId, nextId, currentIndex, totalCount, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange, onViewCandidate, toolbarActions, trackAction, emptyStateAction, emptyStateText, emptyStateIllustration }: AssessmentResultsProps) {
   /* Export (a server export — the endpoint enforces `assessments:export` and
      writes the audit row) is greyed with this reason when the permission is
      missing: listed, never hidden. */
@@ -1824,7 +1829,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                   label: candidate.name || candidate.email,
                 })}
               >
-                <Shield className="w-4 h-4 text-gray-500" />
+                <Shield className={`w-4 h-4 ${canFileDispute ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
                 <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
               </DropdownMenuItem>
             </>
@@ -2177,6 +2182,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             }
           />
           )}
+          {!embedded && <PageHelp id="assessmentResults" title={PAGE_HELP.assessmentResults.title} tips={PAGE_HELP.assessmentResults.tips} guideHref="/help?article=evaluation" className="mb-4" />}
       {/* Header — empty in the Results tab (embedded, always the list), so it
           is not drawn there; its margin would only push the toolbar down. */}
       <div className={embedded && pageView === 'list' ? 'hidden' : 'mb-4 sm:mb-6'}>
@@ -2767,7 +2773,22 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
             }
             /* Standalone phones: the page's Invite leaves line 1 for a full line of its
                own, above Customize Columns / Export (globals.css, `.tf-jobs-invite`). */
-            afterFiltersActions={toolbarActions && !portaled ? <div className="tf-jobs-invite contents">{toolbarActions}</div> : toolbarActions}
+            /* Standalone: Customize Columns (icon) right after More Filters. */
+            afterFiltersActions={portaled ? toolbarActions : (
+              <>
+                <IconButton
+                  label={`Customize Columns (${enabledColumnsCount})`}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowColumnSelector(true)}
+                  aria-haspopup="dialog"
+                  className="!h-[38px] !w-[38px] !p-0 !flex-none"
+                >
+                  <Columns3 className="w-4 h-4" aria-hidden />
+                </IconButton>
+                {toolbarActions && <div className="tf-jobs-invite contents">{toolbarActions}</div>}
+              </>
+            )}
             activeFilterCount={activeFilterCount}
             filtersApplied={activeFilterCount > 0}
             /* Reset — search, status, result and every panel filter at once. */
@@ -2783,16 +2804,7 @@ export default function AssessmentResults({ onBack, assessmentId, assessmentTitl
                 Actions pill beside Select All (see `beforeSearch` above). */}
             {!portaled && (
               <div className="tf-jobs-actions-line contents">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowColumnSelector(true)}
-                aria-haspopup="dialog"
-                icon={<Columns3 className="w-4 h-4" />}
-                className="whitespace-nowrap !h-[38px] !text-sm"
-              >
-                Customize Columns ({enabledColumnsCount})
-              </Button>
+              {trackAction}
               <Button
                 variant="primary"
                 size="sm"

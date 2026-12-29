@@ -357,6 +357,8 @@ export interface ResumeVersion {
   /** Set by the resume page: this version is archived (on its own, or with
       the whole resume). */
   isArchived?: boolean;
+  /** The version the server marks as latest (the newest active one). */
+  isLatestVersion?: boolean;
 }
 
 export interface ResumeListResponse {

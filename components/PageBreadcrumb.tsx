@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { usePageTitleCrumb } from '@/components/PageTitle';
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -70,6 +71,7 @@ export default function PageBreadcrumb({
   barRef?: React.Ref<HTMLElement>;
 }) {
   const router = useRouter();
+  usePageTitleCrumb(items[items.length - 1]?.label ?? '');
   const list = (
     <BreadcrumbList>
         {items.map((crumb, idx) => {

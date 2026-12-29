@@ -1,6 +1,7 @@
 'use client';
 
 import { Video, Users, CheckCircle, MoreVertical, Settings, TrendingUp, Clock, FileText, FileDown, FileSpreadsheet, Download, Copy, X, Loader2, Send, Mail, Briefcase, Globe, Brain, Shield, Lightbulb, Eye, Trash2, Play, Pause, Archive, ArchiveRestore, ScrollText, Camera, Monitor, AlertTriangle, Pencil, BarChart2, ChevronDown, Search, Plus, ClipboardList, Ban, Check, Layers, Radar } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { ListBulkActions, useListSortSlot, MasterListLayout } from '@/components/ui/list-toolbar-slot';
 import { PhoneSortMenu } from '@/components/ui/select-all-menu';
 import { readListSnapshot, writeListSnapshot, perfNote } from '@/lib/utils/listSnapshot';
@@ -119,6 +120,9 @@ import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import ToolbarSelectAll from '@/components/ui/toolbar-select-all';
 import { BulkItemInfo, bulkSkipInfo } from '@/components/ui/bulk-item-info';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 
 /* The candidate result screen while it opens: identity banner, tab row, and
    the report blocks under it. The body alone sits in a card on the veil over
@@ -145,15 +149,20 @@ function CandidateResultBodySkeleton() {
           </div>
         </div>
       </div>
-      <div className="mb-5 flex gap-2 overflow-hidden">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-9 w-28 shrink-0 rounded-lg" />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Skeleton className="h-40 rounded-xl lg:col-span-2" />
-        <Skeleton className="h-40 rounded-xl" />
-        <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+      {/* Tab rail on the left from lg (9 tabs for a completed interview), wrapping pills above the report below lg. */}
+      <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <div className="tf-card-soft p-2 sm:p-3">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <Skeleton className="h-40 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-56 rounded-xl lg:col-span-3" />
+        </div>
       </div>
     </>
   );
@@ -509,6 +518,8 @@ export default function AIInterview() {
   const [trackerRestoreView, setTrackerRestoreView] = useState(false);
   const [invitations, setInvitations] = useState<AIInterviewResponse[]>([]);
   const [loadingInvitations, setLoadingInvitations] = useState(false);
+  /* Why the interview list could not be read; shown instead of "no interviews". */
+  const [configsLoadError, setConfigsLoadError] = useState<unknown>(null);
   const [isRefreshingInvites, setIsRefreshingInvites] = useState(false);
   /* Holds the tracking dialog's height while a manual Refresh runs, so the
      content-driven box cannot move under the pointer. Shared with every other
@@ -962,6 +973,7 @@ export default function AIInterview() {
       }
       if (isStale()) return;
       setConfigs(configItems);
+      setConfigsLoadError(null);
 
       const statsRes = await statsRequest;
       if (isStale()) return;
@@ -978,6 +990,7 @@ export default function AIInterview() {
       // A failed refresh keeps the list already on screen; only a failed
       // first load has nothing to keep.
       if (firstLoad) setConfigs([]);
+      setConfigsLoadError(error);
       if (error instanceof Error) {
         console.error('Failed to load AI interview configs:', error);
         showErrorToast(error, "Couldn't load AI interviews", { id: 'ai-interviews-load', retry: () => loadData() });
@@ -3342,8 +3355,10 @@ export default function AIInterview() {
                 <Skeleton className="h-9 w-44 rounded-lg" />
               </div>
             </div>
-            <div className="tf-grid-stats-5 mb-5 sm:mb-8">
-              {Array.from({ length: 5 }).map((_, i) => (
+            {/* "All interviews" hint, then the 4 stat cards in StatsCardGrid's columns. */}
+            <Skeleton className="h-3 w-24 mb-2" />
+            <div className="tf-stats-2up grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3 mb-5 sm:mb-8">
+              {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="rounded-xl border border-brand-blue/15 dark:border-brand-blue/25 bg-white dark:bg-slate-900 px-3.5 py-3.5 sm:px-4 sm:py-4">
                   <div className="flex items-start gap-2.5">
                     <Skeleton className="h-9 w-9 rounded-xl shrink-0" />
@@ -3354,6 +3369,13 @@ export default function AIInterview() {
                   </div>
                 </div>
               ))}
+            </div>
+            {/* Toolbar card — search, filters, Select All · Sort · view toggle. */}
+            <div className="tf-card p-3 sm:p-4 mb-4 flex flex-wrap items-center gap-2">
+              <Skeleton className="h-9 min-w-48 flex-1 rounded-lg" />
+              <Skeleton className="h-9 w-28 rounded-lg" />
+              <Skeleton className="h-9 w-24 rounded-lg" />
+              <Skeleton className="h-9 w-20 rounded-lg" />
             </div>
             {/* Config rows — one per job, matching the loaded list's row shape */}
             <div className="space-y-3">{configRowsSkeleton}</div>
@@ -3383,6 +3405,7 @@ export default function AIInterview() {
           card inside was painting a dark surface onto a white page. */}
       <div className="tf-page-sheet dark:shadow-black/40 dark:border dark:border-slate-700/60">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Interviews' }]} />
+        <PageHelp id="aiInterviews" title={PAGE_HELP.aiInterviews.title} tips={PAGE_HELP.aiInterviews.tips} guideHref="/help?article=ai-interviews" className="mb-4" />
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 lg:gap-4 mb-5">
           <div className="flex items-start gap-3 min-w-0">
             <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 items-center justify-center shrink-0">
@@ -3393,7 +3416,8 @@ export default function AIInterview() {
                 AI Interview Management
               </h1>
               <p className="tf-meta lg:text-sm mt-0.5 max-w-xl">
-                Run live AI-powered interviews where candidates answer in real time
+                Run live AI-powered interviews where candidates answer in real time{' '}
+                <InfoHint text={HELP_TEXT.interviewUnits} label="How AI interview units are used" />
               </p>
             </div>
           </div>
@@ -4054,6 +4078,13 @@ export default function AIInterview() {
                 >
                   {configRowsSkeleton}
                 </div>
+              ) : (serverTotalJobs ? totalJobsPaged.error && totalJobsPaged.items.length === 0 : configsLoadError && configs.length === 0) ? (
+                <LoadErrorState
+                  what="AI interviews"
+                  error={serverTotalJobs ? totalJobsPaged.error : configsLoadError}
+                  onRetry={serverTotalJobs ? totalJobsPaged.refresh : () => { void loadData(); }}
+                  retrying={serverTotalJobs && totalJobsPaged.refreshing}
+                />
               ) : (serverTotalJobs ? (totalJobsWaiting ? false : groupedListTotal === 0) : collapsedConfigs.length === 0) ? (
                 <IllustratedEmptyState
                   bordered={false}

@@ -15,7 +15,21 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 const ALLOWED_PATHS = [
   '/subscription/current-plan',
   '/subscription/payment-methods',
+  // The payment / plan-change links (from email) are how an inactive account pays.
+  '/complete-payment',
+  '/plan-change',
+  // Sign-in pages: a background call answering 403 there (right after login, or
+  // a logout still in flight) must not cover the page with this popup.
+  '/login',
+  '/signin',
+  '/signup',
+  '/set-password',
+  '/reset-password',
+  '/forgot-password',
+  '/handoff',
 ];
+// `/` serves the login page.
+const isAllowed = (path?: string | null) => path === '/' || ALLOWED_PATHS.some(p => path?.includes(p));
 
 export default function SubscriptionInactiveModal() {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,7 +38,7 @@ export default function SubscriptionInactiveModal() {
   const pathname = usePathname();
 
   // Check if current path is allowed (subscription management pages)
-  const isAllowedPath = ALLOWED_PATHS.some(path => pathname?.includes(path));
+  const isAllowedPath = isAllowed(pathname);
 
   useEffect(() => {
     const handleSubscriptionInactive = (event: CustomEvent<SubscriptionInactiveDetail>) => {
@@ -35,7 +49,7 @@ export default function SubscriptionInactiveModal() {
       }
       setErrorDetails(event.detail);
       // Only show modal if NOT on an allowed path
-      if (!ALLOWED_PATHS.some(path => window.location.pathname.includes(path))) {
+      if (!isAllowed(window.location.pathname)) {
         setIsOpen(true);
       }
     };

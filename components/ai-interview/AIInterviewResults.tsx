@@ -48,6 +48,7 @@ import {
   Ban, SlidersHorizontal, FileDown, FileText, FileSpreadsheet, Download,
   Play, MoreVertical, X, Shield, RefreshCw,
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -79,6 +80,8 @@ import { clickableProps, clickableRowProps } from '@/lib/a11y/clickableProps';
 import { IconButton } from '@/components/ui/icon-button';
 import DownloadConfirmDialog from '@/components/ui/download-confirm-dialog';
 import FileDisputeModal, { useCanFileDispute, NO_UNIT_REFUND_PERMISSION, type DisputeTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 
 /** Sessions that started, so a unit was charged — the ones a dispute is for. */
 const UNIT_USED_STATUSES = new Set(['completed', 'terminated', 'in_progress']);
@@ -130,6 +133,9 @@ interface AIInterviewResultsProps {
    * More Filters, so they stay on the toolbar whatever the list holds.
    */
   toolbarActions?: React.ReactNode;
+  /** Standalone results page: its Track button (opens the invite status
+   *  tracker), placed before the icon-only Customize Columns. */
+  trackAction?: React.ReactNode;
   /**
    * Action for the nobody-invited-yet empty state. Separate from
    * `toolbarActions` because the two want different sets: the toolbar shows
@@ -333,7 +339,7 @@ const subscribeBelowLg = (onChange: () => void) => {
   return () => mq.removeEventListener('change', onChange);
 };
 
-export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
+export default function AIInterviewResults({ configId, configTitle, jdTitle, jdShortId, embedded = false, showStats, hideVersionDetails = false, hideJobVersion = false, readOnly = false, onViewCandidate, breadcrumbItems, toolbarActions, trackAction, emptyStateAction, emptyStateText, emptyStateIllustration, jobVersion: jobVersionProp, interviewVersion: interviewVersionProp, jobScope, toolbarPortal, formatCandidateName, onOpenInviteDialog, onTotalItemsChange }: AIInterviewResultsProps) {
   const scoped = !!jobScope && jobScope.length > 0;
   /* Every name in Capitalized Case (the invite trackers' rule), after the host's own formatter. */
   const showName = (name?: string | null) => capitalizedCase(formatCandidateName && name ? formatCandidateName(name) : name);
@@ -352,6 +358,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
   const EXPORT_DENIED = 'You do not have permission to export AI interviews';
   const [sessions, setSessions] = useState<AIInterviewResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Why the last read failed; shown instead of "No AI Interview Results".
+  const [loadError, setLoadError] = useState<unknown>(null);
   // Row ⋮ › View Resume (Via Resume candidates): the result page's lookup and preview popup.
   const resumePreview = useInviteResumePreview();
   const [totalSessions, setTotalSessions] = useState(0);
@@ -683,6 +691,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
         return;
       }
       setSessions(shown.items);
+      setLoadError(null);
       setTotalSessions(shown.total);
       onTotalItemsChangeRef.current?.(shown.total);
       setTotalPages(shown.pages);
@@ -698,6 +707,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
       });
     } catch (error: any) {
       if (isStale()) return;
+      setLoadError(error);
       showErrorToast(error, "Couldn't load candidate sessions", { id: 'ai-interview-results-load', retry: () => { void loadSessions(); } });
     } finally {
       // A stale run leaves the spinner to the run that replaced it.
@@ -729,6 +739,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           if (seq !== loadSeqRef.current) return;
           const shown = pageBySource(r);
           setSessions(shown.items);
+          setLoadError(null);
           setTotalSessions(shown.total);
           onTotalItemsChangeRef.current?.(shown.total);
           setTotalPages(shown.pages);
@@ -1161,7 +1172,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
                 label: session.candidate_name || session.candidate_email,
               })}
             >
-              <Shield className="w-4 h-4 text-gray-500" />
+              <Shield className={`w-4 h-4 ${canFileDispute ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
               <span>Request unit refund</span>
             </DropdownMenuItem>
           </>
@@ -1613,7 +1624,22 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
              status pills → Sort by → List / Grid. Embedded in Job Details:
              the AI Talent Match row as before. */
           /* Status is in More Filters when embedded, to make room here. */
-          afterFiltersActions={toolbarActions && !portaled ? <div className="tf-jobs-invite contents">{toolbarActions}</div> : toolbarActions}
+          /* Standalone: Customize Columns (icon) right after More Filters. */
+          afterFiltersActions={portaled ? toolbarActions : (
+            <>
+              <IconButton
+                label="Customize Columns"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowColumnModal(true)}
+                aria-haspopup="dialog"
+                className="!h-[38px] !w-[38px] !p-0 !flex-none"
+              >
+                <SlidersHorizontal className="w-4 h-4" aria-hidden />
+              </IconButton>
+              {toolbarActions && <div className="tf-jobs-invite contents">{toolbarActions}</div>}
+            </>
+          )}
           leadingActions={
             <>
               {portaled ? (
@@ -1670,16 +1696,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
               embedded in Job Details they are items in the Actions pill. */}
           {!portaled && (
             <div className="tf-jobs-actions-line contents">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowColumnModal(true)}
-              icon={<SlidersHorizontal className="w-4 h-4" />}
-              className="whitespace-nowrap !h-[38px] !text-sm"
-            >
-              <span className="hidden md:inline">Customize Columns</span>
-              <span className="md:hidden">Columns</span>
-            </Button>
+            {trackAction}
             <Button
               variant="primary"
               size="sm"
@@ -1969,6 +1986,8 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
           /* Skeleton matches the results table structure (no double border — the
              parent card already provides it) instead of a bare spinner. */
           <TableSkeleton toolbar={false} columns={6} rows={6} className="border-0 shadow-none rounded-none" />
+        ) : loadError && sessions.length === 0 ? (
+          <LoadErrorState what="candidate results" error={loadError} onRetry={() => { void loadSessions(); }} className={isUnstarted ? 'tf-card' : undefined} />
         ) : isUnstarted ? (
           /* Nothing here yet — the shared tab empty state, carrying the actions
              since the toolbar they normally sit in is gone. */
@@ -2601,6 +2620,7 @@ export default function AIInterviewResults({ configId, configTitle, jdTitle, jdS
               { label: configTitle || jdTitle || 'Results' },
             ]}
           />
+          <PageHelp id="aiInterviewResults" title={PAGE_HELP.aiInterviewResults.title} tips={PAGE_HELP.aiInterviewResults.tips} guideHref="/help?article=evaluation" className="mb-4" />
           {body}
         </div>
       </div>

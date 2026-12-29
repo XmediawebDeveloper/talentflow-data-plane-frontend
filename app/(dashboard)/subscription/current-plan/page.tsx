@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import { CreditCard, Check, Loader2, Users, Building2, Zap, AlertCircle, Lock, Clock, CheckCircle, XCircle, X, Database, Layers, Package, Sparkles, ArrowRight, ArrowLeft, ArrowUpRight, Crown, FileText, Mail, ChevronDown, ChevronUp, Shield, BarChart3, Wallet, Receipt, RefreshCw, AlertTriangle, Briefcase, Gauge, ClipboardCheck, Video } from 'lucide-react';
 import { useState, useEffect, useLayoutEffect, useRef, Suspense } from 'react';
 import { useModalA11y } from '@/components/ui/modal-a11y';
@@ -218,6 +219,7 @@ interface TransactionResult {
   billing_interval: string;
   queued?: boolean;
   queued_upgrade_id?: string;
+  is_renewal?: boolean;
   auto_apply_date?: string;
   current_plan_expires?: string;
   message?: string;
@@ -232,6 +234,7 @@ interface QueuedUpgrade {
   id: string;
   current_plan_id: number | null;
   current_plan_name: string | null;
+  change_type?: string | null;
   new_plan_id: number;
   new_plan_name: string;
   payment_amount?: number;
@@ -659,7 +662,7 @@ export function CurrentPlanLoadingSkeleton() {
           <section className="mb-3 lg:mb-5">
             <Skeleton className="h-9 w-full rounded-lg lg:hidden" />
             <div className="hidden gap-1 border-b border-gray-200 lg:flex">
-              {Array.from({ length: 7 }).map((_, i) => (
+              {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="mb-1.5 h-8 w-28 shrink-0 rounded-t-lg" />
               ))}
             </div>
@@ -1781,12 +1784,6 @@ function CurrentPlanContent() {
           setShowPaymentModal(false);
           return;
         }
-        // Same plan while it is still active: refused before any charge.
-        if (orderResponse.status === 409 && orderData?.detail?.error === 'EARLY_RENEWAL_NOT_SUPPORTED') {
-          toast.info('Renewal not available yet', { description: orderData.detail.message, duration: 10000 });
-          setShowPaymentModal(false);
-          return;
-        }
         if (!orderResponse.ok) {
           const detail = orderData.detail;
           throw new Error((typeof detail === 'string' ? detail : detail?.message) || 'Failed to create payment order');
@@ -1798,6 +1795,7 @@ function CurrentPlanContent() {
             orderId: orderData.order_id,
             amount: orderData.amount,
             currency: orderData.currency,
+            breakdown: orderData.breakdown,
             planName: orderData.plan_name || selectedPlanForPayment.name,
             userName: user?.name || user?.email?.split('@')[0],
             userEmail: user?.email,
@@ -2040,6 +2038,7 @@ function CurrentPlanContent() {
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, ...(originCrumb ? [originCrumb] : []), { label: 'Upgrade Plans' }]} />
+        <PageHelp id="subscription-current-plan" summary="See your current plan, compare plans, upgrade, and buy extra units." tips={["Before every payment you see a price breakdown: price + GST (18% in total). Your invoice splits the GST into CGST + SGST, or IGST.", "If an invoice is past due, pay it first (\"Pay now\" in the red banner). New plans and add-ons can't be bought while an invoice is past due.", "On a free trial you can't buy add-on units. Choose a plan first, then add units when you need more."]} guideArticle="subscription-billing" />
 
         {/* Shared Current Plan Card (shown on every tab) — mild brand-palette gradient border (1px gradient frame around the white card) */}
         <div className="mb-4 rounded-xl bg-gradient-to-r from-brand-blue/35 via-brand-teal/35 to-brand-cyan/35 p-px shadow-md shadow-brand-blue/10 dark:from-brand-blue/50 dark:via-brand-teal/40 dark:to-brand-cyan/40 dark:shadow-black/30">
@@ -2081,7 +2080,7 @@ function CurrentPlanContent() {
                   {cycleEndDate && !isExpiredSubscription && !isLocked && (
                     <span className="tf-badge gap-1.5 bg-brand-teal/10 text-brand-teal">
                       <span className="h-1.5 w-1.5 rounded-full bg-brand-teal" />
-                      {isOnTrial ? 'Trial ends' : 'Valid till'}: {formatISTDate(cycleEndDate)}
+                      {isOnTrial ? 'Trial ends' : 'Ends on'}: {formatISTDate(cycleEndDate)}
                     </span>
                   )}
                   {selectedPlan && (
@@ -2125,7 +2124,7 @@ function CurrentPlanContent() {
               {cycleEndDate && !remainingTime.isExpired && (
                 <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-brand-blue lg:justify-end">
                   <Clock className="h-3.5 w-3.5" />
-                  {isOnTrial ? 'Trial ends in' : 'Renews in'} {remainingTime.displayText.replace(/\s*remaining$/, '')}
+                  {isOnTrial ? 'Trial ends in' : 'Ends in'} {remainingTime.displayText.replace(/\s*remaining$/, '')}
                 </p>
               )}
             </div>
@@ -2140,7 +2139,7 @@ function CurrentPlanContent() {
                   <strong className="font-semibold text-gray-900 dark:text-slate-50">{cycleStartDate ? formatISTDate(cycleStartDate) : '-'}</strong>
                 </span>
                 <span>
-                  {isOnTrial ? 'Trial Ends' : 'Plan Expires'}:{' '}
+                  {isOnTrial ? 'Trial Ends' : isExpiredSubscription || remainingTime.isExpired ? 'Expired on' : 'Ends on'}:{' '}
                   <strong className="font-semibold text-gray-900 dark:text-slate-50">{cycleEndDate ? formatISTDate(cycleEndDate) : '-'}</strong>
                 </span>
               </div>
@@ -2197,7 +2196,7 @@ function CurrentPlanContent() {
                           }}
                           icon={<ArrowRight className="w-4 h-4" />}
                         >
-                          Renew Current Plan
+                          Renew now
                         </Button>
                       )}
                     </div>
@@ -2210,7 +2209,9 @@ function CurrentPlanContent() {
               const daysUntilExpiry = Math.ceil((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
               const daysSinceExpiry = Math.floor((now.getTime() - expiryDate.getTime()) / (1000 * 60 * 60 * 24));
               const isExpired = daysUntilExpiry <= 0 || isExpiredSubscription;
-              const isExpiringSoon = !isExpired && daysUntilExpiry >= 0 && daysUntilExpiry <= 7;
+              const isExpiringSoon = !isExpired && daysUntilExpiry >= 0 && daysUntilExpiry <= 30;
+              // A bought renewal / plan change is already waiting: nothing more to buy now.
+              const hasQueuedPlan = queuedUpgrades.length > 0;
 
               if (isExpired || isExpiringSoon) {
                 return (
@@ -2234,20 +2235,18 @@ function CurrentPlanContent() {
                             isExpired ? 'text-destructive' : 'text-warning'
                           }`}>
                             {isExpired
-                              ? daysSinceExpiry === 0
+                              ? `Expired on ${formatISTDate(companySettings!.plan_expiry_date!)}. ` + (daysSinceExpiry === 0
                                 ? `Your ${planName} plan expired today. Please renew to continue using all features.`
-                                : `Your ${planName} plan expired ${daysSinceExpiry} day${daysSinceExpiry !== 1 ? 's' : ''} ago. Please renew to continue using all features.`
-                              : `Your ${planName} plan expires in ${daysUntilExpiry} day${daysUntilExpiry !== 1 ? 's' : ''}. You can renew it once it expires.`
+                                : `Your ${planName} plan expired ${daysSinceExpiry} day${daysSinceExpiry !== 1 ? 's' : ''} ago. Please renew to continue using all features.`)
+                              : `Ends on ${formatISTDate(companySettings!.plan_expiry_date!)}. ` + (hasQueuedPlan
+                                ? 'Your next plan is already bought.'
+                                : `Your ${planName} plan has ${daysUntilExpiry} day${daysUntilExpiry !== 1 ? 's' : ''} left. Renew now to continue. No days are lost.`)
                             }
                           </p>
                         </div>
                       </div>
-                      {/* Renew only once expired: an early same-plan renewal is
-                          queued, and the Control Plane's queue rejects same-plan
-                          changes, so the payment could never be applied
-                          (tenant abc paid 3x, 2026-10-30). create-order also
-                          refuses it with EARLY_RENEWAL_NOT_SUPPORTED. */}
-                      {currentPlan && isExpired && (
+                      {/* Renew early: queued, the new period starts when this one ends. */}
+                      {currentPlan && (isExpired || !hasQueuedPlan) && (
                         <button
                           onClick={() => {
                             setSelectedPlanForPayment(currentPlan);
@@ -2266,7 +2265,7 @@ function CurrentPlanContent() {
                           }`}
                         >
                           <ArrowRight className="w-4 h-4" />
-                          Renew Current Plan
+                          Renew now
                         </button>
                       )}
                     </div>
@@ -2343,7 +2342,7 @@ function CurrentPlanContent() {
                 {f.is_enabled ? (
                   <Check className="h-3.5 w-3.5 shrink-0 text-brand-teal" strokeWidth={3} />
                 ) : (
-                  <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-600" />
+                  <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground dark:text-slate-400" />
                 )}
                 {f.feature_name}
                 {f.is_enabled && typeof f.retention_days === 'number' && f.retention_days > 0 && (
@@ -2673,7 +2672,7 @@ function CurrentPlanContent() {
                           </span>
                         </div>
                       </div>
-                      {upgrade.reason && (() => {
+                      {upgrade.reason && upgrade.change_type !== 'RENEWAL' && (() => {
                         const upgradePlan = plans.find(p => p.name === upgrade.new_plan_name);
                         const isQueuedDowngrade = comparePlanTiers(
                           currentPlan?.tier, upgradePlan?.tier,
@@ -2691,7 +2690,7 @@ function CurrentPlanContent() {
                       })()}
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <button
+                      {upgrade.change_type !== 'RENEWAL' && upgrade.new_plan_id !== upgrade.current_plan_id && <button
                         onClick={() => {
                           setSelectedQueuedUpgrade(upgrade);
                           setTcAccepted(false);
@@ -2701,7 +2700,7 @@ function CurrentPlanContent() {
                       >
                         <Zap className="h-4 w-4" />
                         Apply Now
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 </div>
@@ -3206,6 +3205,7 @@ function CurrentPlanContent() {
               // A paid change on an active paid plan is queued until the current plan
               // ends (routers/subscription.py select-plan); trial/expired apply now.
               const changeQueues = !isOnTrial && !isLocked && !isExpiredSubscription && !remainingTime.isExpired && !!companySettings?.plan_expiry_date;
+              const isRenewal = plan.name === currentPlan?.name && (isYearly ? 'ANNUAL' : 'MONTHLY') === currentPlanBillingPeriod?.toUpperCase();
 
               const rawQuotas = isYearly ? (plan.annualQuotas || plan.quotas) : (plan.monthlyQuotas || plan.quotas);
               const includedRows = rawQuotas ? [
@@ -3419,8 +3419,8 @@ function CurrentPlanContent() {
                     <div role="note" className="flex shrink-0 items-start gap-2 border-t border-gray-100 bg-info-subtle px-4 py-2.5 text-sm text-info-strong dark:border-slate-700/60 sm:px-5">
                       <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
                       <span>
-                        Your new plan starts on <strong className="font-semibold">{formatISTDate(companySettings.plan_expiry_date)}</strong> when your current plan ends.
-                        {' '}You can apply it earlier with Apply Now after payment.
+                        Your {isRenewal ? 'new period' : 'new plan'} starts on <strong className="font-semibold">{formatISTDate(companySettings.plan_expiry_date)}</strong> when your current plan ends.
+                        {!isRenewal && ' You can apply it earlier with Apply Now after payment.'}
                       </span>
                     </div>
                   )}
@@ -3463,8 +3463,8 @@ function CurrentPlanContent() {
                       <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-warning-subtle ring-4 ring-warning-subtle/40">
                         <Clock className="h-9 w-9 text-warning" />
                       </div>
-                      <h3 className="text-xl font-semibold text-gray-900 dark:text-slate-50 mb-2">{isDowngradePayment ? 'Downgrade Queued!' : 'Upgrade Queued!'}</h3>
-                      <p className="text-gray-600 dark:text-slate-400">Your payment was successful. The {isDowngradePayment ? 'downgrade' : 'upgrade'} will apply automatically.</p>
+                      <h3 className="text-xl font-semibold text-gray-900 dark:text-slate-50 mb-2">{transactionResult.is_renewal ? 'Plan Renewed!' : isDowngradePayment ? 'Downgrade Queued!' : 'Upgrade Queued!'}</h3>
+                      <p className="text-gray-600 dark:text-slate-400">Your payment was successful. The {transactionResult.is_renewal ? 'new period' : isDowngradePayment ? 'downgrade' : 'upgrade'} will start automatically.</p>
                     </div>
 
                     <div className="bg-warning-subtle border border-warning-line rounded-xl p-4 space-y-3">

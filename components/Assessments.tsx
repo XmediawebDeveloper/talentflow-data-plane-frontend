@@ -3,6 +3,7 @@
 import JobIdBadge, { JOB_ID_BADGE_FIT } from '@/components/jobs/JobIdBadge';
 import { InviteSourceValue, assessmentInviteSource, inviteSourceLabel } from '@/components/AIInterviewInviteTable';
 import { Plus, Clock, Calendar, Users, CheckCircle, FileText, ArrowDown, ArrowRight, FileCheck, MoreVertical, Play, Eye, Edit2, BarChart, Mail, Trash2, Copy, Archive, ArchiveRestore, Download, Link2, Share2, PauseCircle, Monitor, Brain, Code, ClipboardList, Globe, Pencil, Shield, Video, X, Info, CheckCircle2, Check, MonitorOff, Clipboard, Lock, TrendingUp, Loader2, ClipboardCheck, ChevronRight, ListFilter, FilterX, FileDown, FileSpreadsheet, CheckSquare, Square, FileSearch } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { StatsCard, StatsCardGrid } from '@/components/ui/stats-card';
 import { MENU_ITEM_SCALE_CLASS } from '@/lib/constants/menuAnimation';
 import { Fragment, useState, useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
@@ -49,7 +50,21 @@ import AssessmentEditModal from './AssessmentEditModal';
 import JDVersionHistoryModal from '@/components/JDVersionHistoryModal';
 const AssessmentDetailsView = dynamic(() => import('./AssessmentDetailsView'), {
   ssr: false,
-  loading: () => <ScreenSkeleton label="Loading assessment details"><StatsGridSkeleton /><TableSkeleton toolbar={false} /></ScreenSkeleton>,
+  /* The details view: tab rail on the left from lg (a wrapping tab row below lg), the tab's content on the right. */
+  loading: () => (
+    <ScreenSkeleton label="Loading assessment details">
+      <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+        <div className="tf-card-soft p-2 sm:p-3">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+            ))}
+          </div>
+        </div>
+        <TableSkeleton toolbar={false} />
+      </div>
+    </ScreenSkeleton>
+  ),
 });
 import { Button } from '@/components/ui/button';
 import { MobileActionBar } from '@/components/ui/mobile-action-bar';
@@ -82,7 +97,7 @@ import {
   ListToolbarPortal,
   useListToolbarSlot,
 } from '@/components/ui/list-toolbar-slot';
-import { Skeleton, CardGridSkeleton, HeaderSkeleton, FormSkeleton, ToolbarSkeleton, TableSkeleton, StatsGridSkeleton } from '@/components/ui/skeleton';
+import { Skeleton, CardGridSkeleton, HeaderSkeleton, FormSkeleton, ToolbarSkeleton, TableSkeleton } from '@/components/ui/skeleton';
 import GridCardSelect, { gridCardSelectedClass } from '@/components/ui/grid-card-select';
 import ExportColumnsModal from '@/components/ExportColumnsModal';
 import { isPhoneWidth } from '@/components/ai-interview/ResultRowActions';
@@ -209,6 +224,9 @@ import { ModalA11y } from '@/components/ui/modal-a11y';
 import { IconButton } from '@/components/ui/icon-button';
 import { useUnitRefund, assessmentRefundTarget } from '@/components/subscription/unit-disputes/FileDisputeModal';
 import { SlidingTabIndicator } from '@/components/ui/sliding-tab-indicator';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP, HELP_TEXT } from '@/lib/help/recruitmentGuides';
+import InfoHint from '@/components/help/InfoHint';
 
 
 /** What the version-history helpers below read off an assessment row — the
@@ -627,8 +645,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
      it — so it lists the Job List exactly as the card's drill-in did, with the
      same data, filters and pagination.
 
-     The default stays 'all', so which tab the page opens on is unchanged. */
-  const [activeTab, setActiveTab] = useState<AssessmentPageTab>(initialListTab ?? 'all');
+     It is also the tab the page opens on from the menu. */
+  const [activeTab, setActiveTab] = useState<AssessmentPageTab>(initialListTab ?? 'jobs');
   /* Lands on the Total card with the list open (all modules do — see Resume
      Scoring / AI Talent Match). Set as initial state rather than in an effect
      so the first paint is the list with its tab pill and summary card already
@@ -926,6 +944,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
   // of components that need to re-evaluate based on the ref.
   const [revokedTick, setRevokedTick] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  /* Why the last list read failed; the list shows it instead of "no assessments". */
+  const [assessmentsLoadError, setAssessmentsLoadError] = useState<unknown>(null);
   /* Bumped by every `loadAssessmentsPage` run, so a slower earlier run (the
      tab the recruiter just left, say) is dropped when it lands instead of
      replacing the newer list, and only the latest run clears `isLoading`. */
@@ -1144,8 +1164,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
 
   /* Once per mount. Re-entering the Assessment Module remounts and refetches,
      which is what makes each version's action right on the way back in. */
-  /* Read only on Total Jobs, whose version panels are its one reader — not
-     on landing (All Assessments), where nothing shows it. */
+  /* Read only on Total Jobs, whose version panels are its one reader. */
   const jdsWithAssessmentsLoadedRef = useRef(false);
   useEffect(() => {
     if (activeTab !== 'jobs' || jdsWithAssessmentsLoadedRef.current) return;
@@ -2667,7 +2686,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         unitRefund.request(assessmentRefundTarget(result.id, result.candidate_email, result.candidate_name, result._assessment_title));
       }}
     >
-      <Shield className="w-3.5 h-3.5 text-gray-500" />
+      <Shield className={`w-3.5 h-3.5 ${unitRefund.canFile ? 'text-menu-icon-secondary' : 'text-gray-500'}`} />
       <span className={MENU_ITEM_SCALE_CLASS}>Request unit refund</span>
     </DropdownMenuItem>
   ) : null;
@@ -3212,6 +3231,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
     }
     if (cached) {
       setApiAssessments(cached.rows);
+      setAssessmentsLoadError(null);
       setIsLoading(false);
       if (Date.now() - cached.at < ASSESSMENTS_FRESH_MS) return;
     } else {
@@ -3245,6 +3265,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         assessmentsCacheRef.current.set(cacheKey, { rows: collected, at: Date.now() });
         writeListSnapshot('assessments:page-cache', Array.from(assessmentsCacheRef.current.entries()));
         setApiAssessments(collected);
+        setAssessmentsLoadError(null);
         /* The count of everything that matched, before the browser-side
            filters and the version collapse narrow it further. What the footer
            actually counts is `assessmentResultCount`, derived below from the
@@ -3265,6 +3286,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
         retry: () => loadAssessmentsPage(page, 'reload'),
       });
       setApiAssessments([]);
+      setAssessmentsLoadError(error);
     } finally {
       if (!isStale()) setIsLoading(false);
     }
@@ -6540,7 +6562,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 }}
                 /* Same rule, with the version panel's Result colour. */
                 /* Same colours as AI Interview's Result: brand-blue text + border while enabled. */
-                className={hasCompleted ? '!bg-white dark:!bg-slate-900 !text-brand-blue !border-brand-blue/30 hover:!bg-brand-blue/5' : undefined}
+                className={hasCompleted ? '!bg-white dark:!bg-slate-900 !text-brand-blue dark:!text-[var(--raw-93c5fd)] !border-brand-blue/30 hover:!bg-brand-blue/5' : undefined}
                 icon={<BarChart className="w-3.5 h-3.5" />}
                 aria-label={reason}
                 title={reason}
@@ -7371,6 +7393,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
       <div className="mx-auto w-full max-w-[1400px]">
       <div className="tf-page-sheet">
         <PageBreadcrumb className="mb-4 md:mb-6" items={[{ label: 'Dashboard', href: '/dashboard' }, { label: 'AI Assessments' }]} />
+        <PageHelp id="assessments" title={PAGE_HELP.assessments.title} tips={PAGE_HELP.assessments.tips} guideHref="/help?article=create-assessments" className="mb-4" />
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-5">
           <div className="flex items-start gap-3">
             <div className="hidden sm:flex w-9 h-9 rounded-lg bg-brand-blue/10 ring-1 ring-brand-blue/15 items-center justify-center shrink-0">
@@ -7379,7 +7402,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
             <div className="min-w-0">
               <h1 className="tf-page-title mb-0.5">Assessment Management</h1>
               <p className="tf-meta lg:text-sm">
-                Create and manage skill assessments for candidates
+                Create and manage skill assessments for candidates{' '}
+                <InfoHint text={HELP_TEXT.assessmentUnits} label="How assessment units are used" />
               </p>
               {preSelectedJdId && preSelectedJdTitle && (
                 <div className="mt-2 flex items-center gap-2 min-w-0">
@@ -8077,6 +8101,18 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
           const dateOnlySort = activeTab === 'completed-candidates' || activeTab === 'invitation-status'
             || activeTab === 'active' || activeTab === 'draft' || activeTab === 'archived';
           const showSortBy = activeTab === 'jobs' || showFlatAssessmentTable || dateOnlySort;
+          /* The open tab has no rows, so there is nothing to sort or select. False
+             while its count is still loading, so the controls don't blink. */
+          const openTabEmpty = (() => {
+            if (activeTab === 'completed-candidates') return !completedResultsPaged.loading && !completedResultsPaged.error && completedResultsPaged.total === 0;
+            if (activeTab === 'invitation-status') {
+              return !isLoadingInviteStatus && inviteStatusSettled && !inviteStatusError
+                && (inviteServerStats !== null ? inviteServerTotal : inviteStatusRows.length) === 0;
+            }
+            if (isLoadingStats || tabBadgesPending) return false;
+            const open = TABS.find((tab) => tab.key === activeTab);
+            return !!open && 'count' in open && open.count === 0;
+          })();
 
           const visibleTabs = TABS.filter((tab) => !('adminOnly' in tab && tab.adminOnly) || isTenantAdmin);
 
@@ -8095,7 +8131,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                 {(
                   <ToolbarSelectAll
                     disabled
-                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : activeTab === 'settings' ? 'Nothing to select here' : 'Loading…'}
+                    disabledReason={activeTab === 'jobs' ? 'Select all is not available on Configured Jobs' : activeTab === 'settings' || openTabEmpty ? 'Nothing to select here' : 'Loading…'}
                     selectedCount={0}
                     allSelected={false}
                     pageCount={0}
@@ -8155,6 +8191,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     <Dropdown
                       id="assessment-sort"
                       ariaLabel="Sort by"
+                      disabled={openTabEmpty}
                       value={sortValue}
                       onChange={(v) => setListSortBy(v as typeof listSortBy)}
                       className="w-auto sm:w-auto data-[size=default]:h-7 sm:data-[size=default]:h-7 py-0 sm:py-0 pl-2.5 sm:pl-2.5 pr-2 sm:pr-2 bg-transparent dark:bg-transparent border-0 shadow-none rounded-md sm:rounded-md text-gray-700 dark:text-slate-300 font-medium"
@@ -8168,6 +8205,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     {sortSlotEl ? createPortal(sortControl, sortSlotEl) : sortControl}
                     {/* Phones: the Job Openings list's Sort menu beside Refresh (the inline Sort by hides). */}
                     <PhoneSortMenu
+                      disabled={openTabEmpty}
                       value={sortValue}
                       options={sortOptions}
                       onChange={(v) => setListSortBy(v as typeof listSortBy)}
@@ -8308,6 +8346,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       onSelectAll={() => { if (!selectingAllResults) void selectAllMatchingResults(); }}
                       onClear={() => setSelectedResultKeys(new Set())}
                       itemLabel="results"
+                      disabled={total === 0 && selectedResultKeys.size === 0}
+                      disabledReason={isLoadingCompletedCandidates ? 'Loading…' : 'Nothing to select here'}
                     />,
                     selectAllSlotEl,
                   )}
@@ -9482,6 +9522,8 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                       }}
                       onClear={() => { setSelectedInviteIds(new Set<string>()); setInviteMatchingSelectable(null); }}
                       itemLabel="invitations"
+                      disabled={selectAllCount === 0 && selectedInviteIds.size === 0}
+                      disabledReason={isLoadingInviteStatus || !inviteStatusSettled ? 'Loading…' : 'Nothing to select here'}
                     />,
                     selectAllSlotEl,
                   )}
@@ -9753,7 +9795,7 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                     </ListToolbarPortal>
                     )}
                   {(isLoadingInviteStatus || !inviteStatusSettled) && listDisplayMode === 'grid' ? (
-                    <CardGridSkeleton count={8} className="xl:grid-cols-4" />
+                    <CardGridSkeleton count={8} className="lg:grid-cols-4" />
                   ) : isLoadingInviteStatus || !inviteStatusSettled ? (
                     <>
                       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4 sm:mb-5">
@@ -11139,6 +11181,13 @@ export default function Assessments({ jobs, onOpenCandidateView, onNavigateToJDC
                   </div>
                 ))}
               </div>
+            ) : (serverTotalJobs ? totalJobsPaged.error && totalJobsPaged.items.length === 0 : assessmentsLoadError && filteredAssessments.length === 0) ? (
+              <LoadErrorState
+                what="assessments"
+                error={serverTotalJobs ? totalJobsPaged.error : assessmentsLoadError}
+                onRetry={serverTotalJobs ? totalJobsPaged.refresh : () => { void loadAssessmentsPage(assessmentCurrentPage, 'reload'); }}
+                retrying={serverTotalJobs && totalJobsPaged.refreshing}
+              />
             ) : (serverTotalJobs ? totalJobsPaged.total === 0 : filteredAssessments.length === 0) ? (() => {
               /* One shared ListEmptyState for both zeros this list can reach.
                  It picks the flavour itself from `isNarrowed`: a search or

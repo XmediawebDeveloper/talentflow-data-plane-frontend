@@ -4,10 +4,11 @@ import { formatExperienceRange } from '@/lib/utils/jobExperience';
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Clock, Loader2, Search, Download, FileArchive, Users, Info } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import ResumeTable, { ResumeTableSkeleton } from '@/components/ResumeTable';
+import ResumeTable from '@/components/ResumeTable';
 import ResumeQuickStats, { type QuickStatsFilters } from '@/components/resumes/ResumeQuickStats';
 import ListPagination from '@/components/ListPagination';
 import StatsCards from '@/components/StatsCards';
@@ -36,7 +37,7 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import { handleQuotaError } from '@/lib/utils/quotaErrorHandler';
 import DeleteResumeDialog, { type DeleteResumeVersionTarget, deleteResumeVersions, versionsLabel } from '@/components/resumes/DeleteResumeDialog';
 import FeatureGate from '@/components/shared/FeatureGate';
-import { Skeleton } from '@/components/ui/skeleton';
+import ResumeDatabaseSkeleton, { useLastStage, type ResumeStage } from '@/components/resumes/ResumeDatabaseSkeleton';
 import { usePlanFeatures, usePlanLock } from '@/lib/hooks/usePlanFeature';
 import { PLAN_LOCKED_MESSAGE } from '@/lib/types/planFeatures';
 import { useScrollRestoration, useListStatePersistence } from '@/lib/hooks/useListViewPersistence';
@@ -194,9 +195,9 @@ function toListRow(r: ApiResume): Resume {
  * app/(dashboard)/recruitment/resume-database/page.tsx, which owns the
  * breadcrumb and the tab strip and passes them down as `header`.
  */
-export default function InternalDatabaseView({ header }: { header?: (titleRow: ReactNode) => ReactNode }) {
+export default function InternalDatabaseView({ header }: { header?: (titleRow: ReactNode, stage: ResumeStage | null) => ReactNode }) {
   // The page places this view's title row between the breadcrumb and the tabs.
-  const withHeader = (titleRow: ReactNode) => (header ? header(titleRow) : titleRow);
+  const withHeader = (titleRow: ReactNode, stage: ResumeStage | null) => (header ? header(titleRow, stage) : titleRow);
   const router = useRouter();
   const { user, isTenantAdmin, hasPermission, hasPermissionCode } = useAuth();
   // Viewing isn't downloading (2026-11-10): needs Shared Database access.
@@ -970,7 +971,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
   // Start Scoring from the summary: only the resumes it found to score.
   const startScoring = async (jobId: string, resumeIds: string[], names: Record<string, string>) => {
     try {
-      const response = await scoringService.startBulkScoringAsync(jobId, resumeIds);
+      const response = await scoringService.startBulkScoringAsync(jobId, resumeIds, undefined, 'shared_database');
 
       const resumeItems = resumeIds.map(id => ({
         resumeId: id,
@@ -1085,40 +1086,16 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
     }
   };
 
+  /* Nothing in the shared database at all, and nothing narrowing it. */
+  const noResumesAtAll = libraryTotal === 0 && totalResumes === 0 && !loading && !appliedSearchQuery && activeFilterCount === 0 && versionFilter === 'all';
+  const stage: ResumeStage = noResumesAtAll ? 'no-resumes' : 'has-resumes';
+  const lastStage = useLastStage(
+    'internal-db',
+    loading || paged.error || libraryTotal === null ? null : libraryTotal === 0 ? 'no-resumes' : 'has-resumes',
+  );
+
   if (paged.loading && resumes.length === 0) {
-    // Exact-match skeleton: the same page chrome (breadcrumb, header, search bar)
-    // and a table skeleton that mirrors ResumeTable's real columns — so the
-    // placeholder lines up with the content that replaces it, not a generic block.
-    return (
-      <main className="tf-page">
-        <div className="mx-auto w-full max-w-[1400px]">
-          <div className="tf-page-sheet">
-            {/* Breadcrumb + tab strip — rendered for real even while the list
-                loads, so switching tabs stays possible and nothing shifts. */}
-            {withHeader(
-              <div className="flex items-start gap-3 mb-5">
-                <Skeleton className="hidden sm:block h-9 w-9 rounded-lg shrink-0" />
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <Skeleton className="h-6 w-52" />
-                    <Skeleton className="h-5 w-20 rounded-full" />
-                  </div>
-                  <Skeleton className="h-4 w-80 max-w-full" />
-                </div>
-              </div>
-            )}
-            <div className="tf-card tf-round-edges overflow-hidden">
-              <div className="p-3 flex gap-2 items-center border-b border-gray-200">
-                <Skeleton className="h-9 flex-1 rounded-lg" />
-                <Skeleton className="h-9 w-24 rounded-lg" />
-                <Skeleton className="h-9 w-20 rounded-lg" />
-              </div>
-              <ResumeTableSkeleton rows={8} />
-            </div>
-          </div>
-        </div>
-      </main>
-    );
+    return <ResumeDatabaseSkeleton tab="internal-db" lastStage={lastStage} withHeader={withHeader} />;
   }
 
   return (
@@ -1158,16 +1135,18 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             <p className="tf-body-secondary">
               Search and filter resumes shared across your organization
             </p>
-            <ResumeQuickStats
-              source="internal-db"
-              className="mt-3"
-              filters={filters as QuickStatsFilters}
-              onFiltersChange={(next) => search.setFilters(next as Record<string, unknown>)}
-            />
+            {!noResumesAtAll && (
+              <ResumeQuickStats
+                source="internal-db"
+                className="mt-3"
+                filters={filters as QuickStatsFilters}
+                onFiltersChange={(next) => search.setFilters(next as Record<string, unknown>)}
+              />
+            )}
           </div>
         </div>
-      </div>
-      )}
+      </div>,
+      stage)}
 
 
       {/* No frame of its own: this wraps the page's whole list inside the white
@@ -1186,7 +1165,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             breadcrumb instead of under it.
             Nothing in the shared database at all (unfiltered total 0, nothing
             narrowing) → no bar: there is nothing to search. */}
-        {!(libraryTotal === 0 && totalResumes === 0 && !loading && !appliedSearchQuery && activeFilterCount === 0 && versionFilter === 'all') && (
+        {!noResumesAtAll && (
         <div className="lg:sticky lg:top-[var(--crumb-h,0px)] z-20 bg-white dark:bg-slate-900">
           <SearchFilterBarCompact
             searchQuery={searchQuery}
@@ -1215,6 +1194,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
                     (the Select Applicants to Score popup). */}
                 <ResumeBulkActions
                   count={selectedResumes.length}
+                  archivedCount={selectedRows.filter(isResumeArchived).length}
                   onClear={() => setSelectedResumes([])}
                   renderActions={(close) => (
                       <BulkActionsBar
@@ -1250,6 +1230,7 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
             })()}
             /* Versions dropdown right after the search box; its choice is a
                filter tag, so the badge counts it and Reset clears it. */
+            locationScope={{ source: 'internal-db' }}
             afterSearch={
               <ResumeVersionFilterSelect compact value={versionFilter} onChange={(v) => { setVersionFilter(v); setCurrentPage(1); }} />
             }
@@ -1317,14 +1298,16 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           onVersion={handleShowVersionHistory}
           highlightQuery={appliedSearchQuery}
           emptyState={
-            appliedSearchQuery || activeFilterCount > 0 || versionFilter !== 'all' ? (
+            paged.error ? (
+              <LoadErrorState what="resumes" error={paged.error} onRetry={paged.refresh} />
+            ) : appliedSearchQuery || activeFilterCount > 0 || versionFilter !== 'all' ? (
               <NoMatchingResumesState
                 description={appliedSearchQuery
                   ? `No resumes match "${appliedSearchQuery}"${activeFilterCount > 0 ? ' with the selected filters' : ''}. Try a different name, skill or keyword.`
                   : 'No resumes match the selected filters. Try choosing different filters.'}
               />
             ) : (
-              <NoResumesYetState />
+              <NoResumesYetState description="Resumes uploaded by anyone in your organization will appear here, ready to search and score against your jobs." />
             )
           }
         />
@@ -1391,6 +1374,8 @@ export default function InternalDatabaseView({ header }: { header?: (titleRow: R
           mode="scoring"
           /* Score Resume: the All Jobs list - Archived / Disabled shown, not pickable. */
           excludeDraftsOnly
+          /* The eye lists every resume version; archived ones greyed out, not pickable. */
+          showArchivedVersions
           onClose={() => {
             setShowApplyToJobModal(false);
             setResumesForApply([]);

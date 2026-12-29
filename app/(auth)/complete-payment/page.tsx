@@ -19,7 +19,8 @@ import { useRazorpay } from '@/lib/hooks/useRazorpay';
 import { useTheme } from 'next-themes';
 import { Skeleton } from '@/components/ui/skeleton';
 // Auto-login support after paid signup payment — see post-payment redirect.
-import { setTokens } from '@/lib/services/api';
+import { setTokens, clearTokens, getAccessToken } from '@/lib/services/api';
+import { getLoginUrl } from '@/lib/services/authService';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8001/api/v1';
 
@@ -251,6 +252,7 @@ function CompletePaymentContent() {
           orderId: orderData.order_id,
           amount: orderData.amount,
           currency: orderData.currency,
+          breakdown: orderData.breakdown,
           planName: orderData.plan_name || planDetails.plan_name,
           userName: userInfo.user_email?.split('@')[0],
           userEmail: userInfo.user_email,
@@ -655,7 +657,29 @@ function CompletePaymentContent() {
         <div className="mt-5 pt-4 border-t border-gray-200 dark:border-slate-700 text-center">
           <a
             href="/login"
-            onClick={() => {
+            onClick={async (e) => {
+              /* A real sign-out: the session lives in an httpOnly cookie, so
+                 only clearing storage left the browser signed in, and /login
+                 sent it back to the dashboard behind the inactive popup. */
+              e.preventDefault();
+              // This workspace's login (a bare /login falls through to the home page).
+              const loginUrl = getLoginUrl();
+              /* Plain fetch, not the api client: its global 401/402/403 handlers
+                 navigate on their own (payment page, session-expired reload)
+                 before the session cookie below is dropped. */
+              // Cookie first: a background call failing once the server session
+              // ends then lands on login, not back here via the dashboard.
+              const token = getAccessToken();
+              await clearTokens();
+              try {
+                await fetch(`${API_URL}/auth/logout`, {
+                  method: 'POST',
+                  headers: token ? { Authorization: `Bearer ${token}` } : {},
+                  keepalive: true,
+                });
+              } catch {
+                /* session already ended - still sign this browser out */
+              }
               localStorage.removeItem('accessToken');
               localStorage.removeItem('refreshToken');
               localStorage.removeItem('token');
@@ -665,6 +689,7 @@ function CompletePaymentContent() {
               Cookies.remove('refreshToken');
               Cookies.remove('token');
               sessionStorage.clear();
+              window.location.href = loginUrl;
             }}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:text-blue-700 dark:text-blue-300"
           >
@@ -699,7 +724,8 @@ function LoadingFallback() {
   );
 }
 
-// Placeholder shaped like the plan-details card (header, plan summary, quotas, pay button).
+// Placeholder shaped like the plan-details card (header, plan summary, quotas,
+// payment-pending banner, pay button, payment methods, footer link).
 function PlanDetailsSkeleton() {
   return (
     <div
@@ -732,7 +758,24 @@ function PlanDetailsSkeleton() {
           <Skeleton key={i} className="h-12 rounded-xl" />
         ))}
       </div>
+      {/* "Account Created — Payment Pending" banner, then the pay button. */}
+      <Skeleton className="mb-5 h-20 w-full rounded-2xl" />
       <Skeleton className="h-12 w-full rounded-xl" />
+      {/* "Pay with" divider, method pills, secure-payment line and the sign-out link. */}
+      <div className="mt-4 flex items-center gap-3">
+        <span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />
+        <Skeleton className="h-3 w-14" />
+        <span className="h-px flex-1 bg-gray-200 dark:bg-slate-700" />
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-6 w-20 rounded-full" />
+        ))}
+      </div>
+      <Skeleton className="mx-auto mt-3 h-4 w-48" />
+      <div className="mt-5 pt-4 border-t border-gray-200 dark:border-slate-700">
+        <Skeleton className="mx-auto h-4 w-40" />
+      </div>
     </div>
   );
 }

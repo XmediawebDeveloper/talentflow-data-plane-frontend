@@ -151,6 +151,9 @@ export default function AITalentMatchPageJobsList({
           selection={selection}
           onSelectionChange={setSelection}
           radioGroupName="ai-talent-match-job"
+          /* Version History: a version's title picks it here, rather than
+             leaving the picker for the JD page. */
+          selectVersionOnRowClick
           onProceed={() => { if (selection && canRunAiMatch) onSelectJob(selection.job.id); }}
           proceedLabel="Run AI Match"
           proceedDisabled={!canRunAiMatch}

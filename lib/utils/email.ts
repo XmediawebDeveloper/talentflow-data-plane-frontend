@@ -92,7 +92,9 @@ export function isValidEmailFormat(raw: string | null | undefined): boolean {
   return isWellFormedEmail(raw) && suggestEmailDomain(raw!.slice(raw!.lastIndexOf('@') + 1)) === null;
 }
 
-function isWellFormedEmail(raw: string | null | undefined): boolean {
+/** Shape only — one @, valid local part, a domain with a TLD. No typo-domain
+ *  check, so it never blocks an existing account (the login form's gate). */
+export function isWellFormedEmail(raw: string | null | undefined): boolean {
   if (typeof raw !== 'string' || raw.length === 0) return false;
   // Leading/trailing whitespace is rejected outright rather than silently
   // trimmed — a pasted " user@example.com" should surface the same error as

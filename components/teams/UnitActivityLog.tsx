@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MinusCircle, PlusCircle, Loader2, RefreshCw } from 'lucide-react';
+import { MinusCircle, PlusCircle, RefreshCw } from 'lucide-react';
 import teamService, { UnitActivityItem, UnitActivityKind } from '@/lib/services/teamService';
 import { formatIST, formatISTDate } from '@/lib/utils/dateUtils';
 import { Skeleton } from '@/components/ui/skeleton';
+import ListPagination from '@/components/ListPagination';
 
 /**
  * A member's unit activity: every unit deducted (e.g. a resume upload, 1 RU)
@@ -18,8 +19,6 @@ const UNIT_NAMES: Record<string, string> = {
   AIU: 'AI Interview',
   RU: 'Resume Storage',
 };
-
-const PAGE_SIZE = 20;
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -43,24 +42,25 @@ export default function UnitActivityLog({
   const [items, setItems] = useState<UnitActivityItem[]>([]);
   const [summary, setSummary] = useState<{ deducted: number; returned: number; net: number } | null>(null);
   const [total, setTotal] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  // "Loading" = the first page for the current filters hasn't landed yet.
+  // "Loading" = the current page for the current filters hasn't landed yet.
   // Derived from keys, so the effect only sets state once the request settles.
-  const requestKey = `${teamId}|${userId}|${kind}|${fromDate}|${toDate}|${reloadKey}`;
+  const requestKey = `${teamId}|${userId}|${kind}|${fromDate}|${toDate}|${page}|${pageSize}|${reloadKey}`;
   const [settledKey, setSettledKey] = useState<string | null>(null);
   const loading = settledKey !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
     teamService
-      .getMemberUnitActivity(teamId, userId, { kind, fromDate, toDate, limit: PAGE_SIZE, offset: 0 })
-      .then(page => {
+      .getMemberUnitActivity(teamId, userId, { kind, fromDate, toDate, limit: pageSize, offset: (page - 1) * pageSize })
+      .then(res => {
         if (cancelled) return;
-        setItems(page.items);
-        setSummary(page.summary);
-        setTotal(page.total);
+        setItems(res.items);
+        setSummary(res.summary);
+        setTotal(res.total);
         setError(null);
       })
       .catch(() => {
@@ -74,22 +74,7 @@ export default function UnitActivityLog({
     return () => {
       cancelled = true;
     };
-  }, [requestKey, teamId, userId, kind, fromDate, toDate]);
-
-  const loadMore = async () => {
-    setLoadingMore(true);
-    try {
-      const page = await teamService.getMemberUnitActivity(teamId, userId, {
-        kind, fromDate, toDate, limit: PAGE_SIZE, offset: items.length,
-      });
-      setItems(prev => [...prev, ...page.items]);
-      setTotal(page.total);
-    } catch {
-      setError('Could not load more activity');
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  }, [requestKey, teamId, userId, kind, fromDate, toDate, page, pageSize]);
 
   const filters: { value: UnitActivityKind; label: string }[] = [
     { value: 'all', label: 'All' },
@@ -121,7 +106,7 @@ export default function UnitActivityLog({
             <button
               key={f.value}
               type="button"
-              onClick={() => setKind(f.value)}
+              onClick={() => { setKind(f.value); setPage(1); }}
               aria-pressed={kind === f.value}
               className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 kind === f.value
@@ -213,16 +198,18 @@ export default function UnitActivityLog({
         </ul>
       )}
 
-      {!loading && items.length > 0 && items.length < total && (
-        <button
-          type="button"
-          onClick={loadMore}
-          disabled={loadingMore}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-blue hover:underline disabled:opacity-60"
-        >
-          {loadingMore && <Loader2 className="h-3 w-3 animate-spin" />}
-          Show more ({total - items.length} left)
-        </button>
+      {/* Stays up while a page loads, so Previous / Next don't jump away. */}
+      {(loading || !error) && (
+        <ListPagination
+          compact
+          minimalOnMobile
+          currentPage={page}
+          itemsPerPage={pageSize}
+          totalItems={total}
+          onPageChange={setPage}
+          onItemsPerPageChange={setPageSize}
+          itemLabel="entries"
+        />
       )}
     </div>
   );

@@ -24,6 +24,10 @@ export interface ResharePreview {
   system_issue_code?: string | null;
   cost: 'free' | 'unit';
   can_reshare: boolean;
+  /** The invitation's resume is archived: re-share is blocked like the first invite. */
+  resume_archived?: boolean;
+  /** Why Re-share is blocked, when it is not "in progress" (e.g. archived resume). */
+  blocked_reason?: string | null;
   /** The user may raise a unit dispute (Upgrade Plan permission). */
   can_file_dispute?: boolean;
   /** The earlier attempt has a unit that can still be disputed. */
@@ -253,7 +257,7 @@ function ReshareModalBody({ target, kind, loadPreview, onConfirm, onCancel }: Re
             {blocked && (
               <div className="flex items-start gap-2 rounded-md bg-amber-50 p-2.5 text-amber-800">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                This candidate is working on the {noun} right now. Re-share is available once the attempt ends.
+                {preview.blocked_reason || `This candidate is working on the ${noun} right now. Re-share is available once the attempt ends.`}
               </div>
             )}
 

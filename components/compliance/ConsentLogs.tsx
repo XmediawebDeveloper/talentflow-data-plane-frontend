@@ -16,6 +16,7 @@ import {
   Download,
   X, FileSearch, ShieldCheck
 } from 'lucide-react';
+import LoadErrorState from '@/components/ui/load-error-state';
 import ListEmptyState from '@/components/ui/list-empty-state';
 import ListToolbar from '@/components/ui/list-toolbar';
 import { FilterChipsPanelLine, type FilterChip } from '@/components/ui/filter-chips';
@@ -60,6 +61,7 @@ const FEATURE_LABELS: Record<string, string> = { ASSESSMENT: 'Assessment', AI_IN
 export default function ConsentLogs({ compact = false, defaultFeature = '', moduleEmpty }: ConsentLogsProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [logs, setLogs] = useState<ConsentLog[]>([]);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [total, setTotal] = useState(0);
   const [selectedLog, setSelectedLog] = useState<ConsentLog | null>(null);
   const [auditTrail, setAuditTrail] = useState<ConsentAuditLog[]>([]);
@@ -184,6 +186,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '', modu
 
       const result = await consentService.getConsentLogs(params);
       setLogs(result.items);
+      setLoadError(null);
       setTotal(result.total);
       /* Only an unnarrowed load can set the baseline — see `baselineTotal`.
          `featureFilter` is excluded from that test for the same reason
@@ -192,6 +195,7 @@ export default function ConsentLogs({ compact = false, defaultFeature = '', modu
         setBaselineTotal(result.total);
       }
     } catch (error: any) {
+      setLoadError(error);
       showErrorToast(error, "Couldn't load consent logs", { id: 'consent-logs-load', retry: loadLogs });
     } finally {
       setIsLoading(false);
@@ -564,7 +568,9 @@ export default function ConsentLogs({ compact = false, defaultFeature = '', modu
           request — the very thing this state replaced. It shows the last
           settled answer instead, and the header's spinner says a newer one is
           on its way. */}
-      {logs.length === 0 ? (
+      {loadError && logs.length === 0 ? (
+        <LoadErrorState what="consent logs" error={loadError} onRetry={() => { void loadLogs(); }} retrying={isLoading} />
+      ) : logs.length === 0 ? (
         <ListEmptyState
           icon={Shield}
           isNarrowed={hasNarrowingFilters}

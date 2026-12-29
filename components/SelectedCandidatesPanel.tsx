@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Users, Mail, Phone, Briefcase, Layers, Eye, Loader2, Lightbulb } from 'lucide-react';
 import { Resume } from '@/lib/types/types';
 import { resumeService } from '@/lib/services/resumeService';
@@ -24,9 +24,34 @@ import { IconButton } from '@/components/ui/icon-button';
  *  mapping disagree on casing, and older rows carry neither. */
 export const versionInfo = (resume: Resume) => {
   const r = resume as any;
+  /* Archived versions can't be scored or chosen, so when the resume carries
+     its versions (the resume page does) only the active ones are counted, and
+     the newest active one is the default. */
+  const all: VersionRow[] = Array.isArray(r.versions) ? r.versions : [];
+  const active = activeVersions(all);
+  if (active.length < all.length) {
+    const newest = active.reduce((a, b) => ((b.version ?? 0) > (a.version ?? 0) ? b : a));
+    return { count: active.length, latest: newest.version ?? active.length, hasMultiple: active.length > 1, defaultId: newest.id };
+  }
   const count: number = r.versionCount ?? r.version_count ?? r.versions?.length ?? 1;
   const latest: number = r.version ?? count ?? 1;
-  return { count, latest, hasMultiple: count > 1 };
+  return { count, latest, hasMultiple: count > 1, defaultId: undefined as string | undefined };
+};
+
+/** Versions that aren't archived — on their own, or with the whole resume
+ *  (its latest row is). Reads the API rows and the page-level mapping alike.
+ *  All archived: the list is kept as is, so nothing goes missing. */
+interface VersionRow {
+  id: string;
+  version?: number;
+  is_archived?: boolean;
+  isArchived?: boolean;
+  is_latest_version?: boolean;
+}
+const activeVersions = <T extends VersionRow>(rows: T[]): T[] => {
+  const wholeArchived = rows.some(v => v.is_latest_version && v.is_archived);
+  const active = rows.filter(v => !(v.is_archived || v.isArchived || wholeArchived));
+  return active.length ? active : rows;
 };
 
 /** Best contact detail we hold — email first, then phone. */
@@ -65,6 +90,8 @@ interface SelectedCandidatesPanelProps {
   /** Opt-in: how a candidate's name is SHOWN in the list (Job Details' AI
    *  interview invite: first name capitalised). Display only. */
   formatName?: (name: string) => string;
+  /** Opt-in: the eye's version list also shows archived versions, greyed out. */
+  showArchivedVersions?: boolean;
 }
 
 export default function SelectedCandidatesPanel({
@@ -76,17 +103,33 @@ export default function SelectedCandidatesPanel({
   tip,
   tableCheckboxes = false,
   formatName,
+  showArchivedVersions = false,
 }: SelectedCandidatesPanelProps) {
   const checkboxClass = tableCheckboxes
     ? 'rounded border-gray-300 cursor-pointer'
     : 'w-4 h-4 text-brand-blue border-gray-300 dark:border-slate-700 rounded focus:ring-brand-blue/40 cursor-pointer';
-  const [versionViewer, setVersionViewer] = useState<{ id: string; name: string; versions: any[] } | null>(null);
+  const [versionViewer, setVersionViewer] = useState<{ id: string; name: string; versions: any[]; archived?: any[] } | null>(null);
   const [loadingViewFor, setLoadingViewFor] = useState<string | null>(null);
   const [previewResume, setPreviewResume] = useState<{ id: string; title: string; subtitle?: string } | null>(null);
 
   const isIncluded = (id: string) => !excludedIds.includes(id);
   const includedCount = resumes.filter(r => isIncluded(r.id)).length;
-  const submittedIdFor = (resume: Resume) => versionChoice[resume.id]?.id || resume.id;
+  const submittedIdFor = (resume: Resume) => versionChoice[resume.id]?.id || versionInfo(resume).defaultId || resume.id;
+
+  /* A resume whose own record is an archived version goes forward on its
+     newest active version instead — handed to the caller as the choice, so
+     what is scored matches the badge. */
+  useEffect(() => {
+    if (!onVersionChosen) return;
+    resumes.forEach(resume => {
+      const { defaultId, latest, count } = versionInfo(resume);
+      if (defaultId && defaultId !== resume.id && !versionChoice[resume.id]) {
+        onVersionChosen(resume.id, { id: defaultId, number: latest, total: count });
+      }
+    });
+    // Seeds the default only; later choices come from the version list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumes]);
 
   const allIncluded = resumes.length > 0 && includedCount === resumes.length;
   const someIncluded = includedCount > 0 && !allIncluded;
@@ -110,15 +153,29 @@ export default function SelectedCandidatesPanel({
    */
   const handleView = async (resume: Resume) => {
     const { count } = versionInfo(resume);
-    if (count <= 1) {
+    // One active version plus archived ones still opens the list (opt-in).
+    const rows: VersionRow[] = (resume as { versions?: VersionRow[] }).versions || [];
+    const hasArchived = showArchivedVersions && activeVersions(rows).length < rows.length;
+    // List rows carry only a count, so whether any version is archived is known once they load.
+    const mayHaveArchived = showArchivedVersions && rows.length === 0;
+    if (count <= 1 && !hasArchived && !mayHaveArchived) {
       setPreviewResume({ id: submittedIdFor(resume), title: resume.name, subtitle: (resume as any).fileName });
       return;
     }
     setLoadingViewFor(resume.id);
     try {
       const raw = await resumeService.getVersions(resume.id);
-      const list: any[] = Array.isArray(raw) ? raw : raw?.versions || [];
-      if (list.length <= 1) {
+      // Archived versions can't be used, so they aren't offered.
+      const list: any[] = activeVersions(Array.isArray(raw) ? raw : raw?.versions || []);
+      const archived: VersionRow[] = showArchivedVersions
+        ? ((Array.isArray(raw) ? raw : raw?.versions || []) as VersionRow[]).filter(v => !list.some(a => a.id === v.id))
+        : [];
+      // The version going forward was archived: the newest active one takes its place.
+      if (onVersionChosen && list.length && !list.some(v => v.id === submittedIdFor(resume))) {
+        const newest = list.reduce((a, b) => ((b.version ?? 0) > (a.version ?? 0) ? b : a));
+        onVersionChosen(resume.id, { id: newest.id, number: newest.version ?? list.length, total: list.length + archived.length });
+      }
+      if (list.length <= 1 && !archived.length) {
         // The count was stale — the single-resume case after all.
         setPreviewResume({
           id: list[0]?.id || submittedIdFor(resume),
@@ -127,7 +184,7 @@ export default function SelectedCandidatesPanel({
         });
         return;
       }
-      setVersionViewer({ id: resume.id, name: resume.name, versions: list });
+      setVersionViewer({ id: resume.id, name: resume.name, versions: list, archived });
     } catch (error) {
       showErrorToast(error, `Couldn't load the versions for ${resume.name || 'this candidate'}`, { retry: () => handleView(resume) });
     } finally {
@@ -300,6 +357,7 @@ export default function SelectedCandidatesPanel({
         <ResumeVersionsModal
           candidate={{ id: versionViewer.id, name: versionViewer.name, resumeId: versionViewer.id }}
           versions={versionViewer.versions}
+          archivedVersions={versionViewer.archived}
           selectedVersionId={versionChoice[versionViewer.id]?.id}
           onSelectVersion={onVersionChosen ? ((version: any) => {
             const all = versionViewer.versions;
@@ -308,7 +366,8 @@ export default function SelectedCandidatesPanel({
               id: version.id,
               // Newest-first ordering supplies the number when the API omits it.
               number: version.version ?? all.length - idx,
-              total: all.length,
+              // Archived versions are listed too (opt-in), so they count.
+              total: all.length + (versionViewer.archived?.length ?? 0),
             });
             setVersionViewer(null);
           }) : undefined}

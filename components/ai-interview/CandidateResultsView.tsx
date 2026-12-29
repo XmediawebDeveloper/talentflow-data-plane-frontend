@@ -56,6 +56,8 @@ import { showErrorToast } from '@/lib/utils/errorToast';
 import api from '@/lib/services/api';
 import { formatISTDate, formatISTStamp, formatISTTime } from '@/lib/utils/dateUtils';
 import PageBreadcrumb from '@/components/PageBreadcrumb';
+import PageHelp from '@/components/help/PageHelp';
+import { PAGE_HELP } from '@/lib/help/recruitmentGuides';
 import ListPagination from '@/components/ListPagination';
 import AttemptSwitcher from './AttemptSwitcher';
 import { AttemptTag, hasReshared } from './AttemptTag';
@@ -2200,6 +2202,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
               />
             ) : undefined}
           />
+          <PageHelp id="aiInterviewCandidate" title={PAGE_HELP.aiInterviewCandidate.title} tips={PAGE_HELP.aiInterviewCandidate.tips} guideHref="/help?article=evaluation" className="mb-4" />
 
           <AttemptSwitcher
             sessionId={liveSession.id}
@@ -4343,7 +4346,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
 
                                 {isAssistant ? (
                                   <>
-                                    <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl text-[13px] sm:text-sm leading-relaxed bg-[var(--raw-08132e)]/5 text-[var(--raw-08132e)] rounded-tl-sm whitespace-pre-line">
+                                    <div className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl text-[13px] sm:text-sm leading-relaxed bg-[var(--raw-08132e)]/5 text-[var(--raw-08132e)] dark:bg-[var(--surface-hover)] dark:text-[var(--text-primary)] rounded-tl-sm whitespace-pre-line">
                                       {content}
                                     </div>
                                     {skipNote && (
@@ -4728,10 +4731,10 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                                   // Sticky cells need an opaque fill — the row tints are
                                   // translucent (brand-teal/5, brand-cyan/5), so these are
                                   // the same tints pre-blended over white.
-                                  const stickyBg = isDd ? 'bg-[var(--raw-f3fafb)]' : isFu ? 'bg-[var(--raw-f3fafc)]' : 'bg-white';
+                                  const stickyBg = isDd ? 'bg-[var(--raw-f3fafb)] dark:bg-[color-mix(in_srgb,var(--brand-teal)_5%,var(--surface))]' : isFu ? 'bg-[var(--raw-f3fafc)] dark:bg-[color-mix(in_srgb,var(--brand-cyan)_5%,var(--surface))]' : 'bg-white';
                                   return (
                                     <tr key={idx} className={`align-top ${isDd ? 'bg-brand-teal/5' : isFu ? 'bg-brand-cyan/5' : 'bg-white'}`}>
-                                      <td className={`px-3 py-3 align-top sticky left-0 z-10 ${stickyBg} shadow-[inset_-1px_0_0_#e5e7eb]`}>
+                                      <td className={`px-3 py-3 align-top sticky left-0 z-10 ${stickyBg} shadow-[inset_-1px_0_0_#e5e7eb] dark:shadow-[inset_-1px_0_0_var(--border)]`}>
                                         <span className="text-2xs font-semibold px-1.5 py-0.5 rounded bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/20">
                                           {r.questionId}
                                         </span>
@@ -4773,7 +4776,7 @@ export default function CandidateResultsView({ interview, onBack, tabInUrl = tru
                                             : <span>{r.corrected || '—'}</span>}
                                       </td>
                                       <td className="tf-td align-top tf-meta">{r.language || 'English'}</td>
-                                      <td className={`px-3 py-3 align-top text-xs text-gray-500 whitespace-nowrap sticky right-0 z-10 ${stickyBg} shadow-[inset_1px_0_0_#e5e7eb]`}>{formatTs(r.timestamp)}</td>
+                                      <td className={`px-3 py-3 align-top text-xs text-gray-500 whitespace-nowrap sticky right-0 z-10 ${stickyBg} shadow-[inset_1px_0_0_#e5e7eb] dark:shadow-[inset_1px_0_0_var(--border)]`}>{formatTs(r.timestamp)}</td>
                                     </tr>
                                   );
                                 })}

@@ -471,6 +471,7 @@ input[type="password"]::-ms-clear {
   --muted: #f3f4f6;
   --muted-foreground: #6b7280;
   --destructive: #dc2626;
+  --destructive-text: var(--destructive);
   --ring: #0f3c99; /* brand blue: one focus ring for buttons, tabs and inputs */
   --input: #e5e7eb;
   --input-background: #ffffff;
@@ -1556,6 +1557,8 @@ input[type="password"]::-ms-clear {
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-destructive: var(--destructive);
+  /* Text only: in dark mode red words need a lighter red than red fills do. */
+  --text-color-destructive: var(--destructive-text);
   --color-border: var(--border);
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -1811,6 +1814,7 @@ input[type="password"]::-ms-clear {
   --muted: #374151;
   --muted-foreground: #9ca3af;
   --destructive: #ef4444;
+  --destructive-text: var(--raw-f87171);
   --ring: #2563eb; /* lifted brand blue, same as dark --control-accent */
   --input: #374151;
   --input-background: #1f2937;
@@ -2177,7 +2181,7 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 /* ── Red / danger text colors ─────────────────────────────── */
 .dark .text-red-900 { color: #fca5a5; }
 .dark .text-red-800 { color: #f87171; }
-.dark .text-red-700 { color: #ef4444; }
+.dark .text-red-700 { color: var(--raw-f87171); }
 
 /* ── Hover text colors ───────────────────────────────────── */
 .dark .hover\:text-black:hover  { color: var(--text-primary); }
@@ -2403,7 +2407,7 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 
 /* ── Colored text (badges, status, priority labels) ────────── */
 .dark .text-blue-700   { color: #60a5fa; }
-.dark .text-blue-600   { color: #3b82f6; }
+.dark .text-blue-600   { color: var(--raw-60a5fa); }
 .dark .text-blue-500   { color: #60a5fa; }
 .dark .text-blue-400   { color: #93c5fd; }
 .dark .text-green-700  { color: #4ade80; }
@@ -2413,10 +2417,10 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 .dark .text-yellow-600 { color: #eab308; }
 .dark .text-yellow-500 { color: #facc15; }
 .dark .text-purple-700 { color: #c084fc; }
-.dark .text-purple-600 { color: #a855f7; }
+.dark .text-purple-600 { color: var(--color-purple-400); }
 .dark .text-purple-500 { color: #c084fc; }
 .dark .text-indigo-700 { color: #818cf8; }
-.dark .text-indigo-600 { color: #6366f1; }
+.dark .text-indigo-600 { color: var(--raw-818cf8); }
 .dark .text-teal-700   { color: #2dd4bf; }
 .dark .text-teal-600   { color: #14b8a6; }
 .dark .text-pink-700   { color: #f472b6; }
@@ -2664,6 +2668,13 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 .dark .ring-brand-orange\/20 { --tw-ring-color: rgba(234, 124, 20, 0.35); }
 .dark .ring-brand-teal\/15   { --tw-ring-color: rgba(13, 148, 136, 0.28); }
 
+/* Solid green / amber fills with white text: --success / --warning are light in dark mode (made for
+   text), so white on them was unreadable. A darker fill keeps the white text. */
+.dark .bg-success:is(.text-white, :has(> .text-white)):not(:disabled) { background-color: var(--raw-15803d); }
+.dark :is(.bg-warning, .bg-warning-strong):is(.text-white, :has(> .text-white)):not(:disabled) { background-color: var(--raw-b45309); }
+/* Muted text on a grey chip (--surface-active): one step lighter, so counts stay readable. */
+.dark :is(.bg-gray-200, .bg-gray-300):is(.text-gray-500, .tf-micro-hint, .tf-meta) { color: var(--text-secondary); }
+
 /* Breakpoint variants (lg:text-brand-blue …): the rules above match the plain
    class only. The Assessment / AI Interview / candidate-result side menus set
    their active item with lg: classes over tabPill's solid bg-brand-blue, whose
@@ -2887,7 +2898,7 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 
 /* ── Mid-saturation text (red 500/600, orange 500/600, etc.) ── */
 .dark .text-red-500    { color: #f87171; }
-.dark .text-red-600    { color: #ef4444; }
+.dark .text-red-600    { color: var(--raw-f87171); }
 .dark .text-orange-500 { color: #fb923c; }
 .dark .text-orange-600 { color: #f97316; }
 
@@ -2909,7 +2920,7 @@ html[data-input="pointer"] [data-slot="select-trigger"]:focus-visible {
 .dark .text-emerald-400 { color: #34d399; }
 .dark .text-indigo-100 { color: #e0e7ff; }
 .dark .text-indigo-400 { color: #818cf8; }
-.dark .text-indigo-500 { color: #6366f1; }
+.dark .text-indigo-500 { color: var(--raw-818cf8); }
 .dark .text-orange-100 { color: #ffedd5; }
 .dark .text-orange-400 { color: #fb923c; }
 .dark .text-purple-200 { color: #e9d5ff; }
@@ -4352,6 +4363,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     .dark .tf-jdv-toolbar .tf-tb-selectall { color: var(--color-slate-200) !important; background: var(--color-slate-900) !important; border-color: var(--color-slate-700) !important; }
     .dark .tf-jdv-toolbar .tf-tb-selectall[aria-pressed="true"] { background: var(--color-slate-900) !important; border-color: color-mix(in srgb, var(--color-brand-blue) 55%, var(--color-slate-900)) !important; }
     .dark .tf-jdv-toolbar .tf-tb-selectall[aria-pressed="true"] { color: var(--color-blue-300) !important; }
+    .dark .tf-jdv-toolbar .tf-tb-selectall[aria-pressed="true"] > svg { color: var(--color-blue-300); }
     .dark .tf-tab-toolbar:has(.tf-jdv-toolbar) .tf-tb-bulk > button:last-child { color: var(--color-slate-300) !important; }
 
     /* Rows ticked: line 3 becomes a tinted, bordered bar, and the tab's Actions / Clear row
@@ -4429,6 +4441,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
       box-shadow: none !important; color: var(--color-brand-blue) !important;
       background: color-mix(in srgb, var(--color-brand-blue) 9%, white) !important;
     }
+    .dark .tf-jdv-crumb .tf-pager > span { color: var(--color-slate-300); }
     .dark .tf-jdv-crumb .tf-pager > button { background: color-mix(in srgb, var(--color-brand-blue) 25%, var(--color-slate-900)) !important; color: var(--color-slate-100) !important; }
     .tf-jdv-crumb .tf-pager > button:not(:disabled):hover { background: var(--color-brand-blue) !important; color: white !important; }
   }
@@ -4565,8 +4578,9 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
     .dark .tf-jobs-toolbar .tf-jobs-status-tabs > div > button { color: var(--color-slate-300) !important; }
     .dark .tf-jobs-toolbar .tf-jobs-status-tabs > button:is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"]),
     .dark .tf-jobs-toolbar .tf-jobs-status-tabs > div > button:is([aria-selected="true"], [aria-pressed="true"], [aria-current="page"]) { background: var(--color-slate-700) !important; color: #fff !important; }
+    /* The count: light blue, as `.dark .text-brand-blue` — brand blue is unreadable on slate-800. */
     .dark .tf-jobs-toolbar .tf-jobs-status-tabs > button > span.tabular-nums,
-    .dark .tf-jobs-toolbar .tf-jobs-status-tabs > div > button > span.tabular-nums { background: var(--color-slate-800) !important; }
+    .dark .tf-jobs-toolbar .tf-jobs-status-tabs > div > button > span.tabular-nums { background: var(--color-slate-800) !important; color: var(--raw-93c5fd) !important; }
     /* Line 4: All / AI / Manual. */
     .tf-jobs-toolbar .tf-jobs-method { order: 6; flex: 1 1 100%; }
     /* Same fixed heights as the status tabs strip above: a 36px box, 28px options inside. */
@@ -4669,18 +4683,18 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-preview-overlay { @apply fixed inset-0 flex items-stretch sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-6; }
   .tf-preview-panel   { @apply flex h-[100dvh] sm:h-[90dvh] w-full sm:max-w-2xl flex-col overflow-hidden bg-white shadow-2xl sm:rounded-2xl dark:bg-[var(--surface)]; }
   .tf-preview-head    { @apply flex flex-shrink-0 items-center gap-3 border-b border-gray-200 bg-white px-4 py-3 sm:px-6 sm:py-4 dark:border-slate-700 dark:bg-[var(--surface)]; }
-  .tf-preview-icon    { @apply flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15; }
+  .tf-preview-icon    { @apply flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-brand-blue/10 text-brand-blue ring-1 ring-brand-blue/15 dark:text-[var(--raw-93c5fd)]; }
   .tf-preview-file    { @apply mt-0.5 flex min-w-0 items-center gap-1.5 [&>svg]:h-3.5 [&>svg]:w-3.5 [&>svg]:flex-shrink-0 [&>svg]:text-gray-400; }
   .tf-preview-btn     { @apply inline-flex h-9 min-w-9 flex-shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-brand-blue/40 hover:text-brand-blue dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200; }
   /* Same 16px side gutter as the header on phones, so the page edge lines up under the icon tile. */
   .tf-preview-mat     { @apply flex-1 overflow-y-auto overflow-x-hidden bg-slate-100 px-4 py-4 sm:p-6 dark:bg-slate-900; }
   .tf-resume-doc      { @apply mx-auto min-h-full min-w-0 max-w-2xl overflow-x-hidden rounded-xl bg-white p-5 text-left shadow-sm ring-1 ring-black/5 sm:p-8 dark:bg-[var(--surface)] dark:ring-white/10; }
   .tf-resume-name     { @apply text-xl font-bold text-gray-900 break-words [overflow-wrap:anywhere] dark:text-[var(--text-primary)]; }
-  .tf-resume-headline { @apply mt-1 mb-2 flex flex-wrap gap-x-3 gap-y-0.5 text-sm font-medium text-brand-blue break-words [overflow-wrap:anywhere]; }
+  .tf-resume-headline { @apply mt-1 mb-2 flex flex-wrap gap-x-3 gap-y-0.5 text-sm font-medium text-brand-blue break-words [overflow-wrap:anywhere] dark:text-[var(--raw-93c5fd)]; }
   /* "|"-separated parts (contact details, headline): each a whole item, wrapping between items. */
   .tf-resume-parts    { @apply flex flex-wrap gap-x-4 gap-y-1; }
   .tf-resume-part     { @apply min-w-0 max-w-full [overflow-wrap:anywhere]; }
-  .tf-resume-section  { @apply mt-6 mb-2.5 flex items-center gap-2 border-b border-gray-200 pb-1.5 uppercase tracking-wide text-brand-blue break-words [overflow-wrap:anywhere] before:h-4 before:w-1 before:flex-shrink-0 before:rounded-full before:bg-brand-blue before:content-[''] dark:border-slate-700; }
+  .tf-resume-section  { @apply mt-6 mb-2.5 flex items-center gap-2 border-b border-gray-200 pb-1.5 uppercase tracking-wide text-brand-blue break-words [overflow-wrap:anywhere] before:h-4 before:w-1 before:flex-shrink-0 before:rounded-full before:bg-brand-blue before:content-[''] dark:border-slate-700 dark:text-[var(--raw-93c5fd)]; }
   .tf-resume-line     { @apply mb-1 text-sm leading-relaxed text-gray-700 break-words [overflow-wrap:anywhere] dark:text-slate-300; }
   /* Drawn marker + hanging indent: wrapped bullet text lines up under its first word. */
   .tf-resume-bullet   { @apply relative pl-5 before:absolute before:left-1.5 before:top-[0.6em] before:h-1.5 before:w-1.5 before:rounded-full before:bg-brand-blue/50 before:content-['']; }
@@ -4747,7 +4761,7 @@ tbody tr.tf-row-match[data-row-selected="true"]:hover { background-color: color-
   .tf-record-meta { @apply mt-2 flex flex-wrap gap-x-3 gap-y-1.5 text-sm text-gray-600 dark:text-[var(--text-secondary)]; }
   .tf-record-meta-item { @apply inline-flex min-w-0 max-w-full items-center gap-1.5 [&>svg]:h-4 [&>svg]:w-4 [&>svg]:shrink-0 [&>svg:not([class*='text-'])]:text-gray-400; }   /* coloured icons keep their colour */
   /* ID chip shown before a card title (invoice #, ticket #, short ID) when there is no dedicated badge component. */
-  .tf-id-chip { @apply inline-flex shrink-0 items-center gap-1 rounded bg-brand-blue/5 px-2 py-0.5 font-mono text-xs font-medium text-brand-blue ring-1 ring-brand-blue/20; }
+  .tf-id-chip { @apply inline-flex shrink-0 items-center gap-1 rounded bg-brand-blue/5 px-2 py-0.5 font-mono text-xs font-medium text-brand-blue ring-1 ring-brand-blue/20 dark:text-[var(--raw-93c5fd)]; }
   .tf-record-fields { @apply mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm; }
   .tf-record-field { @apply inline-flex min-w-0 max-w-full items-baseline gap-1; }
   .tf-record-field-label { @apply shrink-0 font-medium text-gray-700 dark:text-[var(--text-secondary)]; }
@@ -4919,7 +4933,7 @@ html { @variant short { font-size: 14px; } }
   .dark [role="tablist"]:not(:where([data-tf-tabs="cards"])) { background: color-mix(in oklab, var(--brand-blue) 10%, transparent); }
   .dark [role="tab"]:not(:where([data-tf-tabs="cards"] > *)) { color: var(--color-slate-300); }
   .dark [role="tab"][aria-selected="true"]:not(:where([data-tf-tabs="cards"] > *)), .dark [role="tab"][data-state="active"]:not(:where([data-tf-tabs="cards"] > *)) { background: var(--color-slate-700); color: #fff; }
-  .dark [role="tab"]:not(:where([data-tf-tabs="cards"] > *)) > span:is(.tabular-nums, [class*="rounded"][class*="bg-"]):not([class*="w-1"]):not([class*="w-2"]) { background: var(--color-slate-800); }
+  .dark [role="tab"]:not(:where([data-tf-tabs="cards"] > *)) > span:is(.tabular-nums, [class*="rounded"][class*="bg-"]):not([class*="w-1"]):not([class*="w-2"]) { background: var(--color-slate-800); color: var(--raw-93c5fd); }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
   [role="tab"] { transition: none; }

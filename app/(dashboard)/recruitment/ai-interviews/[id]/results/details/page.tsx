@@ -9,8 +9,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useResumeActivityTrail } from '@/lib/utils/resumeActivityTrail';
 
 // Neutral-gray skeleton mirroring the AI Interview candidate result details:
-// breadcrumb, header (icon + title + subtitle + action buttons), a tab bar,
-// then the stacked evaluation section cards.
+// breadcrumb, the identity banner (photo, details, 2 buttons), then the tab
+// rail (left from lg) beside the stacked evaluation section cards.
 function CandidateResultsSkeleton() {
   return (
     <main className="tf-page">
@@ -24,24 +24,35 @@ function CandidateResultsSkeleton() {
             <Skeleton className="h-3 w-28" />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-11 w-11 rounded-full shrink-0" />
-              <div className="space-y-2">
-                <Skeleton className="h-6 w-56" />
-                <Skeleton className="h-4 w-44" />
+          {/* Identity banner — photo, name · status, details; 2 buttons on the right. */}
+          <div className="mb-6 rounded-xl border border-brand-blue/15 bg-brand-blue/5 p-5">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+              <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+                <Skeleton className="w-16 h-16 sm:w-36 sm:h-28 rounded-xl sm:rounded-lg shrink-0" />
+                <div className="min-w-0 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="h-6 w-44 max-w-full" />
+                    <Skeleton className="h-5 w-20 rounded-full" />
+                  </div>
+                  <Skeleton className="h-4 w-56 max-w-full" />
+                  <Skeleton className="h-4 w-40" />
+                </div>
               </div>
-            </div>
-            <div className="flex gap-2">
-              <Skeleton className="h-9 w-28 rounded-lg" />
-              <Skeleton className="h-9 w-24 rounded-lg" />
+              <div className="flex sm:flex-col gap-2 shrink-0">
+                <Skeleton className="h-9 w-32 rounded-lg" />
+                <Skeleton className="h-9 w-32 rounded-lg" />
+              </div>
             </div>
           </div>
 
-          <div className="flex gap-2 border-b border-gray-100 pb-3 mb-6 overflow-hidden">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-8 w-28 rounded-lg" />
-            ))}
+          {/* Tab rail on the left from lg (9 tabs for a completed interview), wrapping pills above the content below lg. */}
+          <div className="space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start lg:gap-6">
+          <div className="tf-card-soft p-2 sm:p-3">
+            <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:flex-nowrap lg:items-stretch lg:gap-1.5">
+              {Array.from({ length: 9 }).map((_, i) => (
+                <Skeleton key={i} className="h-9 w-28 rounded-lg lg:w-full" />
+              ))}
+            </div>
           </div>
 
           <div className="space-y-6">
@@ -59,6 +70,7 @@ function CandidateResultsSkeleton() {
                 </div>
               </div>
             ))}
+          </div>
           </div>
         </div>
       </div>

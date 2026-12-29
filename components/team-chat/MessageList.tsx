@@ -54,7 +54,7 @@ function renderText(text: string, meId: string, find: string): ReactNode {
     if (i % 2 === 1) {
       const mentioned = byName.get(part.slice(1).toLowerCase());
       const isMe = mentioned?.id === meId;
-      return <span key={i} className={`rounded px-0.5 font-semibold ${isMe ? 'bg-amber-200/80 text-amber-900' : 'bg-brand-blue/10 text-brand-blue'}`}>{part}</span>;
+      return <span key={i} className={`rounded px-0.5 font-semibold ${isMe ? 'bg-amber-200/80 dark:bg-amber-500/25 text-amber-900' : 'bg-brand-blue/10 text-brand-blue'}`}>{part}</span>;
     }
     const q = find.trim().toLowerCase();
     const at = q ? part.toLowerCase().indexOf(q) : -1;
@@ -358,12 +358,12 @@ const MessageList = forwardRef<HTMLDivElement, {
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align={mine ? 'end' : 'start'} className="w-48">
-                          {can.send(me, c) && <DropdownMenuItem onSelect={() => actions.onReply(m)}><CornerUpLeft className="h-4 w-4" />Reply</DropdownMenuItem>}
-                          {can.forward() && <DropdownMenuItem onSelect={() => actions.onForward(m)}><Forward className="h-4 w-4" />Forward</DropdownMenuItem>}
-                          {can.edit(me, m) && !c.archived && m.text && <DropdownMenuItem onSelect={() => actions.onEdit(m)}><Pencil className="h-4 w-4" />Edit</DropdownMenuItem>}
-                          {m.text && <DropdownMenuItem onSelect={() => actions.onCopy(m)}>{copiedId === m.id ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}{copiedId === m.id ? 'Copied' : 'Copy text'}</DropdownMenuItem>}
-                          {can.pin(me, c) && <DropdownMenuItem onSelect={() => actions.onPin(m, !m.pinned)}>{m.pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}{m.pinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
-                          <DropdownMenuItem onSelect={() => actions.onToggleSelect(m)}><SquareCheck className="h-4 w-4" />Select</DropdownMenuItem>
+                          {can.send(me, c) && <DropdownMenuItem onSelect={() => actions.onReply(m)}><CornerUpLeft className="h-4 w-4 text-menu-icon-share" />Reply</DropdownMenuItem>}
+                          {can.forward() && <DropdownMenuItem onSelect={() => actions.onForward(m)}><Forward className="h-4 w-4 text-menu-icon-share" />Forward</DropdownMenuItem>}
+                          {can.edit(me, m) && !c.archived && m.text && <DropdownMenuItem onSelect={() => actions.onEdit(m)}><Pencil className="h-4 w-4 text-menu-icon-edit" />Edit</DropdownMenuItem>}
+                          {m.text && <DropdownMenuItem onSelect={() => actions.onCopy(m)}>{copiedId === m.id ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4 text-menu-icon-download" />}{copiedId === m.id ? 'Copied' : 'Copy text'}</DropdownMenuItem>}
+                          {can.pin(me, c) && <DropdownMenuItem onSelect={() => actions.onPin(m, !m.pinned)}>{m.pinned ? <PinOff className="h-4 w-4 text-menu-icon-archive" /> : <Pin className="h-4 w-4 text-menu-icon-archive" />}{m.pinned ? 'Unpin' : 'Pin'}</DropdownMenuItem>}
+                          <DropdownMenuItem onSelect={() => actions.onToggleSelect(m)}><SquareCheck className="h-4 w-4 text-menu-icon-secondary" />Select</DropdownMenuItem>
                           {deletable(m) && (
                             <>
                               <DropdownMenuSeparator />

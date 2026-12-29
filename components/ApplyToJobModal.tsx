@@ -25,6 +25,8 @@ const JOB_RADIO_GROUP = 'apply-to-job-selection';
 
 interface ApplyToJobModalProps {
   resumes: Resume[];
+  /** Opt-in: archived versions greyed out in the candidate's version list. */
+  showArchivedVersions?: boolean;
   /**
    * Jobs the host already had. Shown immediately so the list isn't empty on
    * open, then replaced by the job list's own fetch — the same request, mapping
@@ -100,6 +102,7 @@ interface ApplyToJobModalProps {
 }
 
 export default function ApplyToJobModal({
+  showArchivedVersions = false,
   resumes,
   jobs,
   onClose,
@@ -312,12 +315,14 @@ export default function ApplyToJobModal({
               <CandidateVersionPicker
                 key={resume.id}
                 resume={resume}
+                showArchivedVersions={showArchivedVersions}
                 choice={versionChoice[resume.id]}
                 onChoose={(choice) => setVersionChoice(prev => ({ ...prev, [resume.id]: choice }))}
               />
             ))
           ) : (
             <SelectedCandidatesPanel
+              showArchivedVersions={showArchivedVersions}
               resumes={resumes}
               excludedIds={excludedIds}
               onToggleCandidate={toggleCandidate}

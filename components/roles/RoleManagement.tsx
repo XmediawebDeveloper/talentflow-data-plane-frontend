@@ -1,5 +1,6 @@
 'use client';
 
+import { PageHelp } from '@/components/help/PageHelp';
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, ArrowLeftRight, ChevronDown, ChevronRight, Columns2, Copy, Download, History, Info, Lock, MoreVertical, Pencil, Plus, Search, Shield, Trash2, Users, X } from 'lucide-react';
@@ -478,6 +479,7 @@ export default function RoleManagement() {
     // Card, breadcrumb, organization tabs and the tab panel come from
     // app/(dashboard)/organization/layout.tsx — this renders the panel's content.
     <div ref={rootRef}>
+        <PageHelp id="org-roles" summary="A role is a set of permissions. Every user gets one role, and that decides what they can see and do." tips={["Built-in (system) roles can't be edited. Create a custom role to change permissions.", "Editing a role changes access for everyone who has it."]} guideArticle="team-management" />
         <PageHeader
           icon={<Shield className="h-5 w-5" />}
           title="Role Management"

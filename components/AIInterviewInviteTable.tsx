@@ -763,6 +763,8 @@ export interface AIInterviewInviteTableProps {
   /** Drives the empty-state wording — a filtered-to-nothing list is not "none invited". */
   hasActiveFilters: boolean;
   /** Extra line under the empty state when nothing is filtered. */
+  /** The rows could not be loaded: shown instead of "No candidates invited yet". */
+  loadError?: ReactNode;
   emptyHint?: string;
   /** A button (or two) under the empty state — the guided tracker's "Clear
    *  filters" / "Invite candidates". */
@@ -845,6 +847,7 @@ export default function AIInterviewInviteTable({
   invitations,
   isLoading,
   hasActiveFilters,
+  loadError,
   emptyHint,
   emptyAction,
   autoHeight = false,
@@ -1039,7 +1042,7 @@ export default function AIInterviewInviteTable({
         run: () => unitRefund.request(aiInterviewRefundTarget(inv)),
         disabled: !unitRefund.canFile,
         title: unitRefund.deniedReason || 'Ask for the unit back if the interview failed because of a platform problem',
-        iconClassName: 'text-gray-500',
+        iconClassName: unitRefund.canFile ? 'text-menu-icon-secondary' : 'text-gray-500',
       });
     }
     return actions;
@@ -1138,6 +1141,10 @@ export default function AIInterviewInviteTable({
     return (
       <TrackerTableSkeleton grid={displayMode === 'grid'} />
     );
+  }
+
+  if (invitations.length === 0 && loadError) {
+    return <div className={TRACKER_DIALOG_PLACEHOLDER_CLASS}>{loadError}</div>;
   }
 
   if (invitations.length === 0) {

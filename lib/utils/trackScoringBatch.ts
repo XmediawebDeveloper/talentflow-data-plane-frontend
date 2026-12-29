@@ -128,9 +128,19 @@ export function applyBatchStatusToRun(
     /* A row already Scored but missing its verdict (older runs) still takes
        it, so Exact Match counts are right. */
     const needsVerdict = next === 'Scored successfully' && !row?.matchResult && !!b.match_status;
-    if (!row || !next || (row.status === next && !needsVerdict)) continue;
-    progress.updateItemStatus(run.jobId, row.id, next, next === 'Scored successfully'
-      ? { score: b.overall_score, overallRating10: b.overall_rating_10, matchResult: toMatchResult(b.match_status), scoredDateTime: new Date().toISOString() }
-      : next === 'Failed' || next === 'Cancelled' ? { errorReason: b.error_message } : {});
+    /* The server's own resume pool for the row (the starting screen only
+       guessed it), so the popup's Source reads My Resumes / Shared Database
+       correctly. */
+    const pool: ScoringProgressItem['source'] | undefined = b.source === 'my_resumes' ? 'My Resumes'
+      : b.source === 'shared_database' || b.source === 'ai_talent_match' ? 'Internal DB'
+      : undefined;
+    const needsPool = !!pool && row?.source !== pool;
+    if (!row || !next || (row.status === next && !needsVerdict && !needsPool)) continue;
+    progress.updateItemStatus(run.jobId, row.id, next, {
+      ...(pool ? { source: pool } : {}),
+      ...(next === 'Scored successfully'
+        ? { score: b.overall_score, overallRating10: b.overall_rating_10, matchResult: toMatchResult(b.match_status), scoredDateTime: b.scored_at || row.scoredDateTime || new Date().toISOString() }
+        : next === 'Failed' || next === 'Cancelled' ? { errorReason: b.error_message } : {}),
+    });
   }
 }

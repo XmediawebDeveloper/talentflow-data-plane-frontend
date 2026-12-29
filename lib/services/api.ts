@@ -342,20 +342,23 @@ export const clearPermissionVersion = (): void => {
   }
 };
 
-export const clearTokens = () => {
+/** Resolves once the session cookie is dropped - await it before a navigation
+ *  that must not still carry it (the login page sends a signed-in browser on). */
+export const clearTokens = (): Promise<void> => {
   accessToken = null;
   announceAccessToken();
   hasSession = false;
   accessTokenExpiresAt = 0;
   scheduleRenewal();  // cancels a pending renewal
 
+  let cookieDropped: Promise<void> = Promise.resolve();
   if (typeof window !== 'undefined') {
     takeLegacyRefreshToken();
     writeFlag(SIGNED_IN_FLAG, null);
     // Drop the httpOnly session cookie (only the server can).
-    void fetch('/api/session', {
+    cookieDropped = fetch('/api/session', {
       method: 'DELETE', headers: SESSION_HEADERS, credentials: 'same-origin', keepalive: true,
-    }).catch(() => { /* cookie expires on its own; the backend session is already revoked */ });
+    }).then(() => undefined, () => { /* cookie expires on its own; the backend session is already revoked */ });
 
     // Drop unsent support-ticket drafts (create forms and replies, saved per user) so the
     // next person on this browser never sees them.
@@ -369,6 +372,7 @@ export const clearTokens = () => {
   }
 
   clearPermissionVersion();
+  return cookieDropped;
 };
 
 // Custom event for session expired. SessionExpiredModal handles it by signing
